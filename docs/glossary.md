@@ -308,6 +308,27 @@ of one backtest run are folded this way. See
 [Reading the Results Ledger](user_guides/results_ledger_guide.md); how a live bot's composite
 changes with its configuration, in [Changing a Live Bot](user_guides/changing_a_live_bot_guide.md).
 
+**composite definition** (`configs/composite_definition.json`; `composite_definition_id` on a run's
+header) — Which settings must agree before two accounts' results add up to one *composite*, one
+section per kind of document: a backtest's scenario and a session's profile. Each setting is
+`defining` (part of the *composite key*), `neutral` (not part of it), or `excluding` (the account is
+left out while it is switched on); a few settings are the floor, which always splits and which no
+definition can loosen. A run *freezes* the definition it starts under and its header names the
+copy, so editing the file changes the next run and never a recorded one. See
+[The run header](consumer/run-header.md).
+
+**composite key** — The fingerprint of everything an account's results must share with another's
+before the two add up to one *composite*, in four parts recorded apart — strategy, conditions,
+account, run axes — so two runs can be compared on everything but one part. It is made from the
+account's rendered configuration under the *composite definition*; a setting the two pipelines
+write under different paths, such as the signal source, is read under one name, so a backtest and a
+session running the same strategy have one strategy part. Not the `param_hash` on a ledger row,
+which covers the strategy alone and every value of it.
+
+**composite key version** (`composite_key_version`) — Which version of the projection from a
+configuration to its *composite key* a run's keys are made with. It moves when the projection
+changes what a key covers, and a key is compared only with a key of the same version.
+
 **compute basis** — When a worker recomputes: `live` on every tick (the forming bar included) or
 `bar_close` only when a bar closes. Not a kind of run. See [Worker Naming](user_guides/worker_naming_doc.md).
 
@@ -579,6 +600,15 @@ rate. What a *fold table* declares per figure is how it combines when several ro
 Not a *field*, which is any attribute a served model carries — an id and a label are fields, not
 figures — and not the robustness or ranking *metric*, the one figure a sweep or a robustness run
 is judged by. See [Reporting Pipeline](architecture/reporting_pipeline.md).
+
+**fingerprint** — A hash over content: two equal fingerprints mean equal content. Which content
+matters. `composite_definition_fingerprint` on a run's header covers the one section of the
+*composite definition* that applies to the run's kind — two runs whose fingerprints agree group
+their results by the same rules. It is not the *composite definition*'s id
+(`composite_definition_id`), which names the frozen copy of the whole definition and moves when any
+section of it changes. The ids a run names — `config_id`, `rendered_config_id`,
+`composite_definition_id`, `broker_config_id` — are fingerprints of a whole document too, and are
+called ids because a frozen copy can be read back by them.
 
 **first start** (`--first-start`, served as `origin.first_start`) — A start declared the bot's
 first: the one way a session trading real money starts without a carry-over to continue. A

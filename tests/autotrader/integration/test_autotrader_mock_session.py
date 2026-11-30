@@ -14,6 +14,7 @@ import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.framework.autotrader.autotrader_main import AutotraderMain
 from python.framework.autotrader.run_record.rendered_profile_builder import (
     render_autotrader_profile,
@@ -36,6 +37,7 @@ from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.store.run_config_index import FROZEN_SUBDIR
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.autotrader_types.autotrader_result_types import AutoTraderResult
+from python.framework.types.composite_types import CompositeDocument
 from python.framework.types.live_types.broker_truth_types import BrokerTruthReadReason
 from python.framework.types.log_level import LogLevel
 from python.framework.types.log_record_types import LogRecord
@@ -223,6 +225,18 @@ class TestTheSessionRecordsWhatItRan:
         assert generate_config_fingerprint(rendered) == header.rendered_config_id
         expected = render_autotrader_profile(load_autotrader_config(MOCK_PROFILE))
         assert rendered == expected
+
+    def test_the_header_names_the_frozen_composite_definition(self, mock_session):
+        _, run_dir = mock_session
+        header = read_run_header(run_dir / RUN_HEADER_ARTIFACT)
+
+        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+        frozen = json.loads(store.frozen_path_of(header.composite_definition_id).read_text())
+        manager = CompositeDefinitionManager()
+        assert frozen == manager.get_definition().model_dump(mode='json')
+        assert header.composite_definition_fingerprint == (
+            manager.get_fingerprint(CompositeDocument.SESSION))
+        assert header.composite_key_version
 
     def test_the_broker_section_names_the_frozen_broker_configuration(self, mock_session):
         _, run_dir = mock_session

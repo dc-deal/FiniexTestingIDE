@@ -153,23 +153,6 @@ class SingleScenario:
             raise ValueError(
                 'Property name of scenario array Objects must be filled.')
 
-        # Smart defaults for execution config
-        if self.execution_config is None:
-            self.execution_config = {
-                # ============================================
-                # EXECUTION CONFIGURATION STANDARD
-                # ============================================
-                # Worker-Level Parallelization
-                # True = workers run in parallel (good with 4+ workers)
-                'parallel_workers': None,  # Auto-detect
-                'worker_parallel_threshold_ms': 1.0,  # Only parallelize when worker takes >1ms
-                # Performance Tuning
-                'adaptive_parallelization': True,  # Auto-detect optimal mode
-                # Parameter Validation
-                # True = abort on boundary violations, False = warn only
-                'strict_parameter_validation': True,
-            }
-
     def resolve_execution_config(self, app_defaults: Dict[str, Any]) -> Dict[str, Any]:
         """
         The execution block this scenario runs with: its own — complete once the loader's cascade

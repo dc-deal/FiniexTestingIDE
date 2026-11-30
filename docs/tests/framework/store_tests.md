@@ -415,7 +415,10 @@ its own file name — a record that cannot check itself is not a record.
 | a scenario ADDED | moves | holds | moves |
 | a worker's period 14 → 21 | moves | moves | holds |
 
-The first two rows are what the store exists to be able to SAY: different bytes, same meaning. A
+The first two rows are what the store exists to be able to SAY: different bytes, same meaning.
+`param_hash` is the value the ledger carries (#615): a scenario that overrides one parameter is
+hashed as the strategy it runs, merged over the global block, not as the fragment it declares; the
+order the scenarios are listed in moves nothing, and a disabled scenario counts for nothing. A
 profile carries no `scope_hash` at all, because it holds one symbol and no scenario list, and a
 hash over nothing would be a claim rather than an absence.
 

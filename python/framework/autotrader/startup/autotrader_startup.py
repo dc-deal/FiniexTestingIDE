@@ -45,6 +45,7 @@ from python.framework.signal_data.signal_source_resolver import SignalSourceReso
 from python.framework.signal_data.transport.signal_boot_resolver import prepare_live_signal_boot
 from python.framework.store.abstract_store_index import SESSION_INDEX_LOCK_WAIT_S
 from python.framework.store.broker_config_freeze import freeze_broker_config
+from python.framework.store.composite_definition_freeze import freeze_composite_definition
 from python.framework.store.entry_members.run_entry_members import run_member_folder
 from python.framework.store.entry_members.run_entry_writer import RunEntryWriter
 from python.framework.store.entry_members.strategy_file_writer import StrategyFileWriter
@@ -60,7 +61,7 @@ from python.framework.trading_env.live.live_trade_executor import LiveTradeExecu
 from python.framework.types.api.report_types import DataWindow, ParentKind, RunHeader
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.autotrader_types.display_label_cache import DisplayLabelCache
-from python.framework.types.composite_types import RunAxes
+from python.framework.types.composite_types import CompositeDocument, RunAxes
 from python.framework.types.config_types.connection_policy_config_types import ConnectionPolicy
 from python.framework.types.live_types.live_execution_types import TimeoutConfig
 from python.framework.types.market_types.market_data_types import Bar
@@ -299,6 +300,9 @@ def create_autotrader_loggers(
     # arrives with the code identity, which the caller has already paid for (#551).
     if run_dir:
         rendered_config_id = _register_rendered_profile(rendered_profile, session_logger)
+        # Which rules its composite keys are made under (#615), frozen beside what it runs with
+        composite = freeze_composite_definition(CompositeDocument.SESSION, session_logger,
+                                                index_lock_wait_s=SESSION_INDEX_LOCK_WAIT_S)
         header = RunHeader(
             run_id=run_id,
             start_time=run_timestamp,
@@ -327,6 +331,9 @@ def create_autotrader_loggers(
             # this header has no update path and a session that dies at its first tick is the
             # one whose configuration somebody will want to read.
             rendered_config_id=rendered_config_id,
+            composite_definition_id=composite.definition_id,
+            composite_definition_fingerprint=composite.definition_fingerprint,
+            composite_key_version=composite.key_version,
             app_version=AppConfigManager().get_version(),
             git_commit=get_git_commit(),
             # Always both (#551): an AutoTrader session always reports, so its code identity is

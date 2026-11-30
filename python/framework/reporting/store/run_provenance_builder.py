@@ -28,19 +28,16 @@ from typing import Any, Dict, List, Optional, Tuple
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.autotrader.dry_run_resolver import resolve_orders_to
-from python.framework.constants.run_layout_constants import (
-    RUN_TYPE_AUTOTRADER,
-    RUN_TYPE_SIMULATION,
-)
+from python.framework.constants.run_layout_constants import RUN_TYPE_AUTOTRADER
 from python.framework.logging.abstract_logger import AbstractLogger
 from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.types.api.report_types import WarningsErrorsReport
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.batch_execution_types import BatchExecutionSummary
+from python.framework.types.composite_types import RunAxes
 from python.framework.types.config_types.data_origin_config_types import OriginEvidence
 from python.framework.types.data_origin_types import joined_distinct
 from python.framework.types.git_info_types import GitInfo
-from python.framework.types.run_kind_types import OrdersTo
 from python.framework.types.run_origin_types import (
     FRAMEWORK_REPOSITORY,
     CodeIdentity,
@@ -150,9 +147,10 @@ def build_run_provenance(
         # below leaves the same default for the same reason, and neither writes an empty value:
         # "not swept" is an answer, "no field" is the absence of one.
         trial_count=sweep_context.trial_count if sweep_context else 1,
-        run_type=RUN_TYPE_SIMULATION,
-        # A backtest simulates every fill — the header's answer for every simulation run.
-        orders_to=OrdersTo.SIMULATED,
+        run_type=RunAxes.of_backtest().run_type,
+        # A backtest simulates every fill — the header's answer for every simulation run, taken
+        # from the one place the header and the composite key take it from.
+        orders_to=RunAxes.of_backtest().orders_to,
         # What every scenario ran with, and the broker configurations they traded under — on
         # every row, so a ledger row names its configuration without its run directory (#476)
         rendered_config_id=rendered_config_id,

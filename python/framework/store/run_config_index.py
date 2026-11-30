@@ -38,6 +38,7 @@ FROZEN_SUBDIR: Dict[RunConfigKind, str] = {
     RunConfigKind.AUTOTRADER_RENDERED: 'autotrader_rendered',
     RunConfigKind.SCENARIO_SET_RENDERED: 'scenario_set_rendered',
     RunConfigKind.BROKER_CONFIG: 'broker_configs',
+    RunConfigKind.COMPOSITE_DEFINITION: 'composite_definitions',
 }
 
 

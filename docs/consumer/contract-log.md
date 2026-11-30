@@ -33,6 +33,26 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 70 — 2026-11-30 (#615)
+
+A run names the rules its results are grouped under: which of its settings must agree with another
+run's before their accounts add up to one result. They are frozen when the run starts, so editing
+them changes the next run and never a recorded one.
+
+- [Run header](/api/v1/docs/run-header): **`composite_definition_id`** (new) — the content identity of
+  the frozen composite definition the run started under.
+- [Run header](/api/v1/docs/run-header): **`composite_definition_fingerprint`** (new) — the
+  fingerprint of the one section of that definition that applies to the run's kind; two runs whose
+  fingerprints agree group their results by the same rules.
+- [Run header](/api/v1/docs/run-header): **`composite_key_version`** (new) — the version of the
+  projection from a run's settings to its composite key.
+
+**A run recorded before this contract** carries all three as null; so does a run whose definition
+could not be loaded, and a run whose definition could not be frozen names no id but keeps the
+fingerprint and the version.
+
+Three fields added; nothing changed or removed.
+
 ## Version 69 — 2026-11-26 (#652)
 
 A session also holds its entries when its start finds an order of its own that the venue filled while no
@@ -101,25 +121,13 @@ deepest.
 
 One list and its key added; nothing changed or removed.
 
-## Version 65 — 2026-11-23 (#632)
-
-A session also holds its entries while it cannot write its own record of its orders and trades.
-
-- [Order history](/api/v1/docs/order-history): **`rejection_reason: entries_held`** (a broadened
-  meaning) — a new entry refused while the session held its entries now has a second cause: its
-  record of its orders and trades could not be written, a full disk say, and the session keeps what
-  it could not write in memory until it can. Before, only orders of another owner that its start
-  found on its instrument held the entries. The session manages and closes what it has meanwhile;
-  closing and cancelling are never refused for it.
-
-One value's meaning broadened; nothing added or removed.
-
-## Versions 64 and earlier
+## Versions 65 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 65** — 2026-11-23 (#632): A session also holds its entries while it cannot write its own record of its orders and trades — `rejection_reason: entries_held` on [order history](/api/v1/docs/order-history) has a second cause, its record could not be written; it keeps what it could not write in memory until it can.
 - **Version 64** — 2026-11-22 (#632): The machine view says how much room is left under an AutoTrader session's records — `disks` (new) on `/machine-resources` in [server](/api/v1/docs/server), one row per filesystem that holds a store the session writes into, with `keys` (new) naming what makes a row unique.
 - **Version 63** — 2026-11-22 (#627): A spot position whose holding an operator sold outside the bot can end, booked as closed — `close_reason: closed_externally` (new value) and `exit_observed` (new) on [trade history](/api/v1/docs/trade-history), `external_closes` in its trade totals (with `manual_closes` no longer counting them), `origin.book_closed_externally` in the [run](/api/v1/docs/runs) header.
 - **Version 62** — 2026-11-21 (#499): A session whose start found orders of another owner on its own instrument, on an account declared exclusive, starts and holds its entries — `rejection_reason: entries_held` and `end_reason: entries_held` (new values) on [order history](/api/v1/docs/order-history) and [order events](/api/v1/docs/order-events), `exclusivity_violated_at` (new) on a session row of [deployments](/api/v1/docs/deployments) and on a [sweep](/api/v1/docs/sweeps) combination; a row with `logic_version` 22 or older reads it null.

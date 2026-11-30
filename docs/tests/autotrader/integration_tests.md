@@ -63,7 +63,9 @@ both documents it froze resolve from what the run left behind. The header's `ren
 names a document the store holds, that hashes back to its id and equals a fresh rendering of the
 profile; the broker section's `broker_config_id` names a frozen broker configuration carrying the
 very `config_hash` the section reports; and `autotrader_session.log` names it too — the one record
-a session killed before its report still keeps.
+a session killed before its report still keeps. The header's `composite_definition_id` names the
+frozen composite definition, equal to the definition the session read, beside the fingerprint of
+its session section and the key version (#615).
 
 `TestTheVenuesHalfOfTheStream` proves the broker-truth reads of #362 are wired into a real session:
 the stream's venue lines are exactly `session_start` and `session_end` (a mock session runs no

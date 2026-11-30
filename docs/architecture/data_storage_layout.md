@@ -278,6 +278,7 @@ run_configs/
   autotrader_rendered/<config_id>.json     what a session RAN with (#547)
   scenario_set_rendered/<config_id>.json   what a backtest RAN with (#547)
   broker_configs/<config_id>.json          the broker configuration it traded with (#547)
+  composite_definitions/<config_id>.json   the rules its composite keys are made under (#615)
 ```
 
 That is not tidiness. A source may live in `user_algos/`, a separate repository, and an index
@@ -299,6 +300,7 @@ profile, a backtest its rendered scenario set — and the broker configuration i
 |---|---|---|
 | `autotrader_rendered` | the merged profile blocks, the strategy with every schema default filled (through the factories' own `resolve_parameters`), and the broker's `market_config.json` entry with its local override | the run header's `rendered_config_id`, written before the session can fail |
 | `scenario_set_rendered` | per scenario the strategy with every schema default filled (through the same strategy renderer a session uses), the execution, simulator, order-guard and stress blocks as the scenario's subprocess reads them, the broker's `market_config.json` entry and the market rules of its market type; at run level the `backtesting` settings and the history limits. A strategy component given as a file is named as the configuration names it | the run header's `rendered_config_id`, written before the run can fail; every sweep combination names its own, a mount build none |
+| `composite_definition` | the composite definition as the run reads it when it starts — every section, as its model validated it; the floor is code and is not in it. A definition that cannot be loaded is not frozen and the run's three header fields stay null | the run header's `composite_definition_id`, beside the fingerprint of its section for the run's kind (`composite_definition_fingerprint`) and the key version (`composite_key_version`) |
 | `broker_config` | the broker configuration the run trades with, as it stands when the run starts: the symbol specifications — from the runtime cache for a dynamic broker's backtest or live-adapter session, from the seed file for a mock session or a static broker — and the seed's fee structure, its rates replaced by the venue's fee tier where a live-adapter session applies it | the run's broker section (`broker_config_id`, beside `config_hash`) and a log line at startup |
 
 The broker configuration needs the log line because the run's broker section is written at the

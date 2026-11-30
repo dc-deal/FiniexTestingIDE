@@ -37,6 +37,7 @@ from python.framework.types.store_types import StoreId
 from python.framework.utils.atomic_file_utils import write_text_atomic
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
 from python.framework.utils.file_utils import create_directory
+from python.scenario.scenario_cascade import ScenarioCascade
 
 # The keys that decide WHICH DATA a scenario runs, as opposed to what the algo decides with it.
 # Kept here rather than inferred, because a reader has to know the difference to read a history
@@ -122,7 +123,7 @@ class RunConfigStore:
                 # the one the history reads, and re-registering an unchanged file must not move it.
                 first_seen=known.first_seen if known else now,
                 last_seen=now,
-                param_hash=_param_hash(raw),
+                param_hash=param_hash_of(raw),
                 scope_hash=_scope_hash(raw) if kind is RunConfigKind.SCENARIO_SET else None,
                 run_count=known.run_count if known else 0,
             )
@@ -295,13 +296,18 @@ class RunConfigStore:
         write_text_atomic(target, json.dumps(raw, sort_keys=True, indent=1), StoreId.RUN_CONFIGS)
 
 
-def _param_hash(raw: Dict[str, Any]) -> str:
+def param_hash_of(raw: Dict[str, Any]) -> str:
     """
     Fingerprint what the algo DECIDES — the same value the ledger carries.
 
     A scenario set's strategy config may be declared globally, per scenario, or both; the ledger
     already folds that the same way (one hash when every scenario agrees, a hash over the list
     when they do not), and this mirrors it so a config row and a run row are directly comparable.
+    A scenario's own block is merged over the global one by the loader's own cascade, so a
+    scenario that overrides one parameter is hashed as the strategy it runs — never as the
+    fragment it declares (#615). Like the ledger, it covers the scenarios the loader keeps (a
+    disabled one runs nothing) and folds their hashes in sorted order, so the order the set lists
+    them in moves nothing.
 
     Args:
         raw: The parsed configuration
@@ -314,8 +320,9 @@ def _param_hash(raw: Dict[str, Any]) -> str:
         return generate_config_fingerprint(raw.get('strategy_config') or {})
 
     base = raw.get('global', {}).get('strategy_config') or raw.get('strategy_config') or {}
-    per = [generate_config_fingerprint(s.get('strategy_config') or base)
-           for s in scenarios if isinstance(s, dict)]
+    per = sorted(generate_config_fingerprint(
+                     ScenarioCascade.merge_strategy_config(base, s.get('strategy_config') or {}))
+                 for s in scenarios if isinstance(s, dict) and s.get('enabled', True))
     if not per:
         return generate_config_fingerprint(base)
     return per[0] if len(set(per)) == 1 else generate_config_fingerprint({'per_scenario': per})

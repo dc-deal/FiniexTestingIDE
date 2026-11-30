@@ -1353,6 +1353,16 @@ class RunHeader(BaseModel):
             that dies at its first tick still names it. Empty on a run written before the field
             existed — for a backtest, one recorded before backtests rendered theirs — and on one
             whose configuration could not be rendered or frozen, which its log then says
+        composite_definition_id: The run-config store's id of the composite definition the run's
+            keys are made under (#615), frozen at the start — the rules for both pipelines, both
+            layers merged. Null where the definition could not be loaded or the store not
+            written, and on a run recorded before the field existed
+        composite_definition_fingerprint: The fingerprint of the definition's rules for the run's
+            own pipeline — what every key the run makes carries. Not the stored copy's id, which
+            covers both pipelines. Null only where the definition could not be loaded, and on a
+            run recorded before the field existed
+        composite_key_version: The version of the projection the run's keys are made by; keys
+            made under two versions never compare. Null as the fingerprint is
         app_version: The app version that produced it
         git_commit: The commit it ran from, when the working tree exposes one
         reporting: Whether this run was COMMISSIONED to write report artifacts. Declared at
@@ -1393,6 +1403,9 @@ class RunHeader(BaseModel):
     config_snapshot: str = ''
     config_id: str = ''
     rendered_config_id: str = ''
+    composite_definition_id: Optional[str] = None
+    composite_definition_fingerprint: Optional[str] = None
+    composite_key_version: Optional[int] = None
     app_version: str = ''
     git_commit: Optional[str] = None
     reporting: RunReporting = RunReporting.EXPECTED

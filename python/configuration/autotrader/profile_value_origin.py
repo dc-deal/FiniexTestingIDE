@@ -16,7 +16,7 @@ from typing import Any, Dict, Iterable, List
 
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.market_config_loader import MarketConfigFileLoader
-from python.framework.types.composite_types import ValueOrigin
+from python.framework.types.composite_types import CompositeDocument, ValueOrigin
 
 # Values the start works out itself rather than reads from one place
 _RESOLVED_SETTINGS = frozenset({'account_currency', 'ticks_from', 'orders_to'})
@@ -36,7 +36,8 @@ def value_origins(
     Where each of the given values of a session's rendered profile comes from now.
 
     Args:
-        settings: Paths in the rendered profile, without `blocks.`
+        settings: Paths in the rendered profile, without `blocks.`; a value the composite key reads
+            by one name for both documents may come by that name, and is looked up at its path here
         profile_path: The profile file
         broker_type: The broker whose entry in `market_config.json` the session uses
 
@@ -54,7 +55,10 @@ def value_origins(
         ValueOrigin.MARKET_CONFIG_WORKSPACE: _broker_entry(market_workspace, broker_type),
         ValueOrigin.MARKET_CONFIG: _broker_entry(market_shipped, broker_type),
     }
-    return {setting: _origin_of(setting, layers) for setting in settings}
+    document_paths = {name: path
+                      for path, name in CompositeDocument.SESSION.same_value_paths().items()}
+    return {setting: _origin_of(document_paths.get(setting, setting), layers)
+            for setting in settings}
 
 
 def _origin_of(setting: str, layers: Dict[ValueOrigin, Dict[str, Any]]) -> ValueOrigin:

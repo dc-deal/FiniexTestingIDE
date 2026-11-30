@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 69
+API_CONTRACT_VERSION = 70
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,8 +36,9 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    "order-history: rejection_reason entries_held has a third cause (a broadened meaning) — the session's "
-    "start found an order of its own that the venue filled after the session's record was last written, "
-    "or could not finish reading the venue's closed orders; the hold lasts until an operator lifts it",
+    "run header: composite_definition_id, composite_definition_fingerprint and composite_key_version "
+    "(new) — the rules a run's results are grouped under, frozen when it starts: the id of the frozen "
+    "definition, the fingerprint of its section for this kind of run, and the version of the key; null "
+    "on a run recorded before them",
 ]
 

@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional
 from python.framework.constants.composite_constants import FLOOR_DOCUMENT_PATHS
 from python.framework.factory.strategy_config_renderer import LOGIC_TYPE_KEY, WORKER_TYPE_KEY
 from python.framework.types.composite_types import (
+    EMPTY_MEANS_ABSENT,
+    SIGNAL_SOURCE,
     CompositeDocument,
     CompositeKey,
     CompositePart,
@@ -51,7 +53,10 @@ def document_leaves(document: Dict[str, Any], document_kind: CompositeDocument) 
     key a factory injected into a component's parameters is left out: the strategy names each
     component already, and the injected copy held, until 2026-10-25, the absolute path one machine
     resolved — so a document frozen before then reads like one frozen after. Comments are dropped
-    at every level, and a number reads alike whether it was written as an integer or a float.
+    at every level, and a number reads alike whether it was written as an integer or a float. A
+    value the two documents write under different paths reads by one name, and an empty one whose
+    emptiness means absence is left out — so a backtest and a session reading the same signal
+    source, or none, give one strategy part.
 
     Args:
         document: One scenario of a rendered scenario set, or a rendered AutoTrader profile
@@ -61,8 +66,15 @@ def document_leaves(document: Dict[str, Any], document_kind: CompositeDocument) 
         Path → value for every leaf; a list is one leaf
     """
     view = _document_view(document, document_kind)
+    flat: Dict[str, Any] = {}
+    _flatten(view, '', flat)
+    names = document_kind.same_value_paths()
     leaves: Dict[str, Any] = {}
-    _flatten(view, '', leaves)
+    for path, value in flat.items():
+        name = names.get(path, path)
+        if name in EMPTY_MEANS_ABSENT and value in ('', None):
+            continue
+        leaves[name] = value
     return leaves
 
 
@@ -102,7 +114,7 @@ def part_of(path: str) -> CompositePart:
         return CompositePart.ACCOUNT
     if path == 'strategy_config' or path.startswith('strategy_config.'):
         return CompositePart.STRATEGY
-    if path.split('.')[-1] == 'data_sentiment_type':
+    if path == SIGNAL_SOURCE:
         return CompositePart.STRATEGY
     return CompositePart.CONDITIONS
 
