@@ -28,21 +28,16 @@ from typing import Any, Dict, List, Optional, Tuple
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.autotrader.dry_run_resolver import resolve_orders_to
-from python.framework.constants.run_layout_constants import (
-    RUN_TYPE_AUTOTRADER,
-    RUN_TYPE_SIMULATION,
-)
+from python.framework.constants.run_layout_constants import RUN_TYPE_AUTOTRADER
 from python.framework.logging.abstract_logger import AbstractLogger
 from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.types.api.report_types import WarningsErrorsReport
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.batch_execution_types import BatchExecutionSummary
-from python.framework.types.data_origin_types import (
-    is_admissible_for_measurement,
-    joined_distinct,
-)
+from python.framework.types.composite_types import RunAxes
+from python.framework.types.config_types.data_origin_config_types import OriginEvidence
+from python.framework.types.data_origin_types import joined_distinct
 from python.framework.types.git_info_types import GitInfo
-from python.framework.types.run_kind_types import OrdersTo
 from python.framework.types.run_origin_types import (
     FRAMEWORK_REPOSITORY,
     CodeIdentity,
@@ -152,9 +147,10 @@ def build_run_provenance(
         # below leaves the same default for the same reason, and neither writes an empty value:
         # "not swept" is an answer, "no field" is the absence of one.
         trial_count=sweep_context.trial_count if sweep_context else 1,
-        run_type=RUN_TYPE_SIMULATION,
-        # A backtest simulates every fill — the header's answer for every simulation run.
-        orders_to=OrdersTo.SIMULATED,
+        run_type=RunAxes.of_backtest().run_type,
+        # A backtest simulates every fill — the header's answer for every simulation run, taken
+        # from the one place the header and the composite key take it from.
+        orders_to=RunAxes.of_backtest().orders_to,
         # What every scenario ran with, and the broker configurations they traded under — on
         # every row, so a ledger row names its configuration without its run directory (#476)
         rendered_config_id=rendered_config_id,
@@ -177,6 +173,7 @@ def build_run_provenance_from_session(
     logger: AbstractLogger,
     replayed_scenario: Optional[SingleScenario] = None,
     broker_config_id: str = '',
+    exclusivity_violated_at: Optional[str] = None,
 ) -> RunProvenance:
     """
     Build an AutoTrader session's provenance bundle for the results ledger.
@@ -203,6 +200,8 @@ def build_run_provenance_from_session(
             consumption is recorded exactly as a backtest's; None for a live-adapter session
         broker_config_id: The run-config store id the session froze its broker configuration
             under at its start (#547); '' where it was not frozen
+        exclusivity_violated_at: When the session's start found the account's declared
+            exclusivity false on its instrument (#499); None when it found nothing
 
     Returns:
         The provenance bundle
@@ -257,6 +256,7 @@ def build_run_provenance_from_session(
         run_type=RUN_TYPE_AUTOTRADER,
         # The same resolution the header was stamped with at the start, so the two agree.
         orders_to=resolve_orders_to(config),
+        exclusivity_violated_at=exclusivity_violated_at,
         # What the session runs with, and the broker configuration it froze at its start — on
         # every row, so a session killed on day 29 still names both in the rows it left (#476)
         rendered_config_id=rendered_config_id,
@@ -328,6 +328,11 @@ def consumption_record(scenarios: List[SingleScenario]) -> Dict[str, Any]:
     strings cannot because they collapse multiplicity. Both are needed: "this run read
     production data" and "this run read 3 development files out of 41" are different answers.
 
+    `unstamped_input_files` counts the files whose origin no stamp attests — evidence grade
+    other than `stamped` — whatever their class (decision 5 of #561, built with #647). Ledger
+    rows of logic version 21 and older counted files that were not production-and-stamped,
+    so every stamped external file counted there; the row's `logic_version` says which.
+
     Args:
         scenarios: The run's scenarios, after the mount filled their input lists
 
@@ -335,22 +340,27 @@ def consumption_record(scenarios: List[SingleScenario]) -> Dict[str, Any]:
         The consumption fields of `RunProvenance`, ready to splat into its constructor
     """
     versions: List[str] = []
+    clock_rules: List[str] = []
     classes: List[str] = []
     grades: List[str] = []
     bases: List[str] = []
+    warmup_timeframes: List[str] = []
     for scenario in scenarios:
         versions.extend(scenario.data_format_versions)
+        # A file whose header states no rule adds nothing: an empty joined value then means
+        # "no file read stated a rule", never a rule of its own
+        clock_rules.extend(rule for rule in scenario.server_clock_rules if rule)
         classes.extend(scenario.origin_classes)
         grades.extend(scenario.origin_evidence_grades)
         bases.extend(scenario.price_bases)
+        warmup_timeframes.extend(scenario.external_warmup_timeframes)
 
-    unstamped = sum(
-        1 for origin_class, evidence in zip(classes, grades)
-        if not is_admissible_for_measurement(origin_class, evidence))
+    unstamped = sum(1 for evidence in grades if evidence != OriginEvidence.STAMPED.value)
 
     return {
         'input_plane': 'archive',
         'data_format_versions': joined_distinct(versions),
+        'server_clock_rules': joined_distinct(clock_rules),
         'origin_classes': joined_distinct(classes),
         'origin_evidence_grades': joined_distinct(grades),
         'input_files': len(classes),
@@ -362,6 +372,9 @@ def consumption_record(scenarios: List[SingleScenario]) -> Dict[str, Any]:
         'features_beyond_venue': joined_distinct(
             [feature.value for scenario in scenarios
              for feature in scenario.features_beyond_venue]),
+        # Counted over the bar files like the price basis, not over the input files: a warmup
+        # reaches back through bars, and the ticks a run trades on are what admission guards
+        'external_warmup_timeframes': joined_distinct(warmup_timeframes),
     }
 
 
@@ -380,12 +393,15 @@ def _run_counts(report: Optional[WarningsErrorsReport]) -> Dict[str, Any]:
     """
     if report is None:
         return {'run_outcome': None, 'error_count': None,
-                'warning_count': None, 'log_warning_count': None}
+                'warning_count': None, 'log_warning_count': None,
+                'total_units': None, 'failed_count': None}
     outcome = report.outcome
     return {'run_outcome': outcome.run_outcome,
             'error_count': outcome.error_count,
             'warning_count': outcome.warning_count,
-            'log_warning_count': outcome.log_warning_count}
+            'log_warning_count': outcome.log_warning_count,
+            'total_units': outcome.total_units,
+            'failed_count': outcome.failed_count}
 
 
 def _run_status(report: Optional[WarningsErrorsReport]) -> Tuple[str, Optional[str]]:

@@ -33,6 +33,7 @@ served:
 | the configuration it was given | `config_id` on this header; the content at [config](/api/v1/docs/config) | a frozen copy; a sweep's combinations all name the base set, and what each changed is on its row of the [sweep](/api/v1/docs/sweeps) |
 | the configuration it ran with | `rendered_config_id` on this header — a session's rendered profile, a backtest's rendered scenario set with one section per scenario; every sweep combination names its own | a frozen copy; no route serves its content yet |
 | the broker configuration | `broker_config_id` beside `config_hash` on [broker](/api/v1/docs/broker) | a frozen copy, for a session and a backtest alike |
+| the rules its results are grouped under | `composite_definition_id` on this header, beside `composite_definition_fingerprint` and `composite_key_version` | a frozen copy; no route serves its content yet |
 | the input data | `data_windows` on this header; for a backtest the data's kind per scenario on [scenario details](/api/v1/docs/scenario-details), and for a sweep's combination also the file counts on its [sweep](/api/v1/docs/sweeps) row | a description, never the files themselves |
 
 Two runs naming the same id share one frozen copy; an id cannot be passed back to a route as a
@@ -60,6 +61,9 @@ and a word invented beside it already means something else somewhere.
 | `config_snapshot` | Configuration file | the NAME of the file the run started from — never a path | | never | `config_snapshot` |
 | `config_id` | Configuration id | the content identity of the configuration the run was given: two runs naming one id were given the same configuration | | empty: the run predates registered configurations, or its registration failed | `config_id` |
 | `rendered_config_id` | Rendered configuration id | what the run ran with, every default filled in — a session's rendered profile, a backtest's rendered scenario set | | empty on a run recorded before the field existed — for a backtest, before backtests rendered theirs — and on one whose configuration could not be rendered or frozen | — |
+| `composite_definition_id` | Composite definition id | the content identity of the composite definition the run started under — the rules for which settings two accounts must share before their results add up to one | | null on a run recorded before the field existed, and where the definition could not be loaded or frozen | — |
+| `composite_definition_fingerprint` | Composite rules | the fingerprint of the one section of that definition that applies to this kind of run — a backtest's or a session's; two runs whose fingerprints agree group their results by the same rules. Not `composite_definition_id`, which covers the whole definition and moves when any section of it changes | | null on a run recorded before the field existed, and where the definition could not be loaded | — |
+| `composite_key_version` | Composite key version | which version of the projection from a run's settings to its composite key the run's keys are made with; keys of two versions are never compared | | null on a run recorded before the field existed, and where the definition could not be loaded | — |
 | `app_version` | App version | the version of the application that ran it | | never | `app_version` |
 | `git_commit` | Commit | the commit the run's code came from | | unknown | `git_commit` |
 | `reporting` | Reporting | whether the run was commissioned to write reports | `expected` · `none` | never | `reporting` |
@@ -89,6 +93,7 @@ sweep combinations (the class of instance that produced a run's data).
 | `origin.allow_dirty` | Uncommitted code allowed | whether real orders were explicitly allowed from code that was not committed | `true` · `false` | — |
 | `origin.first_start` | Declared first start | whether a session trading real money was declared the bot's first start — the one way it starts without a carry-over to continue; `false` on a run recorded before contract 37 | `true` · `false` | — |
 | `origin.accept_composite_change` | Changed configuration accepted | the composite the start was told it may continue what the venue still held under — the key the start was given, recorded as typed; the session's `composite_change_accepted` warning says whether it let anything through; null when the start was given none, and on a run recorded before contract 41 | a key, e.g. `7f3a9c2e` · null | — |
+| `origin.book_closed_externally` | Notes declared closed outside the bot | the position notes the start was told were closed outside the bot (`--book-closed-externally`), recorded as typed; the session's `book_closed_externally` warning and its trades with `close_reason: closed_externally` say which it booked — only what the venue's balances confirmed; empty when the start was given none, and on a run recorded before contract 63 | a list of position ids, e.g. `["pos_btcusd_7"]` · `[]` | — |
 
 ## Code — which code ran
 

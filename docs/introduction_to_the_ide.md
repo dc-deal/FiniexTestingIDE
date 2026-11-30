@@ -96,6 +96,7 @@ to infer one from another:
 | Who started it, and where? | `origin` — channel, client, principal, host |
 | Which configuration was it given? | `config_snapshot` · `config_id` |
 | Which configuration did it run with? | `rendered_config_id` — a session's rendered profile, a backtest's rendered scenario set |
+| Which rules group its results with another run's? | `composite_definition_id` · `composite_definition_fingerprint` · `composite_key_version` |
 | Which code ran it? | `code_identity` |
 | What is it FOR? | `run_purpose` — `regular`; `fixture`, a run constructed to show something (every run a test starts, every run a consumer pins); `certificate`, a release-gate run |
 | Why does its configuration exist? | the configuration's own `description` |
@@ -125,6 +126,7 @@ why.
 | the configuration it was given | the header's `config_id`: the scenario set or AutoTrader profile as written | a frozen copy; a sweep's combinations all name the base set, and what each changed is on its ledger row (`param_hash`, the strategy configuration it ran); a profile run keeps no copy of its generator profiles — the windows it took from them are the header's `data_windows` |
 | the configuration it ran with | the header's `rendered_config_id`: for a session the profile with the application defaults merged in and every parameter default filled; for a backtest the same per scenario — the strategy, the blocks it ran with, the broker's market entry and market rules — and every sweep combination its own | a frozen copy, for a session and a backtest alike |
 | the broker configuration | the run's broker section: `broker_config_id` beside `config_hash` — the symbol specifications and fee structure it traded with, as they stood when it started | a frozen copy, for a session and a backtest alike; `config_hash` digests every symbol's specification in the configuration, traded or not, and the fee structure, so it moves when any of them changes |
+| the rules its results are grouped under | the header's `composite_definition_id`: the composite definition — which settings two accounts must share before their results add up to one — as it stood when the run started, beside the fingerprint of its section for the run's kind and the key version | a frozen copy, for a session and a backtest alike |
 | the input data | the header's `data_windows`; on the ledger row the data's format versions, origin classes and file counts; for a session also the warmup history it started from | a description — the tick and bar files are too large to copy |
 
 What no run records is the content of the tick and bar files it read, only their kind and count:
@@ -133,6 +135,14 @@ copy of the ticks it consumed — they exist in the collector's archive of that 
 what the comparison backtest reads, counting its gaps rather than assuming it saw what the session
 saw. What the session missed is recorded instead: every outage of its tick stream, with the venue's
 public trade ids around it.
+
+**A comparison asks what two records hold, never when they were made.** Every record also carries
+stamps from the clock of the machine that wrote it — when a configuration was fetched, a file
+written, an export or a copy taken. They say where a record came from, not what it holds, so a
+comparison leaves them out, and two records that differ only there count as the same. The time of
+an event — a tick, a bar's close, a decision, a fill — is not such a stamp: it is what a comparison
+measures. The comparison of a session with its backtest works this way
+([Comparing a Live Bot With Its Backtest](user_guides/divergence_report_guide.md)).
 
 The mechanics stay with each part: the store in
 [Data Storage Layout](architecture/data_storage_layout.md), the code in
