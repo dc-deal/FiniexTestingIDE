@@ -5,8 +5,8 @@ A session killed between a market submit and its fill leaves the coins at the ve
 book. The next start used to read only the venue's OPEN orders — a filled market order is closed, so it
 was never seen — restored a flat book and bought again. This read asks the venue which orders of ours
 it finished since the carry-over was written, and files each fill against the book the carry-over
-holds. It books nothing: a fill the book does not account for holds the session's entries, and booking
-it is #652-B's.
+holds. It books nothing itself: a buy it proved is booked by the boot step (#652-B), and any other fill
+the book does not account for holds the session's entries.
 
 What the book holds is decided by the write. The carry-over is written after every structural change of
 the book, so a fill missing from it either closed after the write, or belongs to an order the session
@@ -156,6 +156,9 @@ class BootFillReader:
             closed_at=order.ts_event,
             fill_class=fill_class,
             reason=reason,
+            order_type=order.order_type,
+            average_fill_price=order.average_fill_price,
+            reported_fee=order.reported_fee,
         )
 
     def _classify(

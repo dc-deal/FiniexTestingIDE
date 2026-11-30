@@ -21,6 +21,7 @@ disappear exactly where it is cheapest to exercise — a mock session.
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
+from python.framework.autotrader.cold_start.boot_entry_booker import BootEntryBooker
 from python.framework.autotrader.cold_start.boot_fill_reader import BootFillReader
 from python.framework.decision_logic.abstract_decision_logic import AbstractDecisionLogic
 from python.framework.logging.abstract_logger import AbstractLogger
@@ -187,6 +188,8 @@ class ColdStartAdopter:
         # #652: what the read of the venue's closed orders since the carry-over found; None where
         # the start read none
         self._boot_read: Optional[BootRead] = None
+        # #652-B: the ids of the notes this start booked from the venue's execution
+        self._booked_ids: Set[str] = set()
         self._closed_externally_finding: Optional[ValidationFinding] = None
         # #499: orders of another owner on this bot's instrument an operator accepted at an
         # earlier start and that still rest — they hold nothing, and the premise is still false
@@ -379,6 +382,10 @@ class ColdStartAdopter:
                     'session may start — but nothing has confirmed that the account still '
                     'covers the book.'
                 )
+        # #652-B: a buy the read proved joins the book as the note the stopped session would have
+        # written — before the external close, the cross-check, the situation and the configuration
+        # check, so all of them speak about the book this start will hold
+        book = book + self._book_proven_entries(payload, book, broker_orders, balances)
         # #627: before the cross-check, the situation and the configuration check, so all three
         # speak about the book that remains
         book = self._take_out_closed_externally(book, balances)
@@ -639,9 +646,11 @@ class ColdStartAdopter:
             f'— entry prices are REMEMBERED, not synthesised',
         ]
         for record in book:
+            booked = (' — booked at this start from the venue\'s execution'
+                      if record.position_id in self._booked_ids else '')
             lines.append(
                 f'   {record.position_id}  {record.direction} {record.lots} {record.symbol} '
-                f'@ {record.entry_price}  ({record.status})'
+                f'@ {record.entry_price}  ({record.status}){booked}'
             )
         self._logger.warning('\n'.join(lines))
 
@@ -858,6 +867,46 @@ class ColdStartAdopter:
                 reason='still working at the venue at the start — its fill may come yet',
             ))
 
+    def _book_proven_entries(
+        self,
+        payload: ColdStartPayload,
+        book: List[PositionCarryOver],
+        broker_orders: List[BrokerOrder],
+        balances: Optional[Dict[str, float]],
+    ) -> List[PositionCarryOver]:
+        """
+        Book every buy the boot read proved as the note the stopped session would have written (#652-B).
+
+        Args:
+            payload: The carry-over as read
+            book: The notes this start restores
+            broker_orders: The venue's open orders as this start read them
+            balances: Asset → amount as this start read them; None when unread or unreadable
+
+        Returns:
+            The booked notes, to join the book
+        """
+        if self._boot_read is None:
+            return []
+        booker = BootEntryBooker(self._executor, self._symbol, _BOOK_DUST)
+        notes = booker.book(self._boot_read, book, broker_orders, balances,
+                            hold_stands=payload.boot_read_hold is not None)
+        if not notes:
+            return []
+        self._booked_ids = {note.position_id for note in notes}
+        quote = self._executor.broker.get_symbol_specification(self._symbol).quote_currency
+        lines = [f'🧬 Cold start: {len(notes)} entry(ies) booked from the venue\'s execution — a fill '
+                 f'of the stopped session, at the venue\'s price and fee; the account\'s balances '
+                 f'already hold it, so none is moved:']
+        for fill in self._boot_read.get_booked_fills():
+            lines.append(
+                f'   {fill.booked_position_id}  LONG {fill.filled_lots} {fill.symbol} '
+                f'@ {fill.average_fill_price} (fee {fill.reported_fee} {quote}, closed '
+                f"{fill.closed_at.strftime('%Y-%m-%d %H:%M:%S UTC')}, "
+                f"{fill.order_type.value if fill.order_type else 'order'} {fill.client_order_id})")
+        self._logger.warning('\n'.join(lines))
+        return notes
+
     def _read_closed_since_write(
         self,
         payload: ColdStartPayload,
@@ -964,10 +1013,9 @@ class ColdStartAdopter:
             if order.order_type not in RESTING_ORDER_TYPES:
                 # A MARKET order in the venue's open list is IN FLIGHT, not resting — it has
                 # been accepted and not yet filled. Adopting it would put a market order into
-                # the resting-order world, where nothing ever triggers it. It is also the one
-                # case where the wire key is ambiguous: a close carries the key of the
-                # POSITION it closes, so it is indistinguishable from that position's entry
-                # order. Both reasons point the same way — report it, do not adopt it.
+                # the resting-order world, where nothing ever triggers it, so it is reported,
+                # not adopted. (Its key no longer says whether it opens or closes: before #487 a
+                # close carried the key of the position it closed; since then it mints its own.)
                 self._logger.warning(
                     f'🧬 Cold start: order {order.broker_ref} carries our key '
                     f'({order.client_order_id}) but is a {order.order_type.value} order — '

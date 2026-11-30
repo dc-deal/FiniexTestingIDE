@@ -82,6 +82,11 @@ class BrokerOrder:
         ts_event: When the venue closed the order — its close instant for an order in a terminal
             state (Kraken's `closetm`), named as the order-status answer names it. None for a
             working order, and where the venue reports none
+        average_fill_price: The venue's average execution price over `filled_lots` — the price a
+            live fill is booked at (#508). None where nothing executed, and where the venue
+            reports none
+        reported_fee: The venue's total fee for what the order executed, in the quote currency
+            (#508). None where nothing executed, and where the answer carries no fee
         raw: Untouched broker payload for forensic inspection
     """
     broker_ref: str
@@ -97,6 +102,8 @@ class BrokerOrder:
     take_profit: Optional[float] = None
     client_order_id: Optional[str] = None
     ts_event: Optional[datetime] = None
+    average_fill_price: Optional[float] = None
+    reported_fee: Optional[float] = None
     raw: Optional[Dict[str, Any]] = None
 
 

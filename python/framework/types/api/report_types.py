@@ -3495,8 +3495,14 @@ class ColdStartBootFillRow(BaseModel):
         lots: The size it was sent with
         filled_lots: What of it the venue executed
         closed_at: When the venue closed it, ISO-8601 UTC; '' where the venue reported none
-        fill_class: accounted_for / unbooked_entry / unbooked_close / unclear
-        reason: Why it was filed so, in a few words
+        fill_class: accounted_for / unbooked_entry / unbooked_close / unclear / in_flight — what the
+            read FOUND; a fill the start booked keeps its class
+        reason: Why it was filed so, in a few words; for an entry the start did not book, also why not
+        average_fill_price: The venue's average execution price; None where it reported none
+        reported_fee: The venue's total fee for what it executed, in the quote currency; None where it
+            reported none
+        booked_position_id: The position the start booked the fill as, from the venue's execution
+            (#652-B) — what the start DID; None for a fill it did not book. A booked fill holds no entries
     """
     client_order_id: str = ''
     broker_ref: str = ''
@@ -3507,6 +3513,9 @@ class ColdStartBootFillRow(BaseModel):
     closed_at: str = ''
     fill_class: str = ''
     reason: str = ''
+    average_fill_price: Optional[float] = None
+    reported_fee: Optional[float] = None
+    booked_position_id: Optional[str] = None
 
 
 class ColdStartReport(RunScopedReport):

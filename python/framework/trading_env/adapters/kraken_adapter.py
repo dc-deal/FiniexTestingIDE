@@ -1203,17 +1203,7 @@ class KrakenAdapter(AbstractAdapter):
         # not merely unhandled but unrepresentable, and the executed half invisible until
         # the rest filled. A CANCELLED or EXPIRED order can carry one too, which is the
         # dangerous form: the venue took part of it and then the order ended.
-        # `price` is Kraken's average execution price and is meaningless at zero volume.
-        executed = float(order_info.get('vol_exec', 0.0) or 0.0)
-        filled_lots = executed if executed > 0.0 else None
-        fill_price = (float(order_info.get('price', 0.0) or 0.0)
-                      if filled_lots is not None else None)
-        # `fee` is the order's total fee in the quote currency, for everything it has executed
-        # (#508). Measured 2026-10-11: present in the first answer that says closed, equal to
-        # the sum of the order's trade fees, unchanged on later reads. Read where volume is,
-        # like the price beside it; an answer with volume and no fee field reports none.
-        raw_fee = order_info.get('fee') if filled_lots is not None else None
-        fill_fee = float(raw_fee) if raw_fee not in (None, '') else None
+        filled_lots, fill_price, fill_fee = self._executed_price_and_fee(order_info)
         # When the venue closed the order — Kraken's `closetm`, epoch seconds, documented on
         # QueryOrders for an order it reports closed, cancelled or expired; an open order
         # carries none (#461). The venue's time of the state, beside our receipt
@@ -1649,6 +1639,7 @@ class KrakenAdapter(AbstractAdapter):
         kraken_ordertype = descr.get('ordertype') or ''
         status = self._STATUS_MAP.get(info.get('status', ''), unmapped_status)
         price, stop_price = self._prices_from_descr(kraken_ordertype, descr)
+        _, average_fill_price, reported_fee = self._executed_price_and_fee(info)
         return BrokerOrder(
             broker_ref=txid,
             symbol=self._resolve_symbol_from_pair(descr.get('pair', '')),
@@ -1665,8 +1656,40 @@ class KrakenAdapter(AbstractAdapter):
             # resting order somebody else placed are the same unknown row.
             client_order_id=info.get('cl_ord_id') or None,
             ts_event=self._close_instant(info),
+            # #652 — what a found fill is booked at, read by the rule the status answer is
+            average_fill_price=average_fill_price,
+            reported_fee=reported_fee,
             raw=info,
         )
+
+    @staticmethod
+    def _executed_price_and_fee(
+        info: Dict[str, Any],
+    ) -> Tuple[Optional[float], Optional[float], Optional[float]]:
+        """
+        What an order executed, at what average price and for what fee — read only where volume is. Pure.
+
+        `price` is Kraken's average execution price and is meaningless at zero volume. `fee` is the
+        order's total fee in the quote currency, for everything it has executed (#508). Measured
+        2026-10-11: present in the first answer that says closed, equal to the sum of the order's
+        trade fees, unchanged on later reads. Read where volume is, like the price beside it; an
+        answer with volume and no fee field reports none. One rule for the status answer and for an
+        order of the open and closed lists, which carry the same per-order shape.
+
+        Args:
+            info: One order entry as the venue reported it
+
+        Returns:
+            (executed lots, average price, fee) — all None where nothing executed; the fee None
+            where the answer carries none
+        """
+        executed = float(info.get('vol_exec', 0.0) or 0.0)
+        if executed <= 0.0:
+            return None, None, None
+        price = float(info.get('price', 0.0) or 0.0)
+        raw_fee = info.get('fee')
+        fee = float(raw_fee) if raw_fee not in (None, '') else None
+        return executed, price, fee
 
     @staticmethod
     def _close_instant(info: Dict[str, Any]) -> Optional[datetime]:

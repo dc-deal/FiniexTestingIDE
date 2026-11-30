@@ -141,6 +141,7 @@ our key without a txid, so for an unresolved submit — the case where no txid e
 | `TestTheAnswer` | a filled order is visible where the open pull is blind, a cancelled one is not a filled one, TWO orders can answer to one key, and an unmappable status becomes UNKNOWN rather than "still working" |
 | `TestDryRun` | in a dry run the query reaches no venue and answers nothing, rather than something |
 | `TestTheBootRead` | the start's read of everything closed since the carry-over (#652): it filters on the close time alone (`closetime=close`) and asks for a cursor, never the deprecated offset, while #487's resolution keeps the default filter; it follows `cursor.next` to the last page and reads one that reaches the page cap as incomplete; a closed order carries the instant the venue closed it (`closetm`), and a dry run is one empty, complete page |
+| `TestWhatAFoundFillIsBookedAt` | #652-B: a closed order carries the venue's average execution price and its total fee, read only where volume executed and by the same rule as the status answer — the limit price stays apart; no volume carries neither, and an answer without a fee field reports none |
 
 ## The fee in the status answer — `test_venue_fee_report.py`
 

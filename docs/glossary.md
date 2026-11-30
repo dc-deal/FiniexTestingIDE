@@ -180,8 +180,11 @@ period. In code `SessionBookingState`. See the served document on deployments
 **boot read** — What an AutoTrader start reads of the venue's closed orders since its carry-over was last
 written: which orders of its own the venue finished while no session was there, each filed against the
 book the carry-over holds — *accounted for*, an unbooked entry or close, or unclear — and a market
-order of its own still working at the venue is filed *in flight*. A fill the book does not hold, an
-order in flight, or a read that could not finish, holds the session's entries (`unbooked_fill`). Not a
+order of its own still working at the venue is filed *in flight*. A buy it can prove — whole, priced,
+with no doubt beside it — the start books as the position the stopped session would have written
+(`booked_position_id` on the cold-start record's fill: a position the start booked, not *booking state*,
+which says whether a deployment's session has booked figures). Any other fill the book does not hold, an order in flight, or a read that could
+not finish, holds the session's entries (`unbooked_fill`). Not a
 *reconciliation*, which runs during a session; the boot read runs once, before the first order. See
 [Unattended Operation](autotrader/unattended_operation.md).
 

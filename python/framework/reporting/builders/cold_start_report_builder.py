@@ -130,6 +130,9 @@ def _boot_read_fields(situation: ColdStartSituation) -> Dict[str, Any]:
                 closed_at=fill.closed_at.isoformat() if fill.closed_at is not None else '',
                 fill_class=fill.fill_class.value,
                 reason=fill.reason,
+                average_fill_price=fill.average_fill_price,
+                reported_fee=fill.reported_fee,
+                booked_position_id=fill.booked_position_id,
             )
             for fill in boot_read.fills
         ],

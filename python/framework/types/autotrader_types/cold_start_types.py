@@ -165,8 +165,14 @@ class BootFill:
         lots: The size it was sent with
         filled_lots: What of it the venue executed
         closed_at: When the venue closed it; None where the venue reported no close instant
-        fill_class: How it stands against the book
+        fill_class: How it stands against the book — what the read FOUND, kept when the start books it
         reason: Why it was filed so, in a few words for the operator
+        order_type: Its order type; None for an order the read did not report a type for
+        average_fill_price: The venue's average execution price; None where it reported none
+        reported_fee: The venue's total fee for what it executed, in the quote currency; None where
+            it reported none
+        booked_position_id: The position this start booked the fill as — what the start DID; None for
+            a fill it did not book (#652-B)
     """
     client_order_id: str
     broker_ref: str
@@ -177,6 +183,19 @@ class BootFill:
     closed_at: Optional[datetime]
     fill_class: BootFillClass
     reason: str
+    order_type: Optional[OrderType] = None
+    average_fill_price: Optional[float] = None
+    reported_fee: Optional[float] = None
+    booked_position_id: Optional[str] = None
+
+    def holds_entries(self) -> bool:
+        """
+        Whether this fill keeps the session from opening anything new — the one predicate every reader asks.
+
+        Returns:
+            True for a fill whose class holds entries and that this start did not book
+        """
+        return self.fill_class.holds_entries() and self.booked_position_id is None
 
 
 @dataclass
@@ -212,16 +231,27 @@ class BootRead:
         Returns:
             True when the read did not complete, or found a fill the book does not account for
         """
-        return not self.complete or any(fill.fill_class.holds_entries() for fill in self.fills)
+        return not self.complete or bool(self.get_holding_fills())
 
     def get_holding_fills(self) -> List[BootFill]:
         """
         The fills the book does not account for, and the orders of ours still in flight at the start.
 
+        A fill this start booked (#652-B) is held by the book from now on, so it holds nothing.
+
         Returns:
-            Every entry whose class holds entries, in the order read
+            Every entry that holds entries, in the order read
         """
-        return [fill for fill in self.fills if fill.fill_class.holds_entries()]
+        return [fill for fill in self.fills if fill.holds_entries()]
+
+    def get_booked_fills(self) -> List[BootFill]:
+        """
+        The fills this start booked as positions from the venue's execution (#652-B).
+
+        Returns:
+            Every entry with a booked position, in the order read
+        """
+        return [fill for fill in self.fills if fill.booked_position_id is not None]
 
     def describe(self) -> str:
         """

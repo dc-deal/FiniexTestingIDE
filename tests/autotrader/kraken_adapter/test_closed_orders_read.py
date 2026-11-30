@@ -214,3 +214,30 @@ class TestTheBootRead:
         adapter._dry_run = True
         answer = adapter.read_closed_orders(_START, _END)
         assert (answer.orders, answer.complete, answer.pages) == ([], True, 1)
+
+
+class TestWhatAFoundFillIsBookedAt:
+    """#652-B — a closed order carries the price and fee a live fill is booked from (#508)."""
+
+    def test_an_executed_order_carries_its_average_price_and_fee(self, adapter):
+        body = _entry('closed', vol_exec='0.01')
+        body['price'] = '61004.5'
+        body['fee'] = '0.24402'
+        (order,) = adapter._parse_closedorders_response({'closed': {'OA': body}})
+        assert order.average_fill_price == 61004.5
+        assert order.reported_fee == 0.24402
+        assert order.price == 40000.0, 'the limit price stays where it was: the two are not one figure'
+
+    def test_an_order_with_no_volume_carries_neither(self, adapter):
+        body = _entry('canceled', vol_exec='0.0')
+        body['price'] = '0.0'
+        body['fee'] = '0.0'
+        (order,) = adapter._parse_closedorders_response({'closed': {'OA': body}})
+        assert (order.average_fill_price, order.reported_fee) == (None, None)
+
+    def test_an_answer_without_a_fee_field_reports_none(self, adapter):
+        body = _entry('closed', vol_exec='0.01')
+        body['price'] = '61004.5'
+        (order,) = adapter._parse_closedorders_response({'closed': {'OA': body}})
+        assert order.average_fill_price == 61004.5
+        assert order.reported_fee is None

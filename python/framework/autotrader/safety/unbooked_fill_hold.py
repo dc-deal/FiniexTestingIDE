@@ -7,7 +7,8 @@ venue — or could not finish the read. Opening now could buy the same position 
 starts and holds its entries: it manages and closes what is its own and opens nothing new. Its
 resting entries are cancelled with the hold, as with every entry hold a start places.
 
-Nothing in the session books the fill yet, so nothing can observe the cause go away: a start the
+A buy the start could prove is booked before this hold is weighed (#652-B), so what holds here is what
+the start could not book — and nothing in the session observes that cause go away: a start the
 operator declared to watch (`--attended`) asks whether to lift the hold, after the operator has
 reconciled the account by hand. An unattended start holds, and the carry-over keeps the write the
 finding was measured against, so the next start finds the same fill again.

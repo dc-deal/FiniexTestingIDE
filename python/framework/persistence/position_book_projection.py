@@ -17,6 +17,7 @@ answer to a question that already has a current one.
 
 from typing import List
 
+from python.framework.trading_env.abstract_trading_fee import AbstractTradingFee
 from python.framework.trading_env.trading_fees import RestoredFee
 from python.framework.types.persistence_types import (
     BrokerTradeCarryOver,
@@ -70,15 +71,7 @@ def position_to_carry_over(position: Position) -> PositionCarryOver:
         mfe_price=position.mfe_price,
         swap_accrued_until=(
             position.swap_accrued_until.isoformat() if position.swap_accrued_until else None),
-        fees=[
-            PositionFeeCarryOver(
-                fee_type=fee.fee_type.value,
-                status=fee.status.value,
-                timestamp=fee.timestamp.isoformat(),
-                cost=fee.cost,
-            )
-            for fee in position.fees
-        ],
+        fees=[fee_to_carry_over(fee) for fee in position.fees],
         entry_trades=[
             BrokerTradeCarryOver(
                 trade_id=trade.trade_id,
@@ -98,6 +91,24 @@ def position_to_carry_over(position: Position) -> PositionCarryOver:
             tick_mid_price=position.entry_submission.tick_mid_price,
             tick_time_msc=position.entry_submission.tick_time_msc,
         ),
+    )
+
+
+def fee_to_carry_over(fee: AbstractTradingFee) -> PositionFeeCarryOver:
+    """
+    Project one incurred fee onto its plain note: what was charged, never how it was computed.
+
+    Args:
+        fee: An incurred fee of an open position, or of a fill the start books as one (#652-B)
+
+    Returns:
+        The fee's note
+    """
+    return PositionFeeCarryOver(
+        fee_type=fee.fee_type.value,
+        status=fee.status.value,
+        timestamp=fee.timestamp.isoformat(),
+        cost=fee.cost,
     )
 
 

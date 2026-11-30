@@ -683,6 +683,48 @@ class LiveTradeExecutor(AbstractTradeExecutor):
         """
         self._notes_closed_externally = list(notes)
 
+    def value_found_entry(
+        self,
+        symbol: str,
+        lots: float,
+        price: float,
+        filled_at: datetime,
+        is_maker: bool,
+        reported_fee: float,
+    ) -> Tuple[float, Optional[AbstractTradingFee]]:
+        """
+        The tick value and the entry fee of a fill the start found at the venue (#652-B).
+
+        The same two derivations a fill gets, without what a start does not have: there is no pending
+        order and no tick. The tick value is taken at the fill's own price; the fee model decides
+        whether the fill is charged and under which category, and the venue's figure is its cost
+        (#508), stamped with the venue's instant rather than a clock that has not begun.
+
+        Args:
+            symbol: The fill's instrument
+            lots: What the venue executed
+            price: The venue's average execution price
+            filled_at: The venue's instant for the fill
+            is_maker: Whether the order rested before it filled
+            reported_fee: The venue's total fee for the fill, in the quote currency
+
+        Returns:
+            (tick value, entry fee) — the fee None where the model charges nothing per fill
+        """
+        symbol_spec = self.broker.get_symbol_specification(symbol)
+        tick_value = self._calculate_tick_value(symbol_spec, price)
+        fee = self._create_entry_fee(
+            symbol_spec=symbol_spec,
+            lots=lots,
+            entry_price=price,
+            tick_value=tick_value,
+            timestamp=filled_at,
+            is_maker=is_maker,
+        )
+        if fee is not None:
+            fee.apply_reported_cost(reported_fee)
+        return tick_value, fee
+
     def adopt_resting_orders(
         self,
         adoptions: List[Tuple[str, BrokerOrder]],

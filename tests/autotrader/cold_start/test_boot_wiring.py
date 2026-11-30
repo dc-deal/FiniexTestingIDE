@@ -709,6 +709,24 @@ class TestTheHoldAtTheStart:
         assert not spot_executor.get_entry_holds().get_all()
         assert main._boot_read_hold is None
 
+    def test_a_read_whose_every_fill_was_booked_holds_nothing_and_carries_nothing(self, spot_executor):
+        # #652-B — the start booked the buy it found, so nothing is left to hold or to hand on
+        written = datetime(2026, 9, 14, 7, 59, 58, tzinfo=timezone.utc)
+        boot_read = BootRead(
+            written_at=written, read_from=written - timedelta(seconds=5), read_to=_CLOCK,
+            complete=True, fills=[BootFill(
+                client_order_id='p8b3f_8', broker_ref='OQX3', symbol='BTCUSD',
+                direction=OrderDirection.LONG, lots=0.001, filled_lots=0.001,
+                closed_at=written + timedelta(seconds=1), fill_class=BootFillClass.UNBOOKED_ENTRY,
+                reason='it opens a position the book does not hold',
+                booked_position_id='pos_btcusd_8')])
+        main = self._main(spot_executor, ColdStartSetup(boot_read=boot_read))
+
+        main._hold_entries_over_unbooked_fills(attended=False)
+
+        assert not spot_executor.get_entry_holds().get_all()
+        assert main._boot_read_hold is None, 'no hold of this kind reaches the next start'
+
 
 class TestBothReadsHonourADeclaredContinuation:
     """
