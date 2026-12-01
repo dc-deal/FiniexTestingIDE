@@ -1,0 +1,184 @@
+"""
+A start holds its strategy against the backtest its profile names (#628): the scenario set in
+`deployment.tested_by`, loaded and rendered like a sweep's base set, compared by strategy part.
+
+The documents are real renderings: a mock profile, and its own strategy written into a scenario set
+the test loads by path. Nothing here starts a session; every mock session the suite runs passes the
+same call with no backtest named.
+"""
+
+import copy
+import dataclasses
+import json
+from pathlib import Path
+from typing import Any, Dict, List
+from unittest.mock import MagicMock
+
+import pytest
+
+from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.framework.autotrader.run_record.rendered_profile_builder import (
+    render_autotrader_profile,
+)
+from python.framework.types.composite_types import TwinPairingState
+from python.framework.types.run_purpose_types import RunPurpose
+from python.framework.validators.twin_pairing_validator import check_twin_pairing, compare_twin
+
+_PROFILE = 'configs/autotrader_profiles/mock/minimal_warmup_test.json'
+_SWEEP = 'configs/sweeps/trend_channel_reference_grid.json'
+
+
+@pytest.fixture(scope='module')
+def config():
+    return load_autotrader_config(_PROFILE)
+
+
+@pytest.fixture(scope='module')
+def rendered(config) -> Dict[str, Any]:
+    return render_autotrader_profile(config)
+
+
+def _set_file(tmp_path: Path, config, strategies: List[Dict[str, Any]]) -> str:
+    """
+    A scenario set running the given strategies, one scenario each, on the profile's symbol.
+
+    Args:
+        tmp_path: Where it is written
+        config: The profile whose symbol and broker the scenarios take
+        strategies: One strategy configuration per scenario
+
+    Returns:
+        Its path
+    """
+    path = tmp_path / 'my_confirmation_set.json'
+    path.write_text(json.dumps({
+        'scenario_set_name': 'my_confirmation_set',
+        'run_purpose': 'fixture',
+        'global': {'trade_simulator_config': {'balances': {'USD': 10000.0}}},
+        'scenarios': [{
+            'scenario_name': f'window_{index}',
+            'symbol': config.symbol,
+            'data_broker_type': config.broker_type,
+            'start_date': '2026-01-05T00:00:00+00:00',
+            'end_date': '2026-01-06T00:00:00+00:00',
+            'strategy_config': strategy,
+        } for index, strategy in enumerate(strategies)],
+    }))
+    return str(path)
+
+
+def _tuned(config, **params) -> Dict[str, Any]:
+    strategy = copy.deepcopy(config.strategy_config)
+    strategy.setdefault('decision_logic_config', {}).update(params)
+    return strategy
+
+
+class TestTheFourStates:
+
+    def test_the_same_strategy_is_the_same(self, tmp_path, config, rendered):
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config]), rendered)
+
+        assert pairing.state is TwinPairingState.SAME
+        assert pairing.session_strategy == pairing.set_strategy
+        assert pairing.set_path.endswith('my_confirmation_set.json')
+
+    def test_a_changed_parameter_is_different_and_named(self, tmp_path, config, rendered):
+        logic = config.strategy_config.get('decision_logic_config', {})
+        name = next(key for key, value in logic.items()
+                    if isinstance(value, (int, float)) and not isinstance(value, bool))
+        pairing = compare_twin(_set_file(
+            tmp_path, config, [_tuned(config, **{name: logic[name] + 1})]), rendered)
+
+        assert pairing.state is TwinPairingState.DIFFERENT
+        assert [change.setting for change in pairing.changes] == [
+            f'strategy_config.decision_logic_config.{name}']
+        assert pairing.changes[0].after == logic[name]
+
+    def test_no_backtest_named_is_not_declared(self, rendered):
+        assert compare_twin(None, rendered).state is TwinPairingState.NOT_DECLARED
+
+    def test_a_missing_file_is_not_checked_with_its_reason(self, rendered):
+        pairing = compare_twin('my_missing_set.json', rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'could not be read' in pairing.reason
+
+    @pytest.mark.parametrize('named', [_SWEEP, Path(_SWEEP).name])
+    def test_a_sweep_is_not_checked_and_the_confirmation_set_asked_for(self, rendered, named):
+        pairing = compare_twin(named, rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'names a sweep' in pairing.reason and 'confirmation backtest' in pairing.reason
+
+    def test_a_set_running_two_strategies_is_not_checked(self, tmp_path, config, rendered):
+        logic = config.strategy_config.get('decision_logic_config', {})
+        name = next(key for key, value in logic.items()
+                    if isinstance(value, (int, float)) and not isinstance(value, bool))
+        pairing = compare_twin(_set_file(tmp_path, config, [
+            config.strategy_config, _tuned(config, **{name: logic[name] + 1})]), rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'runs 2 strategies' in pairing.reason
+
+    def test_a_session_whose_configuration_was_not_rendered_is_not_checked(self, tmp_path,
+                                                                           config):
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config]), None)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+
+
+@pytest.mark.parametrize('spot_mode', [False, True])
+def test_the_account_model_is_no_part_of_the_strategy(tmp_path, config, rendered, spot_mode):
+    """Both account models: the account part is apart, so spot and margin pair alike."""
+    document = copy.deepcopy(rendered)
+    document['market_entry']['trading_model'] = 'spot' if spot_mode else 'margin'
+
+    pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config]), document)
+
+    assert pairing.state is TwinPairingState.SAME
+
+
+class TestWhatTheStartSays:
+
+    @staticmethod
+    def _checked(config, rendered, tested_by=None, run_purpose=RunPurpose.REGULAR) -> MagicMock:
+        named = dataclasses.replace(
+            config, run_purpose=run_purpose,
+            deployment=dataclasses.replace(config.deployment, tested_by=tested_by))
+        logger = MagicMock()
+        check_twin_pairing(named, rendered, logger)
+        return logger
+
+    @pytest.mark.parametrize('run_purpose,loud', [(RunPurpose.REGULAR, True),
+                                                  (RunPurpose.FIXTURE, False),
+                                                  (RunPurpose.CERTIFICATE, False)])
+    def test_a_missing_declaration_is_loud_only_where_the_profile_runs_for_real(
+            self, config, rendered, run_purpose, loud):
+        logger = self._checked(config, rendered, run_purpose=run_purpose)
+
+        assert logger.warning.called is loud
+        assert logger.info.called is not loud
+
+    def test_the_same_strategy_is_said_quietly(self, tmp_path, config, rendered):
+        logger = self._checked(config, rendered,
+                               _set_file(tmp_path, config, [config.strategy_config]))
+
+        logger.warning.assert_not_called()
+        assert '✅ Twin pairing' in logger.info.call_args.args[0]
+
+    def test_a_named_backtest_that_cannot_be_checked_is_loud_even_for_a_fixture(self, config,
+                                                                                rendered):
+        logger = self._checked(config, rendered, _SWEEP, run_purpose=RunPurpose.FIXTURE)
+
+        assert 'NOT CHECKED' in logger.warning.call_args.args[0]
+
+
+def test_a_sweep_spec_with_a_fault_is_still_named_a_sweep(tmp_path, rendered):
+    """A sweep is told apart by the base scenario set it names, not by being free of faults."""
+    spec = tmp_path / 'my_broken_grid.json'
+    spec.write_text(json.dumps({'base_scenario_set': 'my_base_set.json', 'grid': 'not a grid'}))
+
+    pairing = compare_twin(str(spec), rendered)
+
+    assert pairing.state is TwinPairingState.NOT_CHECKED
+    assert 'names a sweep' in pairing.reason

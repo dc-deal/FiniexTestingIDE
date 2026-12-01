@@ -290,12 +290,28 @@ def _profile_fingerprint(config: AutoTraderConfig) -> str:
     Returns:
         SHA256 hex digest over the operational sections
     """
-    operational = {
-        field.name: to_plain(getattr(config, field.name))
-        for field in fields(config)
-        if field.name not in _NON_OPERATIONAL_FIELDS
-    }
-    return generate_config_fingerprint(operational)
+    blocks = {field.name: to_plain(getattr(config, field.name)) for field in fields(config)}
+    return generate_config_fingerprint(operational_blocks(blocks))
+
+
+def operational_blocks(blocks: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The operational half of a profile's blocks — the one projection `profile_hash` is made over, so
+    the hash a run recorded can be recomputed from the blocks of the document it froze.
+
+    Args:
+        blocks: A profile's blocks by name, as plain values
+
+    Returns:
+        The blocks `profile_hash` covers, a deployment's named backtest left out
+    """
+    operational = {name: value for name, value in blocks.items()
+                   if name not in _NON_OPERATIONAL_FIELDS}
+    deployment = operational.get('deployment')
+    if isinstance(deployment, dict):
+        operational['deployment'] = {name: value for name, value in deployment.items()
+                                     if name not in _NON_OPERATIONAL_DEPLOYMENT_FIELDS}
+    return operational
 
 
 # What `profile_hash` deliberately leaves out. `strategy_config` belongs to `param_hash`
@@ -308,6 +324,11 @@ _NON_OPERATIONAL_FIELDS = frozenset({
     'strategy_config', 'config_path', 'profile_name', 'symbol', 'broker_type', 'scenario_settings',
     'run_purpose', 'carry_over_from',
 })
+
+# The same inside the deployment block: the backtest a profile names (#628) changes nothing its
+# sessions do, so naming another must not mark the deployment `operation_changed`, and a profile
+# that names none hashes as it did before the field existed.
+_NON_OPERATIONAL_DEPLOYMENT_FIELDS = frozenset({'tested_by'})
 
 
 def consumption_record(scenarios: List[SingleScenario]) -> Dict[str, Any]:

@@ -4,7 +4,7 @@ Composite types — a run's accounts grouped by what they ran: the key, its part
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from python.framework.constants.run_layout_constants import RUN_TYPE_SIMULATION
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
@@ -169,3 +169,40 @@ class ValueOrigin(StrEnum):
     CODE_DEFAULT = 'code_default'                        # set in no file — a model or parameter default
     RESOLVED = 'resolved'                                # worked out at the start
 
+
+class TwinPairingState(StrEnum):
+    """
+    What a start found when it held its strategy against the backtest its profile names (#628).
+
+    SAME: the named scenario set runs the session's strategy part
+    DIFFERENT: it runs another
+    NOT_CHECKED: a backtest is named, and the comparison could not be made
+    NOT_DECLARED: the profile names no backtest
+    """
+    SAME = 'same'
+    DIFFERENT = 'different'
+    NOT_CHECKED = 'not_checked'
+    NOT_DECLARED = 'not_declared'
+
+
+@dataclass(frozen=True)
+class TwinPairing:
+    """
+    A start's comparison of its strategy with the backtest its profile names (#628).
+
+    Args:
+        state: What the comparison found
+        tested_by: The scenario set as the profile names it; None where it names none
+        set_path: Where that name resolved to a scenario set; None where it did not
+        session_strategy: The session's strategy part; None where its configuration was not rendered
+        set_strategy: The set's strategy part; None where it could not be read or holds several
+        reason: Why the comparison could not be made; empty where it was made
+        changes: The strategy settings that differ, set first and session second, for DIFFERENT
+    """
+    state: TwinPairingState
+    tested_by: Optional[str] = None
+    set_path: Optional[str] = None
+    session_strategy: Optional[str] = None
+    set_strategy: Optional[str] = None
+    reason: str = ''
+    changes: Tuple[ConfigChange, ...] = ()

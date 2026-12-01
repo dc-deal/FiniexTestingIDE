@@ -186,6 +186,7 @@ from python.framework.validators.session_end_validator import resolve_session_en
 from python.framework.validators.session_post_run_validator import SessionPostRunValidator
 from python.framework.validators.session_storage_validator import check_session_storage
 from python.framework.validators.stop_budget_validator import check_stop_budget
+from python.framework.validators.twin_pairing_validator import check_twin_pairing
 from python.framework.validators.uncommitted_code_validator import (
     describe_uncommitted_code,
     validate_code_unchanged_since_capture,
@@ -684,6 +685,11 @@ class AutotraderMain:
             # === THE STOP'S SETTINGS (#630) ===
             # Here because the check needs `attended`, resolved above.
             self._check_stop_budget(attended)
+
+            # === THE BACKTEST THAT TESTED IT (#628) ===
+            # Informs and never refuses, like the stop budget above: a start whose strategy differs
+            # from the backtest its profile names, or cannot be held against it, says so here.
+            check_twin_pairing(self._config, self._rendered_profile, self._session_logger)
 
             # === WHAT THIS SESSION RUNS UNDER (#626) ===
             # Its kind of run and the configuration its claims about the venue are made under,

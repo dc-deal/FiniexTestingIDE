@@ -1312,6 +1312,14 @@ data, unlike the order event's, and an archived tick's is the recording collecto
 order the loop's timeline by it — a backtest by the receipt it recorded (#460), a session by its
 own receipt (#461). See *ts_event*.
 
+**twin pairing** (`deployment.tested_by` in an AutoTrader profile) — A deployment naming the
+backtest that tested its strategy, and the start's check of it: the named scenario set is loaded and
+rendered, and its strategy part of the *composite key* held against the session's — *same*,
+*different*, *not checked* or *not declared*. The value is a scenario set's path, the recipe, not a
+run; after a sweep it names the confirmation backtest of the chosen combination, never the sweep.
+`_by` here names a means, as in `detected_by`, not an actor as in `attested_by`. It informs and never
+refuses a start. See [AutoTrader Configuration](autotrader/autotrader_configuration.md).
+
 **unaccounted** (an order status and an order event) — We stopped asking about an order and do not
 know how it ended: its answer was lost and the venue was asked until the resolution ran out, or the
 session ended with it unconfirmed. The venue may still hold it, filled or not. Never a refusal.

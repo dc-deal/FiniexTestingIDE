@@ -71,8 +71,13 @@ class DeploymentConfig:
             is deliberately impossible, because an unattended restart re-executes a command
             nobody typed and the deployment would fragment at exactly the restarts it exists
             to span
+        tested_by: The scenario set whose backtest tested this profile's strategy, named the way
+            a sweep names its base set (#628) — after a sweep, the confirmation backtest of its
+            chosen combination, never the sweep. The start holds the session's strategy against
+            it and says what it found; it never refuses a start. None = no backtest named
     """
     continuous: bool
+    tested_by: Optional[str] = None
 
 
 @dataclass

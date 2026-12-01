@@ -260,7 +260,7 @@ def _describe_changes(comparison: ConfigurationComparison) -> List[str]:
         One line per value
     """
     rows = [(change.setting,
-             f'{_shown(change.before)} → {_shown(change.after)}',
+             f'{shown_value(change.before)} → {shown_value(change.after)}',
              change.composite_part.value.replace('_', ' ') if change.composite_part else '',
              _origin_words(comparison.origins.get(change.setting)))
             for change in comparison.changes]
@@ -513,7 +513,7 @@ def _parts_of(comparison: ConfigurationComparison) -> str:
     return ', '.join(part.value.replace('_', ' ') for part in comparison.changed_parts)
 
 
-def _shown(value: Any) -> str:
+def shown_value(value: Any) -> str:
     """
     A value as a message shows it — written the way a profile writes it (`false`, `"leave"`),
     compact, and shortened when long.

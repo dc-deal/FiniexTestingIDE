@@ -8,6 +8,7 @@ hold it to three things: it carries every layer, its strategy is exactly what th
 build, and the operational hash the ledger records can be recomputed from it.
 """
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -25,8 +26,8 @@ from python.framework.factory.decision_logic_factory import DecisionLogicFactory
 from python.framework.factory.worker_factory import WorkerFactory
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.reporting.store.run_provenance_builder import (
-    _NON_OPERATIONAL_FIELDS,
     _profile_fingerprint,
+    operational_blocks,
 )
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint, to_plain
 
@@ -100,9 +101,21 @@ class TestTheDocumentCarriesEveryLayer:
         # the same `to_plain`, so the hash a run recorded is checkable against what it froze.
         config = load_autotrader_config(_PROFILE)
         blocks = render_autotrader_profile(config)['blocks']
-        operational = {k: v for k, v in blocks.items() if k not in _NON_OPERATIONAL_FIELDS}
 
-        assert generate_config_fingerprint(operational) == _profile_fingerprint(config)
+        assert generate_config_fingerprint(operational_blocks(blocks)) == _profile_fingerprint(config)
+
+    def test_the_backtest_a_profile_names_moves_no_operational_hash(self):
+        # Naming a backtest changes nothing a session does (#628), and a profile that names none
+        # hashes as it did before the field existed
+        config = load_autotrader_config(_PROFILE)
+        named = dataclasses.replace(config, deployment=dataclasses.replace(
+            config.deployment, tested_by='my_confirmation_set.json'))
+        blocks = render_autotrader_profile(config)['blocks']
+        before_the_field = dict(blocks, deployment={'continuous': config.deployment.continuous})
+
+        assert _profile_fingerprint(named) == _profile_fingerprint(config)
+        assert _profile_fingerprint(config) == generate_config_fingerprint(
+            operational_blocks(before_the_field))
 
     def test_the_same_profile_renders_the_same_document(self):
         config = load_autotrader_config(_PROFILE)

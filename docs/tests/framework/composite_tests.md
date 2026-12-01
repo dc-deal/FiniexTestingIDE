@@ -26,9 +26,10 @@ splits accounts that ran the same one.
 | One value under two paths, or written empty where the other document writes nothing | A backtest and the session it should match get two strategy parts |
 | A shipped configuration stops loading and drops out of the scans | A value nobody classified passes unseen |
 | The definition a run's keys were made under is not kept | An old run's keys can no longer be read again |
+| A start holds its strategy against the wrong part, or calls a sweep a twin | A session is taken for a tested strategy it is not |
 
 Not here: where the key is checked — the refusal of a set, the ledger row — which later steps of
-#615 add with their own tests. The header fields that name the frozen definition are held where each
+#615 add with their own tests; and what a run keeps of its twin pairing, which #628's record adds. The header fields that name the frozen definition are held where each
 pipeline writes its header: `tests/framework/rendered_config/test_rendered_scenario_set.py` for a
 backtest and `tests/autotrader/integration/test_autotrader_mock_session.py` for a session.
 
@@ -81,3 +82,16 @@ render: every scenario of every scenario set the loader accepts, and every AutoT
 run: a frozen definition is named with its fingerprint and key version; a store that refuses the
 write — a full disk, a held index — leaves only the id empty and says so in the run's log; a
 definition that cannot be loaded leaves every field empty and says why
+
+`test_twin_pairing.py` — the start's comparison with the backtest a profile names (#628), over real
+renderings: a mock profile, and its own strategy written into a scenario set loaded by path.
+
+- **The four states:** the same strategy is *same*; a changed parameter is *different*, naming the
+  setting with the set's value first; no backtest named is *not declared*; a missing file, a sweep —
+  named by path or by its bare file name — a set running two strategies and a session whose
+  configuration was not rendered are *not checked*, each with its reason
+- **Both account models:** a spot and a margin document pair alike, because the account model is no
+  part of the strategy
+- **What the start says:** a missing declaration warns only on a `regular` profile and is quiet for a
+  fixture or a certificate; the same strategy is said at info level; a named backtest that cannot be
+  checked warns even for a fixture

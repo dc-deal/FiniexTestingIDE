@@ -212,7 +212,7 @@ Sections not listed here (`execution`, `clipping_monitor`, `order_guard`) inheri
 | `symbol` | Trading pair | Single symbol per session |
 | `broker_type` | Broker identifier | Maps to MarketType via `market_config.json`; broker connection settings read from there too |
 | `adapter_type` | `mock` or `live` | Selects only the adapter; the tick source is `tick_source.type`. Mock: no credentials needed |
-| `deployment` | `{"continuous": true\|false}` | **Mandatory — the loader refuses a profile without it.** Whether this profile's sessions form ONE deployment whose ledger rows join into one history (#497) |
+| `deployment` | `{"continuous": true\|false, "tested_by": "<scenario set>"}` | **Mandatory — the loader refuses a profile without it.** Whether this profile's sessions form ONE deployment whose ledger rows join into one history (#497); `tested_by`, optional, names the backtest that tested the strategy — see [The backtest a deployment names](#the-backtest-a-deployment-names--tested_by) |
 | `dry_run` | `true` / `false` / omit | Optional per-profile override of the broker's `market_config` dry_run. Omit = inherit the broker default. May only TIGHTEN: `true` wins over a live broker default; `false` against a dry-run default is refused at startup (`DryRunConflictError`) |
 | `strategy_config` | Workers + DecisionLogic | Same format as scenario sets |
 | `scenario_settings` | Mock data + account (#438) | **Mock only.** Data window (`start_date`/`end_date`/`max_ticks`, optional `data_broker_type`) resolved via the shared index/prep stack; `data_sentiment_type` for SIGNAL workers; `balances` (spot: `{"USD": X, "ETH": Y}`; live adapter: fetched from the broker at startup); optional `stress_test_config.stale_data_stress`. Absent for a live adapter |
@@ -305,6 +305,39 @@ kinds into ONE ordering, and because the ordering is over the id string, `sweep_
 spared, however recent. The quota is now counted per kind. A header written before the field
 existed reports no kind, which is the truth about it — an unknown kind is never read as a
 particular one.
+
+### The backtest a deployment names — `tested_by`
+
+A live bot is only as good as the backtest that tested it, and nothing tied the two together: a
+profile could be edited after its backtest ran, or name nothing at all, and a session would start
+either way without a word. The deployment block can name that backtest:
+
+```json
+"deployment": { "continuous": true, "tested_by": "my_confirmation_set.json" }
+```
+
+The value is a **scenario set**, named the way a sweep names its base set — a file name or a path,
+resolved where the scenario loader looks. It names the recipe, not a run. After a sweep it names
+the **confirmation backtest**: a scenario set holding the combination the sweep chose, over a
+window the sweep did not see. Never the sweep itself — a sweep's best combination fits the data it
+was chosen on, and only the second backtest shows whether it holds.
+
+At every start the session loads that set, renders each of its enabled scenarios and compares
+their strategy part of the [composite key](../glossary.md) with its own (#628). The strategy part
+alone, because a confirmation backtest runs other windows and other balances than the session and
+still tested the same strategy. Four answers, in the session log:
+
+| What the start found | The line | Loud? |
+|---|---|---|
+| The set runs this session's strategy | `✅ Twin pairing: tested by … — the same strategy part (…)` | no |
+| It runs another — every differing setting named, the set's value first | `⚠️  Twin pairing DIFFERENT: …` | always |
+| The comparison could not be made — the file is missing or unreadable, it is a sweep, the set runs more than one strategy, or the session's own configuration was not rendered | `⚠️  Twin pairing NOT CHECKED: …` | always |
+| The profile names no backtest | `ℹ️  Twin pairing: this profile names no backtest …` | on a `regular` profile; quiet for a fixture or a certificate |
+
+**It informs and never refuses a start.** A session whose twin differs trades exactly as it would
+have; the line is there so nobody mistakes it for a tested strategy. Naming another backtest
+changes nothing a session does: the field moves neither the composite key (the `deployment` block
+is neutral in the composite definition) nor `profile_hash` below.
 
 ### Two fingerprints, because they answer two questions
 
