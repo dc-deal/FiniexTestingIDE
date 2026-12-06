@@ -102,6 +102,7 @@ wherever the apps name one another.
 - **Spot Trading Model** - Dual-balance (quote + base asset), equity calculation, safety circuit breaker on equity
 - **Order Guard** - Duplicate signal guard, SHORT protection in spot mode, rejection cooldown
 - **AwarenessChannel** - Decision logic narration channel for live display integration
+- **The Account Is the Bot's Alone** - Nobody trades on the bot's venue account by hand. Where the venue's account and the bot's book still disagree — a crash between an order and its fill, a holding sold by hand — the bot holds safely and the operator resolves it at a start: [When the Venue's Account and the Bot's Book Disagree](docs/autotrader/venue_account_divergence.md)
 - **Clipping Monitor** - Detects when tick processing time exceeds tick arrival interval
 - **Restart-Safe Operation** - On boot a bot adopts its own resting orders at the venue, continues its risk baseline and drawdown curve, refuses a second start of itself, and leaves a passing fault to its supervisor's retry
 - **Operator Alerts** - Telegram messages per symptom and at each trading day's close, and a liveness ping that vouches for the tick loop

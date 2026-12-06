@@ -750,117 +750,13 @@ streams — the state frames, the tick record, the diagnostics rows — stop at 
 say so once, as before. A session that ends with lines it still could not write says how many are
 lost.
 
-## A fill the book does not hold
+## When the venue's account and the book disagree
 
-A session stopped between sending an order and its fill — killed, crashed, or a stop whose wait ran out
-— leaves the coins at the venue and nothing in its book. The supervisor starts the next session, and
-before it would have bought again: it read only the venue's open orders, and a filled order is closed.
-
-So a start on a real venue, at spot, reads the venue's closed orders since its carry-over was last
-written — the *boot read* — and files every fill of its own against the book that carry-over holds:
-
-```
-🧬 Cold start: the venue's closed orders read from 2026-12-03 23:59:53 UTC — 1 fill(s) of ours, 1 the book does not hold
-❌ Entries held: the venue filled 1 order(s) of ours that the book written at 2026-12-03 23:59:58 UTC does
-   not hold: BUY 0.001 BTCUSD (order OQX3…, closed 2026-12-03 23:59:59 UTC, unbooked_entry: it opens a
-   position the book does not hold). The session manages and closes what is its own and opens nothing new.
-```
-
-The carry-over is written after every change of the book, and it keeps the orders open at each write,
-so the read reaches back to the oldest of them: an order whose answer had not arrived, or a resting
-order the poll had not read yet, can have filled just before the write. A margin of a few seconds
-around the write (`autotrader.cold_start.boot_read_skew_s`) absorbs the difference between our clock
-and the venue's; a fill inside it that nothing else explains is filed *unclear*, and holds like an
-unbooked one. So does a read that could not finish, and so does a market order of its own the venue
-still works at the start (*in flight*): its fill may come yet. Whatever the start cannot account for,
-it never buys a second time.
-
-### A buy the start can prove is booked
-
-The commonest such fill has nothing unclear about it: a resting limit buy of the bot's own filled while
-no session ran. The venue's closed-order record names it by the bot's key, with the executed volume,
-the average price, the fee and the close instant — the very fields a live fill is booked from. So the
-start books it as the position the stopped session would have written down, under the id that session
-minted, and holds nothing over it:
-
-```
-🧬 Cold start: 1 entry(ies) booked from the venue's execution — a fill of the stopped session, at the
-   venue's price and fee; the account's balances already hold it, so none is moved:
-   pos_btcusd_48  LONG 0.0012 BTCUSD @ 91204.1 (fee 0.27 USD, closed 2026-12-03 23:59:59 UTC, limit p3f9a1c_48)
-```
-
-It books a fill only where nothing else is in doubt, and holds otherwise, naming why on the fill:
-- a **buy**, filled whole, with its price, fee and close instant reported — a sell at spot could close
-  part of a restored long or open against one, and nothing on the wire says which;
-- the read complete, and no earlier hold of this kind standing (its read reaches back before the
-  book's write);
-- the order not also listed open at the venue — a fill between the start's two reads would otherwise
-  be booked twice;
-- no sell of its own on the instrument in the same read or still open at the venue — it may be this
-  buy's close — and no smaller restored short the buy may partly have closed;
-- the account unmoved between the balance read that seeded the session and the start's own — the seed
-  then already holds the fill, so the position moves no balance.
-
-The fee is not counted in the new session's fees: its account was seeded after the fee was paid. The
-position carries it, and so does the trade when the position closes. The booked fill keeps its class
-in the cold-start record (`unbooked_entry`, what the read found) and names the position it became
-(`booked_position_id`, what the start did). A close of its own the read finds, and a sale by another
-owner, are not booked yet — they hold.
-
-### What still holds
-
-A fill the start could not book holds its entries (`unbooked_fill`): the session manages and closes
-what is its own, cancels its resting entries, and opens nothing new. The hold does not lift by itself,
-and a restart does not lift it either — the next start measures against the same write and finds the
-same fill. To end it:
-
-1. Read the fill in the start's cold-start record and in the venue's own order history.
-2. Reconcile the account by hand — the coins are there, the book does not know them.
-3. Start once with `--attended` and answer yes when the start asks to lift the hold.
-
-A dry run reads nothing at the venue, and a margin session does not read: its positions come back
-from the venue itself.
-
-## After a holding was sold by hand
-
-The bot is down, the price moves, and the operator sells the holding at the venue's website. At spot
-the bot's position is its own note in the carry-over, not something the venue knows, so nothing ends
-that note: every following start finds the book claiming coins the account no longer holds, logs an
-ERROR (the session ends with exit 3), and restores the note. The strategy then believes it still
-holds the position, and a restart under a changed configuration stays refused because the note
-counts as open.
-
-**Start once with `--book-closed-externally <position_id>`**, the id the ERROR names (repeat it for
-several notes):
-
-```
-❌ Cold start: the restored book's LONG positions claim 0.004 BTC but the account holds 0.0 — 0.004 short.
-   … If its holding was sold outside this bot, start once with --book-closed-externally and the note:
-   pos_btcusd_7
-```
-
-The start honours it only where the venue confirms it: the account must no longer hold the coins the
-named notes claim, or they are restored as they are and a warning says so. A confirmed note never
-reaches the strategy; it is booked at the session's first instant as a trade with
-`close_reason: closed_externally`:
-
-- **at its entry price, with `exit_observed: false`** — the bot never saw the sale, so its gross P&L
-  is zero by construction and its fees are the entry's. The sale's real price and fee stand in no
-  record of the bot; the trade's P&L therefore differs from the account's change by the result of
-  that sale. Pricing it at the market of the moment of the start, possibly days later, would invent a
-  result nobody realised.
-- **without moving a balance** — the session read its balances from the venue, which already shows
-  the sale.
-
-The run header records the ids as typed (`origin.book_closed_externally`), and the session's warnings
-carry `book_closed_externally`. The next start, without the flag, finds a covered book and is clean.
-Left in a service unit the flag closes nothing later, because position ids never come back. A dry run
-and a margin session ignore it: the first restores no notes, the second reads its positions from the
-venue.
-
-The established systems decide this from the venue's evidence where they have it — a closing order
-the venue reports — and the bot will too once it reads the venue's closed orders at the start (#652).
-Until then the operator's word is the only evidence, so the bot never decides it alone.
+A crash between an order and its fill, a holding sold by hand, an order of another program on the same
+pair: what the bot does in each case, and what you do about it, stands in one place —
+[When the Venue's Account and the Bot's Book Disagree](venue_account_divergence.md). The short version:
+the account is the bot's alone, and where the venue and the book part, the bot holds safely and you
+resolve it at a start (`--attended`, `--book-closed-externally <position_id>`).
 
 ## What the venue could do, and why it does not here
 

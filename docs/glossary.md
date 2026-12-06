@@ -186,7 +186,7 @@ with no doubt beside it — the start books as the position the stopped session 
 which says whether a deployment's session has booked figures). Any other fill the book does not hold, an order in flight, or a read that could
 not finish, holds the session's entries (`unbooked_fill`). Not a
 *reconciliation*, which runs during a session; the boot read runs once, before the first order. See
-[Unattended Operation](autotrader/unattended_operation.md).
+[When the Venue's Account and the Bot's Book Disagree](autotrader/venue_account_divergence.md).
 
 **broker** (`broker_type`) — Our configuration entry for one venue and product in
 `market_config.json` (`kraken_spot`, `mt5`). Not the same as the venue. The broker whose ticks a

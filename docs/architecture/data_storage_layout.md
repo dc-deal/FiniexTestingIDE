@@ -842,7 +842,7 @@ the fills' keys — the held session's own writes replace the open orders, so wi
 start would read the same fill as booked. A fill is missing from the written book only
 when its order closed after the write, or was open at it and filled unseen just before; the start
 reads the venue from the oldest of those orders, so it finds both (*A fill the book does not hold*
-in [Unattended Operation](../autotrader/unattended_operation.md)).
+in [When the Venue's Account and the Bot's Book Disagree](../autotrader/venue_account_divergence.md)).
 
 The split is a measurement, not a preference. One carry-over write costs **11 ms** on this project's
 tree, and the store's index rebuild another **26-40 ms** (`/tmp` says 2 ms; on this bridged mount
@@ -875,7 +875,7 @@ shrinking it to fit would invent a number and hide the event. The note ends only
 told so (`--book-closed-externally <id>`) and the shortfall confirms it: the note is then left out
 of the restore and booked as a trade closed outside the bot, at its entry price and without moving
 a balance (#627, *After a holding was sold by hand* in
-[Unattended Operation](../autotrader/unattended_operation.md)).
+[When the Venue's Account and the Bot's Book Disagree](../autotrader/venue_account_divergence.md)).
 
 The note is faithful rather than minimal, and the reason is silent failure. A sparse note does
 not crash; it produces a closing trade record that looks complete and is not — excursion

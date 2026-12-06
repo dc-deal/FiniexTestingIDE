@@ -100,6 +100,10 @@ exactly like one that ran and passed.
 
 ### Whose account is it — a declaration, not an inference
 
+The guideline comes first: the account is the bot's alone, and every case where the venue and the
+bot's book part is mapped in [When the Venue's Account and the Bot's Book Disagree](venue_account_divergence.md).
+What follows is the declaration a shared account needs, and what it lets the start check.
+
 Every account-level risk limit (#356 baseline, #314 drawdown cap) measures against account
 equity. That is only the *bot's own* denominator if the account is only the bot's — and a
 framework cannot find that out by asking: a balance carries no owner tag, so "these coins are

@@ -464,7 +464,7 @@ unattended case it guards. Unattended running is a conscious `"auto"`.
 `boot_read_skew_s` is the margin around the carry-over's write that the start's read of the venue's
 closed orders allows for the skew between our clock and the venue's (#652): a fill closed within it
 that nothing else explains is filed unclear and holds the entries — *A fill the book does not hold*
-in [Unattended Operation](../autotrader/unattended_operation.md).
+in [When the Venue's Account and the Bot's Book Disagree](../autotrader/venue_account_divergence.md).
 
 ---
 
