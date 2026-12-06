@@ -64,7 +64,7 @@ submitted and carries none.
 | `unresolved` · `resolved` | an answer that was lost, and the asking that settled it; `lost_request` names the request whose answer it was | no | yes |
 | `undelivered` | the venue confirms it never received the order | no | yes |
 | `unaccounted` | we stopped asking; the venue may still hold the order | no | yes |
-| `adopted` | an order a previous session sent, taken over at this session's start | no | yes |
+| `adopted` | an order a previous session sent, taken over at this session's start — a resting order, or a market buy still working at the venue | no | yes |
 
 `initiator` and `end_reason` say who ended an order and why, `rejection_reason` why it was refused.
 `venue_reason` is the venue's own code where it gave one, passed on as it came. `lost_request` is

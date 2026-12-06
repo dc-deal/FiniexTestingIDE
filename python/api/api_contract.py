@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 71
+API_CONTRACT_VERSION = 72
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,11 +36,11 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    "run header: twin_pairing (new) — for an AutoTrader session, the backtest its profile names "
-    "and what its start found: state, tested_by, set_config_id, set_rendered_config_id, the two "
-    "composite strategy parts, reason, left_out and strategy_changes; null on a backtest and on a "
-    "run recorded before it",
-    "validation checks: twin_pairing_different, twin_pairing_not_checked, "
-    "twin_pairing_not_declared (new)",
+    "order history: rejection_reason entries_held (a changed meaning of its third cause) — where the "
+    "start found a market buy of its own still working at the venue, the session follows that order: "
+    "its fill is booked as it comes, and the hold ends by itself once the order has ended with an "
+    "outcome the venue reported; every other cause of this kind still lasts until an operator lifts it",
+    "order events and execution stats: adopted and orders_adopted (a broadened meaning) — an order "
+    "taken over at a session's start can now also be such a market buy, not only a resting order",
 ]
 

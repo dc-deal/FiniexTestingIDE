@@ -1014,6 +1014,41 @@ class MockBrokerAdapter(AbstractAdapter):
             return
         self._transport_faults[operation] = (message, terminal)
 
+    def work_order(self, broker_ref: str, symbol: str, direction: OrderDirection, lots: float,
+                   expected_price: float, order_type: OrderType = OrderType.MARKET) -> None:
+        """
+        Work an order a previous process sent, as the venue does after that process died (#652-D).
+
+        From here the status read answers for it as for an order this mock took itself: pending in
+        TIMEOUT mode, filled on the first read in DELAYED_FILL mode, cancelled after a cancel.
+
+        Args:
+            broker_ref: The reference the venue gave it
+            symbol: Its instrument
+            direction: Its side
+            lots: Its size
+            expected_price: The price it fills at
+            order_type: How it was sent
+        """
+        self._mock_pending[broker_ref] = {
+            'symbol': symbol,
+            'direction': direction,
+            'lots': lots,
+            'submitted_at': datetime.now(timezone.utc),
+            'expected_price': expected_price,
+            'order_type': order_type,
+        }
+
+    def end_at_venue(self, broker_ref: str) -> None:
+        """
+        End a working order on the venue's own initiative — a cancel in its interface, unasked.
+
+        Args:
+            broker_ref: The order's reference
+        """
+        if self._mock_pending.pop(broker_ref, None) is not None:
+            self._venue_cancelled.add(broker_ref)
+
     def get_cancelled_refs(self) -> List[str]:
         """
         Every broker_ref this mock was asked to cancel, in call order.

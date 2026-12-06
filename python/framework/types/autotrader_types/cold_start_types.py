@@ -82,6 +82,8 @@ class SkippedOrder:
         order_type: What the venue reports it as
         lots: Order size
         price: The resting price
+        filled_lots: What of `lots` the venue has already executed — `lots` stays the original
+            size; an order in flight with a part executed carries a fill the book does not hold
         key_is_ours: Whether the key names a session THIS bot has sent orders under, or None
             when there is no key of our shape to judge (FOREIGN_KEY). The reason alone cannot
             answer it: the symbol is tested BEFORE the session key, so an OTHER_SYMBOL order
@@ -97,6 +99,7 @@ class SkippedOrder:
     order_type: OrderType
     lots: float
     price: Optional[float] = None
+    filled_lots: float = 0.0
     key_is_ours: Optional[bool] = None
 
 
@@ -174,6 +177,9 @@ class BootFill:
             it reported none
         booked_position_id: The position this start booked the fill as — what the start DID; None for
             a fill it did not book (#652-B)
+        adopted_order_id: The order id this start adopted an order in flight under, to follow it to its
+            end (#652-D) — what the start DID; None for an entry it did not adopt. An adopted order
+            still holds entries: until it ends, its fill may come yet
     """
     client_order_id: str
     broker_ref: str
@@ -188,6 +194,7 @@ class BootFill:
     average_fill_price: Optional[float] = None
     reported_fee: Optional[float] = None
     booked_position_id: Optional[str] = None
+    adopted_order_id: Optional[str] = None
 
     def holds_entries(self) -> bool:
         """
@@ -254,6 +261,31 @@ class BootRead:
         """
         return [fill for fill in self.fills if fill.booked_position_id is not None]
 
+    def get_adopted_fills(self) -> List[BootFill]:
+        """
+        The orders in flight this start adopted, to follow each to its end (#652-D).
+
+        Returns:
+            Every entry with an adopted order id, in the order read
+        """
+        return [fill for fill in self.fills if fill.adopted_order_id is not None]
+
+    def holds_only_adopted_orders(self) -> bool:
+        """
+        Whether the session's entries are held over the orders it adopted and nothing else (#652-D).
+
+        An order that filled between the start's read of the open orders and its read of the closed
+        ones is in both: adopted, and found closed under the same venue reference. Its fill comes
+        through the poll, so the closed entry holds nothing beside it.
+
+        Returns:
+            True when the read completed, adopted at least one order, and every entry that holds is
+            one of them
+        """
+        adopted_refs = {fill.broker_ref for fill in self.get_adopted_fills()}
+        return (self.complete and bool(adopted_refs)
+                and all(fill.broker_ref in adopted_refs for fill in self.get_holding_fills()))
+
     def describe(self) -> str:
         """
         The sentence a hold, its alert and its record carry.
@@ -265,9 +297,13 @@ class BootRead:
         parts: List[str] = []
         holding = self.get_holding_fills()
         if holding:
+            # A fill states what it executed; an order still in flight states its size, and what of
+            # it executed so far
             listed = '; '.join(
-                f"{'BUY' if fill.direction == OrderDirection.LONG else 'SELL'} {fill.filled_lots} "
-                f'{fill.symbol} (order {fill.broker_ref}, '
+                f"{'BUY' if fill.direction == OrderDirection.LONG else 'SELL'} "
+                + (f'{fill.lots} {fill.symbol} (order {fill.broker_ref}, {fill.filled_lots} of it '
+                   f'executed, ' if fill.fill_class == BootFillClass.IN_FLIGHT
+                   else f'{fill.filled_lots} {fill.symbol} (order {fill.broker_ref}, ')
                 + (f"closed {fill.closed_at.strftime('%Y-%m-%d %H:%M:%S UTC')}"
                    if fill.closed_at is not None else 'no close instant')
                 + f', {fill.fill_class.value}: {fill.reason})'

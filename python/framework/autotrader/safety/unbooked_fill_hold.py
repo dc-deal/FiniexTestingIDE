@@ -8,10 +8,12 @@ starts and holds its entries: it manages and closes what is its own and opens no
 resting entries are cancelled with the hold, as with every entry hold a start places.
 
 A buy the start could prove is booked before this hold is weighed (#652-B), so what holds here is what
-the start could not book — and nothing in the session observes that cause go away: a start the
-operator declared to watch (`--attended`) asks whether to lift the hold, after the operator has
-reconciled the account by hand. An unattended start holds, and the carry-over keeps the write the
-finding was measured against, so the next start finds the same fill again.
+the start could not book. A market buy of ours still in flight at the start is adopted and followed
+(#652-D): where the hold stands over such orders alone, it lifts by itself once each has ended with
+an outcome the venue reported (`InFlightOrderLifter`). Nothing in the session observes any other cause
+go away: a start the operator declared to watch (`--attended`) asks whether to lift the hold, after the
+operator has reconciled the account by hand. An unattended start holds, and the carry-over keeps the
+write the finding was measured against, so the next start finds the same fill again.
 """
 
 from typing import Callable
@@ -50,6 +52,12 @@ def hold_entries_over_unbooked_fills(
         True while the hold stands after the start; False when the operator lifted it
     """
     detail = boot_read.describe()
+    # #652-D — over orders the start adopted in flight and nothing else, the hold lifts by itself
+    lifts_by_itself = boot_read.holds_only_adopted_orders()
+    lift_line = ('It lifts by itself once the orders in flight have ended with an outcome the venue '
+                 'reported; otherwise only a start with --attended lifts it, once the account is '
+                 'reconciled by hand.' if lifts_by_itself else
+                 'Only a start with --attended lifts it, once the account is reconciled by hand.')
     # Before the first market data the session's clock has not begun, so the hold dates from the
     # start rather than from a wall-clock reading a replay could never repeat
     at = executor.get_current_time_if_set()
@@ -60,14 +68,16 @@ def hold_entries_over_unbooked_fills(
                       else 'No resting entry order of this bot to cancel')
     logger.error(
         f'❌ Entries held: {detail}. The session manages and closes what is its own and opens '
-        f'nothing new. {cancelled_line}; its protective exits stay. Only a start with --attended '
-        f'lifts it, once the account is reconciled by hand.')
+        f'nothing new. {cancelled_line}; its protective exits stay. {lift_line}')
     operator_alerts.send(
         OperatorAlertKind.ENTRIES_HELD, OperatorAlertLevel.CRITICAL,
         'Entries held: a fill the book does not hold',
         f'{detail}.\nThe session runs: it manages and closes its position and opens nothing new. '
-        f'{cancelled_line}.\nReconcile the account by hand, then start once with --attended to '
-        f'lift the hold.')
+        f'{cancelled_line}.\n'
+        + ('The orders in flight are followed; the hold lifts by itself once they have ended with an '
+           'outcome the venue reported. Should one end unaccounted for, reconcile the account by hand, '
+           'then start once with --attended to lift the hold.' if lifts_by_itself else
+           'Reconcile the account by hand, then start once with --attended to lift the hold.'))
 
     if not attended:
         return True

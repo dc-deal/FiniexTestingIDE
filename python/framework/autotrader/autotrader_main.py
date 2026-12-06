@@ -75,6 +75,7 @@ from python.framework.autotrader.run_record.state_frame_stream_opener import ope
 from python.framework.autotrader.safety.boot_entry_hold import hold_entries_at_boot
 from python.framework.autotrader.safety.unbooked_fill_hold import hold_entries_over_unbooked_fills
 from python.framework.autotrader.safety.boot_premise_lifter import BootPremiseLifter
+from python.framework.autotrader.safety.in_flight_order_lifter import InFlightOrderLifter
 from python.framework.autotrader.safety.risk_baseline_tracker import RiskBaselineTracker
 from python.framework.autotrader.shutdown_status_holder import ShutdownStatusHolder
 from python.framework.autotrader.startup.autotrader_data_preparer import prepare_mock_session_data
@@ -372,6 +373,8 @@ class AutotraderMain:
         # for the risk baseline and the ledger rows; None when it found nothing
         self._exclusivity_violated_at: Optional[str] = None
         self._boot_premise_lifter: Optional[BootPremiseLifter] = None
+        # #652-D — what lifts the hold over the orders in flight at the start once they have ended
+        self._in_flight_order_lifter: Optional[InFlightOrderLifter] = None
         # #356 — built only once the cold start has decided the session may proceed, because
         # it reads the predecessor's record through that store. Every abort BEFORE that point
         # still reaches _shutdown, which persists the carry-over, so None is a state the
@@ -1192,6 +1195,23 @@ class AutotraderMain:
             read_from_utc=boot_read.read_from.isoformat(),
             client_order_ids=[fill.client_order_id for fill in boot_read.get_holding_fills()],
         ) if held else None
+        # #652-D — held over orders this start adopted in flight and nothing else: it lifts by itself
+        # once each has ended with an outcome the venue reported
+        if held and boot_read.holds_only_adopted_orders():
+            self._in_flight_order_lifter = InFlightOrderLifter(
+                boot_read, self._executor, self._operator_alerts, self._session_logger)
+
+    def _standing_boot_read_hold(self) -> Optional[BootReadHoldCarryOver]:
+        """
+        The boot read's hold for a carry-over write, while it stands (#652).
+
+        Returns:
+            The hold; None when the start held nothing over a fill, or the hold was lifted since
+        """
+        if (self._boot_read_hold is None
+                or not self._executor.get_entry_holds().is_held(EntryHoldReason.UNBOOKED_FILL)):
+            return None
+        return self._boot_read_hold
 
     def _check_stop_budget(self, attended: bool) -> None:
         """
@@ -2392,7 +2412,7 @@ class AutotraderMain:
                     self._executor.get_open_orders_at_write()
                     if venue and portfolio.is_spot_mode() else None),
                 write_boot_read_hold=venue,
-                boot_read_hold=self._boot_read_hold,
+                boot_read_hold=self._standing_boot_read_hold(),
                 refresh_index=refresh_index,
             )
             self._replace_readings_pending = False

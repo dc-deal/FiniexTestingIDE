@@ -31,7 +31,7 @@ from activity it cannot attribute by its own key.
 | What happened | What the bot sees | What it does | The operator's way out |
 |---|---|---|---|
 | A crash between an order and its fill | a fill of its own key that its book does not hold | a buy it can prove is booked as the stopped session's position; anything else holds its entries | reconcile by hand, then start once with `--attended` and lift the hold |
-| A market order of its own still working at the start | an order of its own key in flight | holds its entries — its fill may come yet | as above |
+| A market order of its own still working at the start | an order of its own key in flight | holds its entries — its fill may come yet; a buy with nothing executed is adopted and followed: its fill is booked as it comes, and the hold lifts by itself once the order has ended with an outcome the venue reported | as above, where the hold does not lift by itself |
 | A resting order of its own filled while no session ran | a closed order of its own key with a fill | a buy is booked; a sell holds its entries | as above |
 | A resting order of its own cancelled by hand while no session ran | the order is gone from the open orders | nothing to adopt; the order is simply gone | — |
 | A resting order of its own still resting | an open order of its own key | adopts it, and polls it on | — |
@@ -101,14 +101,44 @@ The fee is not counted in the new session's fees: its account was seeded after t
 position carries it, and so does the trade when the position closes. The booked fill keeps its class
 in the cold-start record (`unbooked_entry`, what the read found) and names the position it became
 (`booked_position_id`, what the start did). A close of its own the read finds, and a sale by another
-owner, are not booked yet — they hold.
+owner, are not booked: they hold.
+
+### An order still in flight at the start
+
+A session killed a moment after it sent a market buy can leave the order still working at the venue
+when the next session starts. Its fill may come any second, so the start holds its entries over it, as
+over any fill it cannot account for. But it does not leave the order alone: a market buy of its own,
+on the bot's instrument and with nothing executed yet, is *adopted* — taken over as an order of this
+session, under the id its key names — and followed like any market order the session sent itself:
+
+```
+🧬 Cold start: 1 market buy(s) of ours still in flight adopted — pos_btcusd_8. The poll books each fill
+   as it comes; the entries stay held until every one has ended with an outcome the venue reported.
+✅ Entries lifted: the orders of ours in flight at the start have ended as the venue reports them
+   (pos_btcusd_8 filled); the book holds what they executed.
+```
+
+Its fill is booked at the venue's price and fee and moves the balance, as a fill does: the order was
+still open when the start read the venue's open orders, which is after the balance read the session
+was seeded with. Should the fill timeout run out first, the session reads the order's status and
+cancels it if it still works, as for any market order of its own. Nothing is ever sent again.
+
+Where the hold stands over such orders and nothing else, it lifts by itself once every one of them
+has ended with an outcome the venue reported — filled, or cancelled, expired or refused without a fill
+— and the next carry-over write no longer carries it. An ending that says the venue was not asked
+to the end (*unaccounted*) leaves the hold for the operator, and a warning alert says so, since the
+start's alert promised the hold would lift by itself. So does everything the start does not adopt: a
+sell, which at spot may close part of a restored long; an order with a part already executed; a buy
+beside a sell of its own that executed anything, or beside a restored short, which may be a close; and
+an order whose id the book already holds. A sell of its own still open with nothing executed, such as
+a restored long's protective exit, does not stop the buy from being followed.
 
 ### What still holds
 
 A fill the start could not book holds its entries (`unbooked_fill`): the session manages and closes
-what is its own, cancels its resting entries, and opens nothing new. The hold does not lift by itself,
-and a restart does not lift it either — the next start measures against the same write and finds the
-same fill. To end it:
+what is its own, cancels its resting entries, and opens nothing new. Except over orders in flight the
+start adopted (above), the hold does not lift by itself, and a restart does not lift it either — the
+next start measures against the same write and finds the same fill. To end it:
 
 1. Read the fill in the start's cold-start record and in the venue's own order history.
 2. Reconcile the account by hand — the coins are there, the book does not know them.

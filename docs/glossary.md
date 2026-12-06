@@ -82,7 +82,8 @@ connection ladder's `inadmissible`, the outcome of a call a run cannot start or 
 See [Data Provenance](architecture/data_provenance.md).
 
 **adopted** (`adopted` order event, `orders_adopted`) — An order a previous session sent and this
-one took over at its start: a resting order found at the venue under this bot's key. Counted apart from `orders_submitted`, which is what this
+one took over at its start: a resting order found at the venue under this bot's key, or a market buy
+of its own the venue still works at the start, followed until it ends. Counted apart from `orders_submitted`, which is what this
 session sent; an execution rate divides by both. See *carry-over*.
 
 **alert episode** — One symptom as the operator hears it: an *operator alert* when it starts, the
@@ -183,8 +184,10 @@ book the carry-over holds — *accounted for*, an unbooked entry or close, or un
 order of its own still working at the venue is filed *in flight*. A buy it can prove — whole, priced,
 with no doubt beside it — the start books as the position the stopped session would have written
 (`booked_position_id` on the cold-start record's fill: a position the start booked, not *booking state*,
-which says whether a deployment's session has booked figures). Any other fill the book does not hold, an order in flight, or a read that could
-not finish, holds the session's entries (`unbooked_fill`). Not a
+which says whether a deployment's session has booked figures), and a market buy of its own in flight
+with nothing executed it *adopts* and follows (`adopted_order_id`). Any other fill the book does not
+hold, an order in flight, or a read that could not finish, holds the session's entries
+(`unbooked_fill`). Not a
 *reconciliation*, which runs during a session; the boot read runs once, before the first order. See
 [When the Venue's Account and the Bot's Book Disagree](autotrader/venue_account_divergence.md).
 
@@ -498,7 +501,8 @@ another owner rest on the bot's own instrument while the account is declared exc
 session holds them while its money record — the order events and the trades — cannot be written
 (`record_unwritable`), until the lines it kept in memory are on the disk; and a start holds them when
 its *boot read* finds a fill of its own the book does not hold, or cannot finish (`unbooked_fill`),
-until an operator lifts it at a start they watch. A hold
+until an operator lifts it at a start they watch — or, where it holds over market buys the start
+adopted in flight and nothing else, until each has ended with an outcome the venue reported. A hold
 is *lifted* — by its cause measurably gone, or by the operator — and never by time. *Hold* here is
 the verb of withholding: not a *holding*, which is a spot balance, and lifting a hold is not a
 *release* of the software. See [Capital and Safety](autotrader/autotrader_capital_and_safety.md).

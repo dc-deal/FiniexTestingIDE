@@ -15,6 +15,7 @@ from python.framework.trading_env.abstract_trade_executor import AbstractTradeEx
 from python.framework.trading_env.live.reconciler import Reconciler
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.live_types.reconciliation_types import ReconciliationResult
+from python.framework.types.trading_env_types.entry_hold_types import EntryHoldReason
 from python.framework.types.loop_types.timer_kind_types import TimerKind
 
 
@@ -25,8 +26,8 @@ class AutotraderCadenceWork:
 
     The reconcile and the save each have two gates — a tick count, checked after an instant with
     ticks, and a time, which is a timer on the session's timeline (#461). Whichever gate ran it, a
-    run starts its timer again. The carry-over is written when the open book or the risk baseline
-    has fallen behind.
+    run starts its timer again. The carry-over is written when the open book, the risk baseline or
+    the hold over a fill the start found has fallen behind.
 
     Args:
         config: AutoTrader configuration
@@ -88,6 +89,11 @@ class AutotraderCadenceWork:
             risk_baseline.get_baseline() if risk_baseline is not None else None)
         self._book_drift_interval_ticks = config.cold_start.book_drift_interval_ticks
         self._last_book_drift_tick = 0
+        # #652-D — whether the carry-over on disk carries the hold over a fill the start found. Seeded
+        # as it stands: the boot write carried it. It lifts by itself once the orders in flight at the
+        # start have ended, and a lift that moves no position — the venue cancelled the order — would
+        # otherwise reach the disk only with the next sealed day or the stop
+        self._persisted_boot_read_hold = self._boot_read_hold_stands()
 
     def reconcile_if_due(self, ticks_processed: int) -> None:
         """
@@ -193,8 +199,10 @@ class AutotraderCadenceWork:
 
         positions = self._executor.portfolio.get_open_positions()
         drift_due = self._book_drift_is_due(ticks_processed)
+        hold_stands = self._boot_read_hold_stands()
         if not (self._book_watcher.has_changed(positions, drift_due=drift_due)
-                or self._baseline_needs_writing(drift_due)):
+                or self._baseline_needs_writing(drift_due)
+                or hold_stands != self._persisted_boot_read_hold):
             return
 
         if self._persist_carry_over():
@@ -202,6 +210,7 @@ class AutotraderCadenceWork:
             self._persisted_baseline = (
                 self._risk_baseline.get_baseline()
                 if self._risk_baseline is not None else None)
+            self._persisted_boot_read_hold = hold_stands
             if drift_due:
                 self._last_book_drift_tick = ticks_processed
 
@@ -216,6 +225,17 @@ class AutotraderCadenceWork:
             self._book_watcher.accept(self._executor.portfolio.get_open_positions())
             self._persisted_baseline = (
                 self._risk_baseline.get_baseline() if self._risk_baseline is not None else None)
+            self._persisted_boot_read_hold = self._boot_read_hold_stands()
+
+    def _boot_read_hold_stands(self) -> bool:
+        """
+        Whether the session's entries are held over a fill its start found (#652).
+
+        Returns:
+            True while that hold stands
+        """
+        return any(hold.reason == EntryHoldReason.UNBOOKED_FILL
+                   for hold in self._executor.get_active_entry_holds())
 
     def _baseline_needs_writing(self, drift_due: bool) -> bool:
         """

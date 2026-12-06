@@ -213,7 +213,9 @@ Four of them are worth spelling out, because their names do not carry their mean
   its start found an order of its own that the venue filled after the session's record was last
   written — a session stopped between sending an order and its fill leaves the coins at the venue —
   or could not finish reading the venue's closed orders: the hold lasts until an operator lifts it at
-  a start they watch. The session manages
+  a start they watch. Since contract 73, where the start found only a market buy of its own still
+  working at the venue, the session takes that order over and the hold ends by itself once the order
+  has ended with an outcome the venue reported. The session manages
   and closes what it has and opens nothing new meanwhile. Closing and cancelling are never refused
   for it.
 - **`position_not_found`** — a close for a position that is not held. In a backtest the simulated

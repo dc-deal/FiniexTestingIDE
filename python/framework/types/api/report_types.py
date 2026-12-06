@@ -3508,6 +3508,8 @@ class ColdStartBootFillRow(BaseModel):
             reported none
         booked_position_id: The position the start booked the fill as, from the venue's execution
             (#652-B) — what the start DID; None for a fill it did not book. A booked fill holds no entries
+        adopted_order_id: The order id the start adopted an order in flight under, to follow it to its
+            end (#652-D) — what the start DID; None for an entry it did not adopt
     """
     client_order_id: str = ''
     broker_ref: str = ''
@@ -3521,6 +3523,7 @@ class ColdStartBootFillRow(BaseModel):
     average_fill_price: Optional[float] = None
     reported_fee: Optional[float] = None
     booked_position_id: Optional[str] = None
+    adopted_order_id: Optional[str] = None
 
 
 class ColdStartReport(RunScopedReport):

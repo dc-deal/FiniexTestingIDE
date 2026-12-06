@@ -136,8 +136,10 @@ class AutotraderSessionSummary:
             print(f'  Closed orders:   read from {report.boot_read_from} ({state}), '
                   f'{report.boot_fill_count} fill(s) of ours')
             for row in report.boot_fills:
-                # #652-B — a fill the start booked names the position it became
-                booked = f'  → booked as {row.booked_position_id}' if row.booked_position_id else ''
+                # #652-B — a fill the start booked names the position it became; #652-D — an order
+                # in flight the start adopted names the order it follows
+                booked = (f'  → booked as {row.booked_position_id}' if row.booked_position_id
+                          else f'  → adopted as {row.adopted_order_id}' if row.adopted_order_id else '')
                 print(f"    {row.fill_class}  {row.direction} {row.filled_lots} {row.symbol}  "
                       f"ref={row.broker_ref}  closed {row.closed_at or '—'}  ({row.reason}){booked}")
         if report.skipped:

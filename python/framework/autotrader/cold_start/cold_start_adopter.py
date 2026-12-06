@@ -18,6 +18,7 @@ a boot step, not a reconcile cycle, and tying it to `reconciliation.enabled` wou
 disappear exactly where it is cheapest to exercise — a mock session.
 """
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
@@ -51,6 +52,7 @@ from python.framework.types.persistence_types import (
 from python.framework.types.trading_env_types.order_types import (
     RESTING_ORDER_TYPES,
     OrderDirection,
+    OrderType,
 )
 from python.framework.types.validation_types import Severity, ValidationDomain, ValidationFinding
 from python.framework.utils.broker_asset_utils import normalize_broker_asset
@@ -397,6 +399,9 @@ class ColdStartAdopter:
         # #652 — a market order of ours still working at the venue: its fill may come yet, so it holds
         # the entries beside the fills the book does not hold, and the session never buys it twice
         self._hold_over_in_flight(skipped)
+        # #652-D — of those, a market buy this session can follow to its end, decided before anything
+        # is applied
+        in_flight = self._in_flight_to_adopt(broker_orders, book)
 
         self._situation = self._build_situation(ours, skipped, book, shortfall)
         verdict = self._consult_algo(self._situation)
@@ -447,6 +452,8 @@ class ColdStartAdopter:
                 f'has_pending_orders() is true from the first tick — an algo that gates on it '
                 f'will wait until these orders fill or are cancelled.'
             )
+        if in_flight:
+            self._adopt_in_flight(in_flight)
         # The closed notes count too: their ids were minted by this bot and must never come back
         self._raise_counter_floor(ours, payload.highest_position_counter, skipped,
                                   book + self._closed_externally)
@@ -861,11 +868,91 @@ class ColdStartAdopter:
                 symbol=order.symbol,
                 direction=order.direction,
                 lots=order.lots,
-                filled_lots=0.0,
+                filled_lots=order.filled_lots,
                 closed_at=None,
                 fill_class=BootFillClass.IN_FLIGHT,
                 reason='still working at the venue at the start — its fill may come yet',
             ))
+
+    def _in_flight_to_adopt(
+        self,
+        broker_orders: List[BrokerOrder],
+        book: List[PositionCarryOver],
+    ) -> List[Tuple[str, BrokerOrder]]:
+        """
+        The market buys of ours in flight at the start that this session follows to their end (#652-D).
+
+        Only where the start read the venue's closed orders, so a hold is weighed at all, and only a
+        buy of this session's instrument with nothing executed, whose key names the position it opens.
+        Anything else in flight keeps holding the entries for the operator, as #652-A placed it: a
+        sell may close part of a restored long or open against it, an executed part is a fill the
+        book does not hold, and beside a sell of ours that executed anything or a restored short a
+        buy may be a close. A sell of ours still open with nothing executed does not stop it: the
+        buy holds nothing that sell could close, and the sell is the exit of another position, such
+        as a restored long's protective one.
+
+        Args:
+            broker_orders: The venue's open orders as this start read them
+            book: The notes this start restores
+
+        Returns:
+            (recovered order id, broker order) pairs, in the order read
+        """
+        if self._boot_read is None:
+            return []
+        in_flight = [fill for fill in self._boot_read.fills
+                     if fill.fill_class == BootFillClass.IN_FLIGHT]
+        if not in_flight:
+            return []
+        # A sell of ours that executed anything — closed in the read, or open with a part executed —
+        # or a restored short: a buy beside any of them may close rather than open, and its key no
+        # longer says which (#487). A sell still open with nothing executed is no such sign: it has
+        # made no short a buy could close
+        if (any(order.symbol == self._symbol and order.direction != OrderDirection.LONG
+                and order.filled_lots > 0
+                and parse_client_order_id(order.client_order_id) is not None
+                for order in broker_orders)
+                or any(fill.symbol == self._symbol and fill.direction != OrderDirection.LONG
+                       and fill.fill_class != BootFillClass.IN_FLIGHT
+                       for fill in self._boot_read.fills)
+                or any(note.symbol == self._symbol and note.direction != OrderDirection.LONG.value
+                       for note in book)):
+            return []
+        by_ref = {order.broker_ref: order for order in broker_orders}
+        taken = {note.position_id for note in book}
+        adoptions: List[Tuple[str, BrokerOrder]] = []
+        for fill in in_flight:
+            order = by_ref.get(fill.broker_ref)
+            parsed = parse_client_order_id(fill.client_order_id)
+            if (order is None or order.symbol != self._symbol
+                    or order.direction != OrderDirection.LONG
+                    or order.order_type != OrderType.MARKET or order.filled_lots > 0
+                    or parsed is None or not parsed[1].isdigit()):
+                continue
+            order_id = f'pos_{self._symbol.lower()}_{parsed[1]}'
+            if order_id in taken:
+                continue
+            taken.add(order_id)
+            adoptions.append((order_id, order))
+        return adoptions
+
+    def _adopt_in_flight(self, adoptions: List[Tuple[str, BrokerOrder]]) -> None:
+        """
+        Hand the market buys of ours in flight to the executor, and say in the boot read which (#652-D).
+
+        Args:
+            adoptions: (recovered order id, broker order) pairs
+        """
+        self._executor.adopt_in_flight_orders(adoptions)
+        adopted = {order.broker_ref: order_id for order_id, order in adoptions}
+        self._boot_read.fills = [
+            replace(fill, adopted_order_id=adopted[fill.broker_ref])
+            if fill.fill_class == BootFillClass.IN_FLIGHT and fill.broker_ref in adopted else fill
+            for fill in self._boot_read.fills]
+        self._logger.warning(
+            f'🧬 Cold start: {len(adoptions)} market buy(s) of ours still in flight adopted — '
+            f"{', '.join(adopted.values())}. The poll books each fill as it comes; the entries stay "
+            f'held until every one has ended with an outcome the venue reported.')
 
     def _book_proven_entries(
         self,
@@ -1012,15 +1099,15 @@ class ColdStartAdopter:
 
             if order.order_type not in RESTING_ORDER_TYPES:
                 # A MARKET order in the venue's open list is IN FLIGHT, not resting — it has
-                # been accepted and not yet filled. Adopting it would put a market order into
-                # the resting-order world, where nothing ever triggers it, so it is reported,
-                # not adopted. (Its key no longer says whether it opens or closes: before #487 a
-                # close carried the key of the position it closed; since then it mints its own.)
+                # been accepted and not yet filled. It never enters the resting-order world, where
+                # nothing would trigger it: a buy of ours this session can follow is adopted into
+                # the market-order world below (#652-D), and anything else holds the entries.
+                # (Its key no longer says whether it opens or closes: before #487 a close carried
+                # the key of the position it closed; since then it mints its own.)
                 self._logger.warning(
                     f'🧬 Cold start: order {order.broker_ref} carries our key '
                     f'({order.client_order_id}) but is a {order.order_type.value} order — '
-                    f'in flight at the venue rather than resting, so it is not adopted. '
-                    f'Check whether it filled.'
+                    f'in flight at the venue rather than resting; its fill may come yet.'
                 )
                 skipped.append(self._skipped(order, SkipReason.IN_FLIGHT, key_is_ours))
                 continue
@@ -1072,6 +1159,7 @@ class ColdStartAdopter:
             order_type=order.order_type,
             lots=order.lots,
             price=order.price,
+            filled_lots=order.filled_lots,
             key_is_ours=key_is_ours,
         )
 

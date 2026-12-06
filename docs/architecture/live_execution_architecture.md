@@ -390,6 +390,7 @@ BOOT
 | | Existence | Ownership decidable? | Consequence |
 |---|---|---|---|
 | Resting order | the venue lists it | **yes** — it carries the client order id we minted (#473) | **adopted** |
+| Market buy still in flight | the venue lists it working | **yes** — the same key | **adopted** and followed until it ends; the entries stay held until then (#652) |
 | Spot balance | the venue lists `0.014 BTC` | **no** — a coin carries no owner tag | never adopted; a declared SHARE instead (#489) |
 | Margin position | a real object at the venue | **yes** — via MT5's `magic` | adoption is truthful there (#209) |
 

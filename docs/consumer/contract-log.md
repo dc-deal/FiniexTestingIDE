@@ -33,6 +33,22 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 72 — 2026-12-06 (#652)
+
+A session whose start found a market buy of its own still working at the venue follows that order, and
+the hold over it ends by itself once the order has ended.
+
+- [Order history](/api/v1/docs/order-history): **`rejection_reason: entries_held`** (a changed meaning
+  of its third cause) — where the start found a market buy of its own still working at the venue, the
+  session takes the order over: its fill is booked as it comes, and the hold ends by itself once the
+  order has ended with an outcome the venue reported — filled, or cancelled, expired or refused without
+  a fill. Every other cause of this kind still lasts until an operator lifts it at a start they watch.
+- [Order events](/api/v1/docs/order-events) and [execution stats](/api/v1/docs/execution-stats):
+  **`adopted`** and **`orders_adopted`** (a broadened meaning) — an order a session took over at its
+  start can now also be such a market buy, not only a resting order.
+
+One value's meaning changed and two broadened; nothing added or removed.
+
 ## Version 71 — 2026-12-06
 
 An AutoTrader session records the backtest its profile names as the one that tested its strategy,
@@ -106,35 +122,13 @@ now follow the trade, as Kraken's do, so a backtest of that data can move.
 
 Two fields added; nothing changed or removed.
 
-## Version 67 — 2026-11-23 (#529)
-
-How long each of the five deepest drawdown periods took, the five over a deployment, and the
-account's drawdown on every state frame.
-
-- [Portfolio](/api/v1/docs/portfolio): **`to_trough_s`** and **`duration_s`** on each entry of
-  `account_drawdown_periods` (new) — seconds from its start to its trough and to its recovery;
-  `duration_s` is null while the period is still open, both are null where an instant is unknown.
-- [Deployments](/api/v1/docs/deployments): **`account_drawdown_periods`** (new, keyed by `rank` in
-  `account_drawdown_periods_key`) and **`drawdown_started_at`** (new) on a row of the list — the
-  deployment's five deepest drawdown periods in that currency, those of its newest session that
-  recorded them, and when their curve began — and on a session row of the detail, that session's
-  own reading at its last seal. Null where nothing recorded them.
-- [State frames](/api/v1/docs/state-frames) and the [recorded streams](/api/v1/docs/recorded-streams):
-  **`account_drawdown_pct`** (new) — how far the frame's equity lies below the account's running
-  peak, in percent of that peak. Not `safety_drawdown_pct`, the circuit breaker's reading against its
-  own baseline.
-
-**A row recorded before this contract** carries `logic_version` 23 or older and no drawdown periods
-on its session; a frame recorded before it carries no `account_drawdown_pct`.
-
-Nine fields added, two of them row keys; nothing changed or removed.
-
-## Versions 66 and earlier
+## Versions 67 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 67** — 2026-11-23 (#529): How long each of the five deepest drawdown periods took, the five over a deployment, and the account's drawdown on every state frame — `to_trough_s` and `duration_s` (new) on each entry of `account_drawdown_periods` in [portfolio](/api/v1/docs/portfolio), `account_drawdown_periods` and `drawdown_started_at` (new) on a row of [deployments](/api/v1/docs/deployments), and `account_drawdown_pct` (new) on [state frames](/api/v1/docs/state-frames) and the [recorded streams](/api/v1/docs/recorded-streams); a row with `logic_version` 23 or older carries no drawdown periods.
 - **Version 66** — 2026-11-23 (#529): The portfolio report lists the five deepest drawdown periods of a unit's account, not only the deepest — `account_drawdown_periods` (new) on a unit row of [portfolio](/api/v1/docs/portfolio), with `account_drawdown_periods_key` declaring that `rank` makes a row unique.
 - **Version 65** — 2026-11-23 (#632): A session also holds its entries while it cannot write its own record of its orders and trades — `rejection_reason: entries_held` on [order history](/api/v1/docs/order-history) has a second cause, its record could not be written; it keeps what it could not write in memory until it can.
 - **Version 64** — 2026-11-22 (#632): The machine view says how much room is left under an AutoTrader session's records — `disks` (new) on `/machine-resources` in [server](/api/v1/docs/server), one row per filesystem that holds a store the session writes into, with `keys` (new) naming what makes a row unique.

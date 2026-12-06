@@ -20,7 +20,9 @@ class EntryHoldLift(StrEnum):
     """
     How an entry hold ended.
     """
-    # The cause measurably went away: a reconcile cycle that completed found none of what held it
+    # The cause measurably went away, as each reason's own observation shows: a reconcile cycle
+    # that completed found none of what held it, the kept lines reached the disk, or the orders in
+    # flight at the start ended with an outcome the venue reported
     OBSERVED = 'observed'
     # A person lifted it, at a start they declared to watch (`--attended`)
     OPERATOR = 'operator'
@@ -60,9 +62,10 @@ _LIFT_ROUTES: Dict[EntryHoldReason, FrozenSet[EntryHoldLift]] = {
     EntryHoldReason.BOOT_PREMISE: frozenset({EntryHoldLift.OBSERVED, EntryHoldLift.OPERATOR}),
     # Lifts when every line it kept is on the disk; an operator frees the disk, not the hold
     EntryHoldReason.RECORD_UNWRITABLE: frozenset({EntryHoldLift.OBSERVED}),
-    # Only a person lifts it, at a start they watch: nothing in the session books the fill yet, so
-    # nothing could observe the cause go away
-    EntryHoldReason.UNBOOKED_FILL: frozenset({EntryHoldLift.OPERATOR}),
+    # Lifts when the orders still in flight at the start, which the session adopted, have all ended
+    # with an outcome the venue reported (#652-D). A fill the start found closed and could not book
+    # is never observed going away: only a person lifts that, at a start they watch
+    EntryHoldReason.UNBOOKED_FILL: frozenset({EntryHoldLift.OBSERVED, EntryHoldLift.OPERATOR}),
 }
 
 

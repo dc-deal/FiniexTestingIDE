@@ -386,6 +386,27 @@ class LiveRequestProcessor(AbstractPendingOrderManager):
 
         return order_id
 
+    def track_adopted_open(self, pending: PendingOrder) -> None:
+        """
+        Track a market order a previous session sent and this one adopted at its start (#652-D).
+
+        Pure storage, as `register_pending_open` is, but nothing is stamped as sent: the process that
+        sent the order is gone, so it carries no submission instant and no latency is measured from
+        it. Its fill timeout counts from now — the venue had it working at the start, and this session
+        gives it the same bound as an order of its own.
+
+        Args:
+            pending: The order, with its broker reference set
+        """
+        pending.timing.order_timeout_deadline_monotonic = (
+            time.monotonic() + self._timeout_config.order_timeout_seconds)
+        self.store_order(pending)
+        self._broker_ref_index[pending.broker_ref] = pending.pending_order_id
+        self.logger.info(
+            f'Live order tracked: {pending.pending_order_id} (broker_ref={pending.broker_ref}, '
+            f'adopted at the start) fill timeout {self._timeout_config.order_timeout_seconds:.0f}s'
+        )
+
     def register_pending_close(
         self,
         position_id: str,

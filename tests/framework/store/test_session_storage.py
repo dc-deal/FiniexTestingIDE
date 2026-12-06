@@ -26,6 +26,8 @@ from python.framework.validators.session_storage_validator import (
 )
 
 _GB = 1024 ** 3
+# What the suite's other lanes may write between two readings of one filesystem
+_WRITE_CHURN_BYTES = 256 * 1024 ** 2
 
 
 class _Reader:
@@ -149,10 +151,16 @@ class TestTheReaderMeasuresEachFilesystemOnce:
             50 * _GB, 200 * _GB, 25.0)
 
     def test_the_room_is_what_a_process_that_is_not_root_may_use(self, tmp_path):
-        """`shutil.disk_usage` reports f_bavail as free — not f_bfree, which counts root's share."""
+        """
+        `shutil.disk_usage` reports f_bavail as free — not f_bfree, which counts root's share.
+
+        The suite's other lanes write to the same filesystem between the reading and the statvfs
+        beside it, so the two agree to within a margin; root's share, where the filesystem keeps
+        one, lies far beyond it (about 55 GB on this container's disk).
+        """
         (reading,) = MachineResourcesReader().read_disks({StoreId.RUNS: tmp_path})
         stat = os.statvfs(tmp_path)
-        assert reading.free_bytes == stat.f_bavail * stat.f_frsize
+        assert abs(reading.free_bytes - stat.f_bavail * stat.f_frsize) <= _WRITE_CHURN_BYTES
 
 
 @pytest.mark.parametrize('store', SESSION_STORES)

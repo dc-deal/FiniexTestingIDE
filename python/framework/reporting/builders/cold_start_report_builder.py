@@ -133,6 +133,7 @@ def _boot_read_fields(situation: ColdStartSituation) -> Dict[str, Any]:
                 average_fill_price=fill.average_fill_price,
                 reported_fee=fill.reported_fee,
                 booked_position_id=fill.booked_position_id,
+                adopted_order_id=fill.adopted_order_id,
             )
             for fill in boot_read.fills
         ],

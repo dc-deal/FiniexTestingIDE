@@ -63,7 +63,7 @@ from python.framework.types.persistence_types import (
     RiskBaseline,
 )
 from python.framework.types.run_kind_types import OrdersTo, TicksFrom
-from python.framework.types.trading_env_types.entry_hold_types import EntryHoldReason
+from python.framework.types.trading_env_types.entry_hold_types import EntryHoldLift, EntryHoldReason
 from python.framework.types.trading_env_types.order_types import OrderDirection, OrderType
 from tests.autotrader.cold_start.conftest import RecordingLogger, make_broker_order
 
@@ -332,6 +332,7 @@ class TestWhatIsWritten:
             order_type=OrderType.LIMIT, lots=0.001, status=BrokerOrderStatus.PENDING,
             price=60000.0, client_order_id='p8b3f_5'))])
         main = _main(spot_executor, store, persist=True)
+        spot_executor.get_entry_holds().hold(EntryHoldReason.UNBOOKED_FILL, None, 'a found fill')
         main._boot_read_hold = BootReadHoldCarryOver(
             written_at_utc='2026-09-14T07:59:58+00:00', read_from_utc='2026-09-14T07:59:53+00:00',
             client_order_ids=['p8b3f_8'])
@@ -342,6 +343,22 @@ class TestWhatIsWritten:
         assert [o.client_order_id for o in written['open_orders_at_write']] == ['p8b3f_5']
         assert (written['write_boot_read_hold'], written['boot_read_hold']) == (
             True, main._boot_read_hold)
+
+    def test_a_hold_lifted_in_the_session_is_no_longer_written(self, spot_executor):
+        # #652-D — the hold over the orders in flight lifts by observation; the next write clears it
+        store = SpyStore()
+        main = _main(spot_executor, store, persist=True)
+        holds = spot_executor.get_entry_holds()
+        holds.hold(EntryHoldReason.UNBOOKED_FILL, None, 'an order in flight')
+        main._boot_read_hold = BootReadHoldCarryOver(
+            written_at_utc='2026-09-14T07:59:58+00:00', read_from_utc='2026-09-14T07:59:53+00:00',
+            client_order_ids=['p8b3f_8'])
+        holds.lift(EntryHoldReason.UNBOOKED_FILL, EntryHoldLift.OBSERVED, None)
+
+        main._persist_cold_start_carry_over()
+
+        assert (store.saves[0]['write_boot_read_hold'], store.saves[0]['boot_read_hold']) == (
+            True, None)
 
     def test_a_margin_session_writes_no_open_orders(self, executor):
         store = SpyStore()
@@ -791,7 +808,25 @@ class TestTheEventLoopSeam:
         loop._risk_baseline = risk_baseline
         loop._persisted_baseline = (
             risk_baseline.get_baseline() if risk_baseline is not None else None)
+        # #652-D — the boot write carried the hold over a found fill as it stood
+        loop._persisted_boot_read_hold = loop._boot_read_hold_stands()
         return loop
+
+    def test_a_hold_over_a_found_fill_lifted_in_the_session_is_written_once(self, spot_executor):
+        # #652-D — a venue that cancelled the order in flight moves no position, so only the lifted
+        # hold can make the carry-over fall behind
+        holds = spot_executor.get_entry_holds()
+        holds.hold(EntryHoldReason.UNBOOKED_FILL, None, 'an order in flight')
+        writes = []
+        loop = self._loop(spot_executor, writes)
+        loop.persist_carry_over_if_needed(ticks_processed=1)
+        assert writes == []
+
+        holds.lift(EntryHoldReason.UNBOOKED_FILL, EntryHoldLift.OBSERVED, None)
+        loop.persist_carry_over_if_needed(ticks_processed=2)
+        loop.persist_carry_over_if_needed(ticks_processed=3)
+
+        assert len(writes) == 1
 
     def test_a_structural_change_writes_once_and_then_stays_quiet(self, spot_executor):
         writes = []
@@ -891,6 +926,7 @@ class TestTheBaselineReachesTheDiskBeforeAHardKill:
         loop._last_book_drift_tick = 0
         loop._risk_baseline = tracker
         loop._persisted_baseline = seeded
+        loop._persisted_boot_read_hold = False
         return loop
 
     def test_a_baseline_taken_this_session_is_written_without_a_book_change(

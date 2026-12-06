@@ -800,6 +800,52 @@ class LiveTradeExecutor(AbstractTradeExecutor):
                 f'{broker_order.lots} {broker_order.symbol} @ {entry_price})'
             )
 
+    def adopt_in_flight_orders(
+        self,
+        adoptions: List[Tuple[str, BrokerOrder]],
+    ) -> None:
+        """
+        Follow a market buy a previous session sent and the venue still works at this start (#652-D).
+
+        The counterpart of `adopt_resting_orders` for an order that does not rest: it lands in the
+        request processor's world, as the market order it is, with its reference set, so the status
+        poll books its fill by the ordinary path — price and fee from the venue's answer, and the
+        balance moved, because the order was open when the start read the venue's open orders, after
+        the balance read that seeded this session. A fill timeout reads its status and cancels it if
+        it still works, as for any market order of this session; nothing sends it again.
+
+        Args:
+            adoptions: (recovered internal order id, broker order) pairs — each a market buy of ours
+                on this session's instrument with nothing executed
+        """
+        for order_id, broker_order in adoptions:
+            pending = PendingOrder(
+                pending_order_id=order_id,
+                order_action=PendingOrderAction.OPEN,
+                order_type=broker_order.order_type,
+                timing=PendingOrderTiming(submitted_at=None),
+                broker_ref=broker_order.broker_ref,
+                # From the venue's echo, as for a resting order: a key a previous session minted
+                client_order_id=broker_order.client_order_id,
+                symbol=broker_order.symbol,
+                direction=broker_order.direction,
+                lots=broker_order.lots,
+                order_kwargs={},
+                submission=SubmissionMetadata(),
+            )
+            self._request_processor.track_adopted_open(pending)
+            # Counted as adopted (#362), as a resting order is: the venue accepted it in the session
+            # that sent it, so its fill here is a fill and no acceptance precedes it
+            self._record_adoption(pending)
+            # #652 — a point in time, not an event stamp: the next start's read begins no later
+            self._adopted_at[order_id] = datetime.now(timezone.utc)
+            self.logger.info(
+                f'🧬 Adopted in-flight {broker_order.order_type.value} order {order_id} from '
+                f'broker truth (client_order_id={broker_order.client_order_id}, '
+                f'broker_ref={broker_order.broker_ref}, {broker_order.direction.value} '
+                f'{broker_order.lots} {broker_order.symbol}) — followed until it ends'
+            )
+
     def apply_order_attributions(
         self,
         attributions: List[Tuple[PendingOrder, BrokerOrder]],
