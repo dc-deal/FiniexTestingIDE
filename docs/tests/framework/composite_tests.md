@@ -23,9 +23,15 @@ splits accounts that ran the same one.
 | A value no rule reaches | A decision nobody made — it counts as defining, which can only split |
 | A rule that reaches no value | A rule for a value that no longer exists |
 | A comment, a resolved type path or `12` against `12.0` moves the key | The same strategy reads as two |
+| One value under two paths, or written empty where the other document writes nothing | A backtest and the session it should match get two strategy parts |
+| A shipped configuration stops loading and drops out of the scans | A value nobody classified passes unseen |
+| The definition a run's keys were made under is not kept | An old run's keys can no longer be read again |
+| A start holds its strategy against the wrong part, or calls a sweep a twin | A session is taken for a tested strategy it is not |
 
-Not here: where the key is stamped and checked — the refusal of a set, the header, the ledger row —
-which later steps of #615 add with their own tests.
+Not here: where the key is checked — the refusal of a set, the ledger row — which later steps of
+#615 add with their own tests; and what a run keeps of its twin pairing, which #628's record adds. The header fields that name the frozen definition are held where each
+pipeline writes its header: `tests/framework/rendered_config/test_rendered_scenario_set.py` for a
+backtest and `tests/autotrader/integration/test_autotrader_mock_session.py` for a session.
 
 ## The tests
 
@@ -56,10 +62,43 @@ which later steps of #615 add with their own tests.
 - **A session document:** its blocks are lifted, and its kind is no value
 - **A stop's settings:** the `shutdown` block moves no part of the key, so a changed timeout is no
   changed composite
+- **One signal source in both documents:** a backtest scenario without a source, a live session
+  without a feed and a mock session with an empty one give one strategy part; one source written in
+  both documents gives one part, and another source splits it
 
 `test_composite_catalog_completeness.py` — both directions over what the shipped configurations
 render: every scenario of every scenario set the loader accepts, and every AutoTrader profile.
 
+- the scans leave out exactly the scenario sets written to be refused by the loader, named; any
+  other set that fails to load, any scenario or profile that fails to render fails the test
 - every value has a tier — a floor path or a rule reaches it
 - every rule of the definition reaches a value
 - the floor's document paths are in both kinds of document
+- **The register of one value under two paths:** each registered path is one a shipped document of
+  its kind writes, and it is read under its name only; each name is one every kind of document
+  writes; every name whose empty value counts as absent is a registered name the documents hold
+
+`test_composite_definition_freeze.py` — the definition frozen at a run's start, for both kinds of
+run: a frozen definition is named with its fingerprint and key version; a store that refuses the
+write — a full disk, a held index — leaves only the id empty and says so in the run's log; a
+definition that cannot be loaded leaves every field empty and says why
+
+`test_twin_pairing.py` — the start's comparison with the backtest a profile names (#628), over real
+renderings: a mock profile, and its own strategy written into a scenario set loaded by path.
+
+- **The four states:** the same strategy is *same*; a changed parameter is *different*, naming the
+  setting with the set's value first; no backtest named is *not declared*; a missing file, a sweep —
+  named by path or by its bare file name — a set running two strategies and a session whose
+  configuration was not rendered are *not checked*, each with its reason
+- **Both account models:** a session and a set on one market model pair — spot (Kraken) as margin
+  (MT5)
+- **What is no twin:** a scenario under a stress test and one of another market model are left out
+  and named; a set run only under stress, a set of another market model only, a set allowing order
+  features beyond its venue and a session under a stress test itself are *not checked*
+- **What the start says:** every line is informational, and a twin that differs, cannot be checked
+  or is not named on a `regular` profile is a finding with its check id; the same strategy and a
+  missing declaration on a fixture or a certificate raise none; a comparison that raises is held as
+  *not checked*
+- **What the run keeps:** the named set's file and rendered document are frozen without counting a
+  run of the set; a store that cannot be written leaves both ids unnamed; the record names the set
+  by its file name, and what was not determined is null

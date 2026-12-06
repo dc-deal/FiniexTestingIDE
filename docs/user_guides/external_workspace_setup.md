@@ -20,6 +20,10 @@ C:\Users\<you>\projects\
     └── envelope_mod_ext_worker.py
 ```
 
+Inside it, a strategy with more than one file gets a folder of its own, its scenario sets and
+profiles beside its code — the layout [The strategy lifecycle](../introduction_to_the_ide.md#the-strategy-lifecycle)
+recommends.
+
 ---
 
 ## Step 1: Mount the External Directory

@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 48
+API_CONTRACT_VERSION = 72
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,8 +36,11 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'health: host_id, the identity of the installation answering, the same value as origin_host on the '
-    'rows; null where the server cannot read it',
-    "health: host_name, a name for people to read from the installation's configuration; null where none "
-    'is set',
+    "order history: rejection_reason entries_held (a changed meaning of its third cause) — where the "
+    "start found a market buy of its own still working at the venue, the session follows that order: "
+    "its fill is booked as it comes, and the hold ends by itself once the order has ended with an "
+    "outcome the venue reported; every other cause of this kind still lasts until an operator lifts it",
+    "order events and execution stats: adopted and orders_adopted (a broadened meaning) — an order "
+    "taken over at a session's start can now also be such a market buy, not only a resting order",
 ]
+

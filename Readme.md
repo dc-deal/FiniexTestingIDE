@@ -60,6 +60,23 @@ FiniexTestingIDE is a high-performance backtesting and live trading framework fo
 
 ---
 
+## The Finiex Apps
+
+FiniexTestingIDE works together with a few applications of its own family. Each has a short name, used
+wherever the apps name one another.
+
+| App | Short name | Repository | What it does |
+|---|---|---|---|
+| FiniexTestingIDE | `testingide` | [FiniexTestingIDE](https://github.com/dc-deal/FiniexTestingIDE) | Backtesting, live trading (FiniexAutoTrader) and the HTTP API — this repository |
+| FiniexViewer | `viewer` | [FiniexViewer](https://github.com/dc-deal/FiniexViewer) | The browser interface to runs, sessions and data, on the IDE's HTTP API |
+| FiniexDataCollector | `datacollector` | [FiniexDataCollector](https://github.com/dc-deal/FiniexDataCollector) | Collects Kraken ticks around the clock: the IDE's crypto tick data |
+| Package service | `packages` | part of FiniexDataCollector | Packs the collectors' finished tick files into weekly packages, which the IDE's import fetches |
+| FiniexRAGEngine | `ragengine` | [FiniexRAGEngine](https://github.com/dc-deal/FiniexRAGEngine) | Turns news into typed trading signals (LLM sentiment): the IDE's signal input |
+| FiniexCorpusEngine | `corpusengine` | [FiniexCorpusEngine](https://github.com/dc-deal/FiniexCorpusEngine) | The librarian: searches a trading library's checked pages over MCP and answers with a verbatim quote and its page |
+| MT5 tick collector | `mt5-collector` | this repository, [`mql5/`](mql5/) | MetaTrader 5 experts that collect forex ticks, and one that reports the terminal's health — see [Tick Collector](docs/data_pipeline/tick_collector_guide.md) |
+
+---
+
 ## Features
 
 ### Data Pipeline
@@ -85,6 +102,7 @@ FiniexTestingIDE is a high-performance backtesting and live trading framework fo
 - **Spot Trading Model** - Dual-balance (quote + base asset), equity calculation, safety circuit breaker on equity
 - **Order Guard** - Duplicate signal guard, SHORT protection in spot mode, rejection cooldown
 - **AwarenessChannel** - Decision logic narration channel for live display integration
+- **The Account Is the Bot's Alone** - Nobody trades on the bot's venue account by hand. Where the venue's account and the bot's book still disagree — a crash between an order and its fill, a holding sold by hand — the bot holds safely and the operator resolves it at a start: [When the Venue's Account and the Bot's Book Disagree](docs/autotrader/venue_account_divergence.md)
 - **Clipping Monitor** - Detects when tick processing time exceeds tick arrival interval
 - **Restart-Safe Operation** - On boot a bot adopts its own resting orders at the venue, continues its risk baseline and drawdown curve, refuses a second start of itself, and leaves a passing fault to its supervisor's retry
 - **Operator Alerts** - Telegram messages per symptom and at each trading day's close, and a liveness ping that vouches for the tick loop
@@ -135,6 +153,11 @@ FiniexTestingIDE is a high-performance backtesting and live trading framework fo
 ```
 
 → See [Quickstart Guide](docs/user_guides/quickstart_guide.md) for step-by-step instructions.
+
+**Building a strategy to trade with?** It goes the same way every time it changes — backtest,
+sweep, a confirmation on data the sweep did not see, a stress test, a rehearsal, a dry run, real
+money — and each AutoTrader profile names the backtest that tested it. Read
+[The strategy lifecycle](docs/introduction_to_the_ide.md#the-strategy-lifecycle) first.
 
 ---
 

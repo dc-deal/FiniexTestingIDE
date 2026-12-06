@@ -212,19 +212,20 @@ Sections not listed here (`execution`, `clipping_monitor`, `order_guard`) inheri
 | `symbol` | Trading pair | Single symbol per session |
 | `broker_type` | Broker identifier | Maps to MarketType via `market_config.json`; broker connection settings read from there too |
 | `adapter_type` | `mock` or `live` | Selects only the adapter; the tick source is `tick_source.type`. Mock: no credentials needed |
-| `deployment` | `{"continuous": true\|false}` | **Mandatory — the loader refuses a profile without it.** Whether this profile's sessions form ONE deployment whose ledger rows join into one history (#497) |
+| `deployment` | `{"continuous": true\|false, "tested_by": "<scenario set>"}` | **Mandatory — the loader refuses a profile without it.** Whether this profile's sessions form ONE deployment whose ledger rows join into one history (#497); `tested_by`, optional, names the backtest that tested the strategy — see [The backtest a deployment names](#the-backtest-a-deployment-names--tested_by) |
 | `dry_run` | `true` / `false` / omit | Optional per-profile override of the broker's `market_config` dry_run. Omit = inherit the broker default. May only TIGHTEN: `true` wins over a live broker default; `false` against a dry-run default is refused at startup (`DryRunConflictError`) |
 | `strategy_config` | Workers + DecisionLogic | Same format as scenario sets |
 | `scenario_settings` | Mock data + account (#438) | **Mock only.** Data window (`start_date`/`end_date`/`max_ticks`, optional `data_broker_type`) resolved via the shared index/prep stack; `data_sentiment_type` for SIGNAL workers; `balances` (spot: `{"USD": X, "ETH": Y}`; live adapter: fetched from the broker at startup); optional `stress_test_config.stale_data_stress`. Absent for a live adapter |
 | `tick_source` | Tick transport | Mock: `tick_delay_ms` replay speed + `freeze_after_ticks`/`freeze_duration_s` outage drill (#436). Venue feed: WebSocket (#232). The data window lives in `scenario_settings` |
-| `execution` | Runtime parameters | Inherits from `app_config.autotrader.execution`; override per profile if needed |
-| `clipping_monitor` | Timing config | Inherits from `app_config.autotrader.clipping_monitor`; strategy: `queue_all` or `drop_stale` |
+| `execution` | Runtime parameters | Inherits from `app_config.autotrader.execution`; override per profile if needed. Its `verification.portfolio_cache` (default `true`) keeps the lazy marking of open positions; `false` keeps every position current, to compare what an algo reads ([Algo Masks](../user_guides/algo_masks.md)) |
+| `clipping_monitor` | Timing config | Inherits from `app_config.autotrader.clipping_monitor`: `report_interval_s` and the advisory's `warn_above_ratio` |
 | `display` | Dashboard config | Inherits `enabled: true`, `update_interval_ms: 300` — test profiles set `enabled: false` |
 | `state_frames` | What the session records of its own state (#579) | Inherits `enabled: true`, `cadence_timeframe: "M1"` from `app_config.autotrader.state_frames`: a frame in `io/state_frames.jsonl` once per period of that timeframe on the canonical clock — the grid the bars open their periods on — at a closed bar, at an order and at the end, whether or not the display runs. Any timeframe the IDE knows is accepted; the stream's header names it. About 65–130 MB over thirty days at `M1`. See [Live Telemetry](../architecture/live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream) |
 | `order_guard` | Pre-validation guard | Inherits from `app_config.autotrader.order_guard`; override per profile if needed |
 | `safety` | Circuit breaker | Always profile-specific. Omit or set `enabled: false` to disable |
-| `operator_alerts` | Out-of-band channels to the operator (#235) | Inherits from `app_config.autotrader.operator_alerts`, both halves off. `telegram`: alerts through a bot (`active` + `endpoints`, each pairing `base_url` with a `credentials_file` holding `bot_token` and `chat_id`), paced by `min_send_interval_s`, retried through `connection`, whose `attempt_budget` must be finite. A symptom is one alert episode, its all-clear sent once it stayed away for `all_clear_after_s`; `daily_digest` sends each trading day's close. `liveness`: a ping every `interval_s` while the tick loop has passed within `loop_stall_after_s`, to the `ping_url` in `services/liveness_<bot_id>.json` (one monitor check per bot; `credentials_file` names another), optionally a `liveness_stamp_file`. With the ping off and Telegram on, the loop is still watched and a stall alerted. A mock session switches both off unless its profile sets `enabled` itself. See [Unattended Operation](unattended_operation.md) |
+| `operator_alerts` | Out-of-band channels to the operator (#235) | Inherits from `app_config.autotrader.operator_alerts`, both halves off. `telegram`: alerts through a bot (`active` + `endpoints`, each pairing `base_url` with a `credentials_file` holding `bot_token` and `chat_id`), paced by `min_send_interval_s`, retried through `connection`, whose `attempt_budget` must be finite. A symptom is one alert episode, its all-clear sent once it stayed away for `all_clear_after_s`; `daily_digest` sends each trading day's close. `liveness`: a ping every `interval_s` while the event loop has passed within `loop_stall_after_s`, to the `ping_url` in `services/liveness_<bot_id>.json` (one monitor check per bot; `credentials_file` names another), optionally a `liveness_stamp_file`. With the ping off and Telegram on, the loop is still watched and a stall alerted. A mock session switches both off unless its profile sets `enabled` itself. See [Unattended Operation](unattended_operation.md) |
 | `shutdown` | The waits of a stop and the kill they fit under (#630) | Inherits from `app_config.autotrader.shutdown`; neutral in the composite definition. `order_wait_s`, the joins (`tick_thread_join_s`, `signal_transport_join_s` above zero, `display_join_s`, `request_worker_join_s`), `alert_flush_s`, `supervisor_kill_after_s` (the time the supervisor gives the process after its signal; unset = no budget applies) and `reserve_for_records_s`. The start warns when the waits do not fit the kill, when an unattended live session declares none, and when `order_wait_s` is below the broker's `poll_interval_ms` plus a second. See [Unattended Operation](unattended_operation.md#a-stop--what-it-waits-for-and-the-kill-it-has-to-fit-under) |
+| `storage` | The disk a session records on (#632) | Inherits from `app_config.autotrader.storage`; neutral in the composite definition. `min_free_gb_to_start` (1 GB: below it on any filesystem a store of the session lives on, the start is refused), `warn_free_gb` (2 GB: below it while the session runs, the operator is alerted once, and again when the space is back), `check_interval_s` (60 s), `stream_sync_interval_s` (1 s: how often the money record — the order events and the trades — is forced to the disk when lines were written since, and, while it cannot be written, how often its kept lines are written again). Space is measured as a process that is not root may use it. See [Unattended Operation](unattended_operation.md#the-disk-under-the-records) |
 
 **Config cascade (2-level):**
 ```
@@ -304,6 +305,63 @@ kinds into ONE ordering, and because the ordering is over the id string, `sweep_
 spared, however recent. The quota is now counted per kind. A header written before the field
 existed reports no kind, which is the truth about it — an unknown kind is never read as a
 particular one.
+
+### The backtest a deployment names — `tested_by`
+
+A live bot is only as good as the backtest that tested it, and nothing tied the two together: a
+profile could be edited after its backtest ran, or name nothing at all, and a session would start
+either way without a word. The deployment block can name that backtest:
+
+```json
+"deployment": { "continuous": true, "tested_by": "my_confirmation_set.json" }
+```
+
+The value is a **scenario set**, named the way a sweep names its base set — a file name or a path,
+resolved where the scenario loader looks. It names the recipe, not a run. After a sweep it names
+the **confirmation backtest**: a scenario set holding the combination the sweep chose, over a
+window the sweep did not see. Never the sweep itself — a sweep's best combination fits the data it
+was chosen on, and only the second backtest shows whether it holds.
+
+At every start the session loads that set, renders each of its enabled scenarios and compares
+their strategy part of the [composite key](../glossary.md) with its own (#628). The strategy part
+alone, because a confirmation backtest runs other windows and other balances than the session and
+still tested the same strategy. Four answers, in the session log:
+
+| What the start found | The line | Loud? |
+|---|---|---|
+| The set runs this session's strategy | `✅ Twin pairing: tested by … — the same strategy part (…)` | no |
+| It runs another — every differing setting named, the set's value first | `⚠️  Twin pairing DIFFERENT: …` | always |
+| The comparison could not be made — the file is missing or unreadable, it is a sweep, the set runs more than one strategy, it allows order features beyond its venue, no scenario of it can stand beside the session, the session runs under a stress test itself, or its own configuration was not rendered | `⚠️  Twin pairing NOT CHECKED: …` | always |
+| The profile names no backtest | `ℹ️  Twin pairing: this profile names no backtest …` | on a `regular` profile; quiet for a fixture or a certificate |
+
+**What is no twin is left out, with its reason, and named in the line.** A scenario under a stress
+test belongs to no composite, and its figures carry injected faults. A scenario of another market
+model — another market type, account model or price formation, the three values a broker's entry
+in `market_config.json` declares — tested a strategy for another market. A set that allows order
+features beyond its venue (`features_beyond_venue`) is not checked at all: its stops and targets
+filled where the venue could not have held them. The symbol is not compared; the composite
+definition holds it neutral, so a strategy confirmed on one coin stands beside a session on
+another of the same market.
+
+**It informs and never refuses a start.** A session whose twin differs trades exactly as it would
+have; the line is there so nobody mistakes it for a tested strategy. Naming another backtest
+changes nothing a session does: the field moves neither the composite key (the `deployment` block
+is neutral in the composite definition) nor `profile_hash` below.
+
+**What the run keeps of it.** The comparison runs before the run header is written, and the header
+records it once as `twin_pairing` — the state, the set's file name, its content id (the key to join
+its backtests on), its rendered document's id, both strategy parts, why it could not be compared,
+what it left out and which settings differ ([The run header](../consumer/run-header.md)). The set's
+file and rendered document are frozen in the run-config store without counting a run of the set,
+so a session's record keeps exactly what it was held against even after the file changes. Where the
+store cannot be written, the content id is still recorded — it is computed from the file — and the
+session log says, as a warning, what was not frozen and why. Why a comparison could not be made is
+recorded as a sentence; the error behind it, which can name a path of the machine, stands only in
+the session log. A pairing
+that is not `same` — and a missing one on a `regular` profile — is also a finding in the session's
+warnings (`twin_pairing_different`, `twin_pairing_not_checked`, `twin_pairing_not_declared`); its
+log line is then informational, so the report counts the fact once. A start that accepts a changed
+composite with `--accept-composite-change` says in its notice whether that composite has a twin.
 
 ### Two fingerprints, because they answer two questions
 

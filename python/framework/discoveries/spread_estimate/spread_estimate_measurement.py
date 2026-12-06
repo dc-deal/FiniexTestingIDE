@@ -19,6 +19,7 @@ import numpy as np
 
 from python.data_management.index.tick_index_manager import TickIndexManager
 from python.framework.data_preparation.tick_parquet_reader import read_tick_parquet
+from python.framework.data_preparation.tick_price_check import refuse_unusable_price
 from python.framework.discoveries.spread_estimate.spread_estimator import (
     collapse_bursts,
     effective_spread_bps,
@@ -123,6 +124,9 @@ class _Accumulator:
         frame = read_tick_parquet(Path(entry['path']), columns=_COLUMNS)
         if frame.empty or 'tick_flags' not in frame.columns:
             return carry
+        # The estimate builds from the price like a bar does: a tick with no usable price
+        # refuses the symbol's estimate instead of entering it as a spread
+        refuse_unusable_price(Path(entry['path']), frame)
         origin_class = str(entry.get('origin_class', 'unknown'))
         regime = (QuoteRegime.NO_QUOTE
                   if DataDeficiency.NO_QUOTE in entry.get('deficiencies', [])

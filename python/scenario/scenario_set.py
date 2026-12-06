@@ -32,12 +32,13 @@ from python.framework.logging.scenario_logger import ScenarioLogger
 from python.framework.logging.system_info_writer import write_system_version_parameters
 from python.framework.reporting.io.run_header_io import data_windows_of
 from python.framework.reporting.store.run_index import RunIndex
+from python.framework.store.composite_definition_freeze import freeze_composite_definition
 from python.framework.store.entry_members.sweep_entry_writer import SweepEntryWriter
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.api.report_types import ParentKind, RunHeader, RunReporting
+from python.framework.types.composite_types import CompositeDocument, RunAxes
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
 from python.framework.types.run_config_types import RunConfigKind
-from python.framework.types.run_kind_types import OrdersTo, TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, RunChannel, RunOrigin
 from python.framework.types.scenario_types.scenario_set_types import (
     LoadedScenarioConfig,
@@ -181,6 +182,10 @@ class ScenarioSet:
             # What the run RUNS with — every default filled in — frozen at the same moment as
             # what it was given, and named by the same header (#547)
             rendered_config_id = self._freeze_rendered_configuration()
+            # Which rules its composite keys are made under (#615), frozen at the same moment and
+            # for the same reason: the definition can be edited while the run is in flight
+            composite = freeze_composite_definition(CompositeDocument.SCENARIO, self.logger)
+            axes = RunAxes.of_backtest()
             # Which code it runs, over EVERY scenario's strategy — a set may mix logics. Only
             # for a run that will report: the capture costs a `git status` (§42), which a
             # test that stops after the batch has no reader for. The ledger reads its
@@ -203,6 +208,9 @@ class ScenarioSet:
                 config_snapshot=Path(self.config_path).name,
                 config_id=config_id,
                 rendered_config_id=rendered_config_id,
+                composite_definition_id=composite.definition_id,
+                composite_definition_fingerprint=composite.definition_fingerprint,
+                composite_key_version=composite.key_version,
                 app_version=app_config.get_version(),
                 git_commit=get_git_commit(),
                 reporting=reporting,
@@ -210,8 +218,9 @@ class ScenarioSet:
                 code_identity=self._code_identity,
                 # A backtest replays the archive and simulates every fill — the same two answers
                 # for every simulation run, recorded so the run list needs no rule of its own.
-                ticks_from=TicksFrom.ARCHIVE,
-                orders_to=OrdersTo.SIMULATED,
+                # Taken from the one place its keys take them from, so the two cannot part.
+                ticks_from=axes.ticks_from,
+                orders_to=axes.orders_to,
                 data_windows=data_windows_of(self._scenarios),
                 # What the run is FOR, as the set declares it (#576) — a sweep's combinations
                 # inherit it with the rest of their base set.

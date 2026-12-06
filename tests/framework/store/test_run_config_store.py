@@ -167,6 +167,31 @@ class TestTheThreeHashesSeparateFourKindsOfChange:
         assert tuned[1] != base[1], 'the decisions did not move'
         assert tuned[2] == base[2], 'a parameter changed the scope'
 
+    def test_a_scenario_s_partial_strategy_is_hashed_as_the_strategy_it_runs(self, store, source):
+        """A scenario that overrides one parameter decides like a global block holding it (#615)."""
+        overridden = self._register(store, source, lambda p: p['scenarios'][0].__setitem__(
+            'strategy_config', {'workers': {'rsi': {'period': 21}}}))
+        global_21 = self._register(
+            store, source,
+            lambda p: p['global']['strategy_config']['workers']['rsi'].__setitem__('period', 21))
+
+        assert overridden[1] == global_21[1]
+
+    def test_the_order_of_the_scenarios_and_a_disabled_one_move_no_decision(self, store, source):
+        """The ledger folds the scenarios it ran in sorted order — the index folds the same way."""
+        def two(p, enabled=True):
+            p['scenarios'].append({'scenario_name': 'b', 'symbol': 'ETHUSD', 'enabled': enabled,
+                                   'start_date': '2026-02-01',
+                                   'strategy_config': {'workers': {'rsi': {'period': 9}}}})
+        base = self._register(store, source, lambda p: two(p))
+        reversed_order = self._register(store, source,
+                                        lambda p: (two(p), p['scenarios'].reverse()))
+        alone = self._register(store, source, lambda p: None)
+        disabled = self._register(store, source, lambda p: two(p, enabled=False))
+
+        assert reversed_order[1] == base[1]
+        assert disabled[1] == alone[1] != base[1]
+
     def test_a_profile_has_no_scope_hash(self, store, tmp_path):
         """It holds one symbol and no scenario list — a scope hash over nothing would be a lie."""
         profile = _write(tmp_path / 'p.json', {'profile_name': 'bot', 'symbol': 'BTCUSD'})
@@ -291,6 +316,14 @@ class TestADocumentWithoutAFileIsFrozenByContent:
     def test_a_source_kind_is_refused_from_content(self, store):
         with pytest.raises(ValueError, match='registered from its file'):
             store.register_document(self._DOC, RunConfigKind.AUTOTRADER_PROFILE)
+
+    def test_a_document_reads_back_by_its_id_and_kind(self, store):
+        rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)
+        assert store.read_frozen(rendered.config_id, RunConfigKind.AUTOTRADER_RENDERED) == self._DOC
+        with pytest.raises(ValueError, match='not a broker_config one'):
+            store.read_frozen(rendered.config_id, RunConfigKind.BROKER_CONFIG)
+        with pytest.raises(FileNotFoundError, match='holds no document'):
+            store.read_frozen('0' * 16, RunConfigKind.AUTOTRADER_RENDERED)
 
     def test_a_rebuild_finds_the_documents_by_their_directory(self, store):
         rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)

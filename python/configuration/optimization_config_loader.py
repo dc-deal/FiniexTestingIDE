@@ -35,7 +35,7 @@ class OptimizationConfigLoader:
         Returns:
             The parsed SweepSpec (sweep_name defaults to the file stem)
         """
-        path = self._resolve_path(spec_file)
+        path = self.resolve_spec_path(spec_file)
         if not path.exists():
             raise FileNotFoundError(f'Sweep spec not found: {path}')
 
@@ -47,7 +47,7 @@ class OptimizationConfigLoader:
             spec = spec.model_copy(update={'sweep_name': path.stem})
         return spec
 
-    def _resolve_path(self, filename: str) -> Path:
+    def resolve_spec_path(self, filename: str) -> Path:
         """
         Resolve a sweep spec path: direct → user algo dirs (recursive) → configs/sweeps.
 

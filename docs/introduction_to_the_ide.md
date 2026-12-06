@@ -74,6 +74,47 @@ uses a bare *live* for a kind of run — it says which of the four it means.
   its own run and writes its own rows; the deployment history reads across them. A session that
   belongs to none is **one-off** ([Deployment Ledger](user_guides/deployment_ledger_guide.md)).
 
+## The strategy lifecycle
+
+A strategy is not built once and switched on. Every change to it — a parameter, its code, the
+market it trades — goes the same way again, from the step it touches onward, and the IDE is built
+around that way:
+
+```
+  backtest → sweep → confirmation → stress test → rehearsal → dry run → real money ──► divergence
+                         ▲   tested_by (rehearsal, dry run, real money)                   │
+                         └──── a change: back to the step it touches ◄────────────────────┘
+```
+
+| Step | What it is | What it proves |
+|---|---|---|
+| Backtest | the strategy over recorded data | it does what you meant, on data you have |
+| Sweep | the backtest over a grid of parameters | which combination did best — on the data it was chosen on |
+| Confirmation | the chosen combination over a window the sweep did not see | whether that combination holds beyond the data that chose it |
+| Stress test | the same, with faults switched on — rejected orders, silent feeds | that it survives them; its figures are no measure of its result |
+| Rehearsal | a mock AutoTrader session over recorded data | the live execution path runs it as the backtest did |
+| Dry run | an AutoTrader session on the real feed that places nothing | it behaves on data that arrives as it happens |
+| Real money | an AutoTrader session at the venue | what it earns — measured against its backtest afterwards |
+
+Every AutoTrader profile names the backtest that tested it — after a sweep, the confirmation — in
+`deployment.tested_by`, and each start holds its strategy against that backtest
+([The backtest a deployment names](autotrader/autotrader_configuration.md#the-backtest-a-deployment-names--tested_by)).
+After a stretch with real money, a backtest of exactly that period measures how far the two parted
+([Divergence Report](user_guides/divergence_report_guide.md)).
+
+**Keep a strategy's files together.** A strategy with more than one file gets a folder of its own in
+a user algo directory: its logic and workers, and beside them its scenario sets and profiles, each
+file name carrying the strategy's name, because a configuration's file name must be unique across
+every directory the IDE reads:
+
+```
+user_algos/my_strategy/
+├── my_strategy_logic.py
+├── my_strategy_worker.py
+├── my_strategy_backtest.json · my_strategy_grid.json · my_strategy_confirmation.json
+└── my_strategy_rehearsal.json · my_strategy_dry_run.json · my_strategy_live.json
+```
+
 ## What every run leaves behind
 
 Every run gets an id and a directory with a `header.json`, written first — before anything can
@@ -96,6 +137,7 @@ to infer one from another:
 | Who started it, and where? | `origin` — channel, client, principal, host |
 | Which configuration was it given? | `config_snapshot` · `config_id` |
 | Which configuration did it run with? | `rendered_config_id` — a session's rendered profile, a backtest's rendered scenario set |
+| Which rules group its results with another run's? | `composite_definition_id` · `composite_definition_fingerprint` · `composite_key_version` |
 | Which code ran it? | `code_identity` |
 | What is it FOR? | `run_purpose` — `regular`; `fixture`, a run constructed to show something (every run a test starts, every run a consumer pins); `certificate`, a release-gate run |
 | Why does its configuration exist? | the configuration's own `description` |
@@ -125,6 +167,7 @@ why.
 | the configuration it was given | the header's `config_id`: the scenario set or AutoTrader profile as written | a frozen copy; a sweep's combinations all name the base set, and what each changed is on its ledger row (`param_hash`, the strategy configuration it ran); a profile run keeps no copy of its generator profiles — the windows it took from them are the header's `data_windows` |
 | the configuration it ran with | the header's `rendered_config_id`: for a session the profile with the application defaults merged in and every parameter default filled; for a backtest the same per scenario — the strategy, the blocks it ran with, the broker's market entry and market rules — and every sweep combination its own | a frozen copy, for a session and a backtest alike |
 | the broker configuration | the run's broker section: `broker_config_id` beside `config_hash` — the symbol specifications and fee structure it traded with, as they stood when it started | a frozen copy, for a session and a backtest alike; `config_hash` digests every symbol's specification in the configuration, traded or not, and the fee structure, so it moves when any of them changes |
+| the rules its results are grouped under | the header's `composite_definition_id`: the composite definition — which settings two accounts must share before their results add up to one — as it stood when the run started, beside the fingerprint of its section for the run's kind and the key version | a frozen copy, for a session and a backtest alike |
 | the input data | the header's `data_windows`; on the ledger row the data's format versions, origin classes and file counts; for a session also the warmup history it started from | a description — the tick and bar files are too large to copy |
 
 What no run records is the content of the tick and bar files it read, only their kind and count:
@@ -133,6 +176,14 @@ copy of the ticks it consumed — they exist in the collector's archive of that 
 what the comparison backtest reads, counting its gaps rather than assuming it saw what the session
 saw. What the session missed is recorded instead: every outage of its tick stream, with the venue's
 public trade ids around it.
+
+**A comparison asks what two records hold, never when they were made.** Every record also carries
+stamps from the clock of the machine that wrote it — when a configuration was fetched, a file
+written, an export or a copy taken. They say where a record came from, not what it holds, so a
+comparison leaves them out, and two records that differ only there count as the same. The time of
+an event — a tick, a bar's close, a decision, a fill — is not such a stamp: it is what a comparison
+measures. The comparison of a session with its backtest works this way
+([Comparing a Live Bot With Its Backtest](user_guides/divergence_report_guide.md)).
 
 The mechanics stay with each part: the store in
 [Data Storage Layout](architecture/data_storage_layout.md), the code in
@@ -150,6 +201,7 @@ the glossary does not have, add it there in the same change.
 
 ## Where to go next
 
+- Building a strategy? Read [The strategy lifecycle](#the-strategy-lifecycle) above first
 - Write a first strategy: [Quickstart](user_guides/quickstart_guide.md)
 - Run things from the command line: [CLI Tools](cli_tools_guide.md)
 - Understand an AutoTrader session: [AutoTrader Architecture](autotrader/autotrader_architecture.md)
