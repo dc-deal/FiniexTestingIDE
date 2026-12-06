@@ -38,11 +38,11 @@ from python.framework.data_preparation.shared_data_preparator import SharedDataP
 from python.framework.discoveries.discovery_cache_index import DISCOVERY_INDEX_FILE
 from python.framework.exceptions.data_quality_errors import BarFileVerificationException
 from python.framework.types.config_types.data_origin_config_types import OriginClass
-from tests.data.import_pipeline.conftest import (
+from tests.shared.recording_logger import RecordingLogger
+from tests.shared.tick_export_fixtures import (
     build_minimal_tick_json,
     write_json_fixture,
 )
-from tests.shared.recording_logger import RecordingLogger
 
 
 def _fingerprint(path: Path) -> Optional[str]:

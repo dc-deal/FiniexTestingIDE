@@ -34,7 +34,7 @@ from python.data_management.importers.tick_data_importer import TickDataImporter
 from python.data_management.index.tick_index_manager import TickIndexManager
 from python.framework.exceptions.external_history_errors import ExternalArchiveError
 from python.framework.types.data_deficiency_types import DataDeficiency
-from tests.data.import_pipeline.conftest import find_tick_parquets
+from tests.shared.tick_export_fixtures import find_tick_parquets
 
 _HEADER = ','.join(EXPECTED_COLUMNS)
 # Kraken's first BTCUSD trade, and two more a little later

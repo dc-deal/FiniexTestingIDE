@@ -32,7 +32,7 @@ from python.framework.types.import_types.import_progress_types import (
     ImportStepStatus,
 )
 from python.framework.types.import_types.import_inbox_types import InboxImportOutcome
-from tests.data.import_pipeline.conftest import build_minimal_tick_json, write_json_fixture
+from tests.shared.tick_export_fixtures import build_minimal_tick_json, write_json_fixture
 
 _DiskUsage = namedtuple('_DiskUsage', 'total used free')
 

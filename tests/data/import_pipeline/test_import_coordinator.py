@@ -34,7 +34,7 @@ from python.framework.types.import_types.import_progress_types import (
 )
 from python.framework.utils.interrupt_utils import sigterm_as_interrupt
 from python.framework.utils.live_frame_serialization_utils import frame_to_json
-from tests.data.import_pipeline.conftest import build_minimal_tick_json, write_json_fixture
+from tests.shared.tick_export_fixtures import build_minimal_tick_json, write_json_fixture
 
 SIGNAL_FIXTURE = (Path(__file__).resolve().parents[2]
                   / 'fixtures' / 'signals' / 'signal_import_sample.jsonl')

@@ -8,16 +8,19 @@ The import pipeline test suite validates the full tick data import lifecycle: JS
 **Config Source:** `configs/import_config.json` (paths, processing) and `configs/market_config.json` (each broker's `server_clock`)
 ---
 
-## Fixtures (conftest.py)
+## Fixtures
 
-### Helper Functions
+### Helper Functions (`tests/shared/tick_export_fixtures.py`)
+
+Shared with the parity tests, which send the same collector files through the import.
 
 | Function | Description |
 |----------|-------------|
 | `build_minimal_tick_json()` | Builds synthetic MQL5 JSON with configurable symbol, broker_type, tick_count, bid/ask start, custom_ticks, extra_metadata |
 | `write_json_fixture()` | Writes JSON dict to a directory as `{filename}` |
+| `find_tick_parquets()` | Finds the tick Parquet files an import wrote, the tick index left out |
 
-### Session Fixtures
+### Session Fixtures (`conftest.py`)
 
 | Fixture | Scope | Description |
 |---------|-------|-------------|

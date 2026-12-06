@@ -2,8 +2,9 @@
 The Price Check Where a Tick's Price Is Consumed
 
 The tick reader derives every tick's price once and refuses nothing, so a caller that reads the
-quote as data keeps it as it is. The two consumers that build from the price — the bar import and
-the backtest's data preparation — refuse a file here when a tick's price is no price at all.
+quote as data keeps it as it is. The consumers that build from the price — the bar import, the
+backtest's data preparation and the spread estimate — refuse a file here when a tick's price is no
+price at all.
 """
 
 from datetime import datetime, timezone

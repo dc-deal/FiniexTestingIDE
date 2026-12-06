@@ -5,7 +5,8 @@ The preparation loads a symbol's files once and cuts every scenario from that fr
 drive it over a small archive of one file without a quote and one with, with the day estimates
 handed in, and hold it to what leaves for the scenario process: the modelled quote on the ticks
 without one and only there, the recorded values under a factor of 0, a shared frame left as it
-was, and a scenario refused by name when its estimates cannot be had.
+was, and a scenario refused by name when its estimates cannot be had — with a remedy that fits
+the cause.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -21,6 +22,7 @@ from python.configuration.autotrader.autotrader_config_loader import load_autotr
 from python.data_management.index.tick_index_manager import TickIndexManager
 from python.framework.autotrader.startup.autotrader_data_preparer import build_scenario_from_config
 from python.framework.data_preparation.shared_data_preparator import SharedDataPreparator
+from python.framework.exceptions.data_quality_errors import TickPriceUnusableError
 from python.framework.types.data_deficiency_types import DataDeficiency
 from python.framework.types.process_data_types import TickRequirement
 from python.framework.types.spread_estimate_types import SpreadDayEstimate
@@ -166,6 +168,17 @@ class TestAScenarioWhoseEstimatesFailIsRefused:
         assert 'modelled_spread_factor' in reason
         assert len(ticks['unmodelled']) == 2 * _TICKS, 'a factor-0 scenario still runs'
         assert preparator.get_modelled_spread_failure('unmodelled') is None
+
+    def test_a_file_without_a_usable_price_names_its_own_remedy(self, archive, monkeypatch):
+        _estimates(monkeypatch, error=TickPriceUnusableError('b.parquet: 1 of 2 ticks carry no usable price'))
+        preparator = _preparator(archive)
+        ticks, _, _ = preparator.prepare_ticks([_req('modelled', 1.0)])
+
+        assert 'modelled' not in ticks
+        reason = preparator.get_modelled_spread_failure('modelled')
+        assert 'b.parquet: 1 of 2 ticks carry no usable price' in reason
+        assert 'import the file again from its source' in reason
+        assert 'spread_estimate_cli.py build' not in reason, 'a rebuild reads the same file again'
 
 
 class TestAMockSessionReplaysTheTicksAsRecorded:

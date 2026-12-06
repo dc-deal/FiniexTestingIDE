@@ -16,7 +16,7 @@ import pyarrow.parquet as pq
 
 from python.data_management.importers.tick_data_importer import TickDataImporter
 from python.data_management.index.tick_index_manager import TickIndexManager
-from tests.data.import_pipeline.conftest import (
+from tests.shared.tick_export_fixtures import (
     build_minimal_tick_json,
     write_json_fixture,
 )

@@ -89,12 +89,13 @@ class TickPriceUnusableError(DataQualityException):
     is unusable when it is not a finite number above zero, and when it is a midpoint of a
     quote with a side at zero or below: half the other side is positive and still wrong,
     so a check on the price alone would pass it. A bar renders such a tick as it stands,
-    which is why the file is refused where the price is consumed: in the bar import and
-    in the backtest's data preparation.
+    which is why the file is refused where the price is consumed: in the bar import, in
+    the backtest's data preparation and in the spread estimate.
 
-    Deliberately not a ValueError: the backtest catches it by name to refuse the scenarios
-    of the file's symbol, and a ValueError would also be caught by handlers meant for other
-    faults — the spread estimate's, for one.
+    Deliberately not a ValueError: the backtest catches it by name — in its tick load to
+    refuse the scenarios of the file's symbol, and around the spread estimate to refuse
+    the scenarios that model that symbol's spread — and names its own remedy there; a
+    ValueError would also be caught by handlers meant for other faults.
     """
     pass
 

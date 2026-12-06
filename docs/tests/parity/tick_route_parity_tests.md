@@ -59,5 +59,5 @@ VS Code: **"🧩 Pytest: Parity (All)"** runs it with the rest of `tests/parity/
 ## Shared Helpers
 
 `tests/shared/parity_runners.py` (both pipelines over a tick list), `tests/shared/parity_comparators.py`
-(`assert_bars_equal`) and the collector-file builder `build_minimal_tick_json` in
-`tests/data/import_pipeline/conftest.py`.
+(`assert_bars_equal`) and the collector-file builders in `tests/shared/tick_export_fixtures.py`, which
+the import pipeline's tests use too.

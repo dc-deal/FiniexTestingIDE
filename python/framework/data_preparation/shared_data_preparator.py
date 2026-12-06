@@ -178,6 +178,9 @@ class SharedDataPreparator:
         ticks_s = time.time() - _t_ticks
 
         _t_bars = time.time()
+        # Bars load for every scenario, those whose ticks were refused above included: step 2
+        # drops them by name, so no result depends on it; the load is spent only in a run that
+        # refused a file
         all_bars_dict, all_bar_counts, warmup_references = self.prepare_bars(
             requirements_map.bar_requirements,
             first_tick_times={
@@ -921,13 +924,17 @@ class SharedDataPreparator:
                     spread_days = usable_days(SpreadEstimateCache(
                         logger=self._logger, tick_index=self.tick_index_manager
                     ).get_day_estimates(broker_type, symbol))
-                except (OSError, ValueError) as error:
+                except (OSError, ValueError, TickPriceUnusableError) as error:
+                    # A tick with no usable price is a fault of the file, which a rebuild would
+                    # only read again; any other failure is the estimate's own
+                    remedy = ('import the file again from its source'
+                              if isinstance(error, TickPriceUnusableError)
+                              else f'rebuild it with `spread_estimate_cli.py build {broker_type} {symbol}`')
                     for req in reqs:
                         if req.modelled_spread_factor > 0.0:
                             self._modelled_spread_failures[req.scenario_name] = (
                                 f'the spread of its ticks without a quote could not be '
-                                f'estimated ({error}) — rebuild it with '
-                                f'`spread_estimate_cli.py build {broker_type} {symbol}`, or set '
+                                f'estimated ({error}) — {remedy}, or set '
                                 f'trade_simulator_config.modelled_spread_factor to 0')
 
             # === STEP 4: Filter per requirement using searchsorted (O(log n)) ===

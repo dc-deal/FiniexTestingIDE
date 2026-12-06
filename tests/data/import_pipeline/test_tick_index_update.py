@@ -30,7 +30,7 @@ from python.framework.types.import_types.tick_index_types import (
     TickIndexMethod,
     TickIndexRebuildReason,
 )
-from tests.data.import_pipeline.conftest import build_minimal_tick_json, write_json_fixture
+from tests.shared.tick_export_fixtures import build_minimal_tick_json, write_json_fixture
 
 
 def _import(tmp_path: Path, batch: str, *symbols: str) -> Path:

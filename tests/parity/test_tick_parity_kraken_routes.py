@@ -39,13 +39,13 @@ from python.framework.utils.process_serialization_utils import (
     process_deserialize_ticks_batch,
     serialize_ticks_for_transport,
 )
-from tests.data.import_pipeline.conftest import (
+from tests.shared.parity_comparators import assert_bars_equal
+from tests.shared.parity_runners import run_autotrader_bars, run_simulation_bars
+from tests.shared.tick_export_fixtures import (
     build_minimal_tick_json,
     find_tick_parquets,
     write_json_fixture,
 )
-from tests.shared.parity_comparators import assert_bars_equal
-from tests.shared.parity_runners import run_autotrader_bars, run_simulation_bars
 
 SYMBOL = 'BTCUSD'
 TIMEFRAME = 'M1'

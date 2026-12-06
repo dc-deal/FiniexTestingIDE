@@ -17,7 +17,7 @@ from python.framework.types.data_deficiency_types import (
 )
 from python.framework.utils.tick_deficiency_scan import measure_tick_deficiencies
 from python.framework.validators.validation_check_catalog import VALIDATION_CHECKS
-from tests.data.import_pipeline.conftest import build_minimal_tick_json, write_json_fixture
+from tests.shared.tick_export_fixtures import build_minimal_tick_json, write_json_fixture
 
 _START_MSC = 1_768_471_200_000  # 2026-01-15 10:00:00 UTC
 
