@@ -31,6 +31,7 @@ from python.framework.types.persistence_types import RiskBaseline
 from python.framework.types.rendering_types import BatchStatus
 from python.framework.types.run_kind_types import OrdersTo, TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, CodeStand, RunChannel, RunOrigin
+from python.framework.types.twin_pairing_types import TwinPairingRecord
 from python.framework.types.run_outcome_types import RunOutcome
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.trading_env_types.broker_types import FeeSource
@@ -1363,6 +1364,9 @@ class RunHeader(BaseModel):
             run recorded before the field existed
         composite_key_version: The version of the projection the run's keys are made by; keys
             made under two versions never compare. Null as the fingerprint is
+        twin_pairing: What an AutoTrader session's start found when it held its strategy against
+            the backtest its profile names (#628), written once with the header. Null on a backtest
+            and on a session recorded before the field existed
         app_version: The app version that produced it
         git_commit: The commit it ran from, when the working tree exposes one
         reporting: Whether this run was COMMISSIONED to write report artifacts. Declared at
@@ -1406,6 +1410,7 @@ class RunHeader(BaseModel):
     composite_definition_id: Optional[str] = None
     composite_definition_fingerprint: Optional[str] = None
     composite_key_version: Optional[int] = None
+    twin_pairing: Optional[TwinPairingRecord] = None
     app_version: str = ''
     git_commit: Optional[str] = None
     reporting: RunReporting = RunReporting.EXPECTED

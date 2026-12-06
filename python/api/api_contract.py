@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 70
+API_CONTRACT_VERSION = 71
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,9 +36,11 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    "run header: composite_definition_id, composite_definition_fingerprint and composite_key_version "
-    "(new) — the rules a run's results are grouped under, frozen when it starts: the id of the frozen "
-    "definition, the fingerprint of its section for this kind of run, and the version of the key; null "
-    "on a run recorded before them",
+    "run header: twin_pairing (new) — for an AutoTrader session, the backtest its profile names "
+    "and what its start found: state, tested_by, set_config_id, set_rendered_config_id, the two "
+    "composite strategy parts, reason, left_out and strategy_changes; null on a backtest and on a "
+    "run recorded before it",
+    "validation checks: twin_pairing_different, twin_pairing_not_checked, "
+    "twin_pairing_not_declared (new)",
 ]
 

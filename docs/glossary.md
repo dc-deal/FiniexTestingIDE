@@ -1325,7 +1325,8 @@ rendered, and its strategy part of the *composite key* held against the session'
 *different*, *not checked* or *not declared*. The value is a scenario set's path, the recipe, not a
 run; after a sweep it names the confirmation backtest of the chosen combination, never the sweep.
 `_by` here names a means, as in `detected_by`, not an actor as in `attested_by`. It informs and never
-refuses a start. See [AutoTrader Configuration](autotrader/autotrader_configuration.md).
+refuses a start. The run header records the result as `twin_pairing`, written once at the start. See
+[AutoTrader Configuration](autotrader/autotrader_configuration.md).
 
 **unaccounted** (an order status and an order event) — We stopped asking about an order and do not
 know how it ended: its answer was lost and the venue was asked until the resolution ran out, or the

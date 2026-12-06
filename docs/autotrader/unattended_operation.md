@@ -637,7 +637,10 @@ Not cases:
    printed. What is open continues under the new configuration. The run header records the key
    (`origin.accept_composite_change`), the session's warnings carry `composite_change_accepted` with
    the changed values, and the carry-over is written under the new configuration, so the next
-   restart needs nothing.
+   restart needs nothing. Where the composite it accepts has no backtest twin — the profile names
+   no backtest, or the one it names tested another strategy or could not be compared — the notice
+   and the warning say so, because a configuration accepted for real money is then one no
+   backtest has tested.
 
 **The flag names the one composite it accepts.** The key is the first eight characters of the
 composite the start runs, as the refusal prints it (more characters work too). A start given

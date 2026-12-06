@@ -139,6 +139,7 @@ from python.framework.types.autotrader_types.shutdown_status_types import (
     ShutdownStep,
     StopWaitOutcome,
 )
+from python.framework.types.composite_types import TwinPairing
 from python.framework.types.config_types.autotrader_defaults_config_types import (
     BaselineMode,
     SessionEndDefaults,
@@ -166,6 +167,7 @@ from python.framework.types.signal_data_types import (
 )
 from python.framework.types.trading_env_types.entry_hold_types import EntryHoldReason
 from python.framework.types.trading_env_types.order_types import OrderResult
+from python.framework.types.twin_pairing_types import TwinPairingRecord
 from python.framework.types.validation_types import ValidationFinding, ValidationResult
 from python.framework.utils.code_identity_builder import verify_component_digests
 from python.framework.utils.file_lock import FileLock
@@ -186,7 +188,7 @@ from python.framework.validators.session_end_validator import resolve_session_en
 from python.framework.validators.session_post_run_validator import SessionPostRunValidator
 from python.framework.validators.session_storage_validator import check_session_storage
 from python.framework.validators.stop_budget_validator import check_stop_budget
-from python.framework.validators.twin_pairing_validator import check_twin_pairing
+from python.framework.validators.twin_pairing_validator import pair_with_twin, report_twin_pairing
 from python.framework.validators.uncommitted_code_validator import (
     describe_uncommitted_code,
     validate_code_unchanged_since_capture,
@@ -271,6 +273,8 @@ class AutotraderMain:
         # What the session runs with, rendered before the header (#547); None until then, and when
         # it could not be rendered.
         self._rendered_profile: Optional[Dict[str, Any]] = None
+        # The start's comparison with the backtest its profile names (#628), made before the header
+        self._twin_pairing: Optional[TwinPairing] = None
         # The startup guard's verdict: True once `--allow-dirty` has let real orders through from
         # uncommitted code. Read by the post-run validation, which reports it as a Tier-1 warning.
         self._uncommitted_code_allowed = False
@@ -503,13 +507,19 @@ class AutotraderMain:
         # raised: the session can still trade, and its log says the record is incomplete.
         render_failure = self._render_profile()
 
+        # === THE BACKTEST THAT TESTED IT (#628) ===
+        # Before the loggers, because the header records the result and has no update path. It
+        # needs nothing but the rendered profile, and it is held: it informs, never refuses.
+        self._twin_pairing = pair_with_twin(self._config, self._rendered_profile)
+
         # === LOGGERS ===
         loggers = create_autotrader_loggers(
             self._config, run_timestamp,
             origin=origin,
             code_identity=self._code_identity,
             deployment_id=deployment_id,
-            rendered_profile=self._rendered_profile)
+            rendered_profile=self._rendered_profile,
+            twin_pairing=TwinPairingRecord.of(self._twin_pairing))
         self._deployment_id = deployment_id
         self._global_logger = loggers.global_logger
         self._session_logger = loggers.session_logger
@@ -556,6 +566,11 @@ class AutotraderMain:
                 f'⚠️  The configuration this session runs with could not be rendered '
                 f'({type(render_failure).__name__}: {render_failure}) — the run header names '
                 f'its profile but not what it ran with (#547).')
+
+        # What the twin pairing found, as soon as the session log exists; its verdict is held as a
+        # finding until the result can record it, like the market-fit advisory below
+        self._startup_findings.extend(report_twin_pairing(
+            self._twin_pairing, self._config.run_purpose, self._session_logger))
 
         try:
             # Listed as running for as long as it runs (#603). Every end the session handles itself
@@ -686,11 +701,6 @@ class AutotraderMain:
             # Here because the check needs `attended`, resolved above.
             self._check_stop_budget(attended)
 
-            # === THE BACKTEST THAT TESTED IT (#628) ===
-            # Informs and never refuses, like the stop budget above: a start whose strategy differs
-            # from the backtest its profile names, or cannot be held against it, says so here.
-            check_twin_pairing(self._config, self._rendered_profile, self._session_logger)
-
             # === WHAT THIS SESSION RUNS UNDER (#626) ===
             # Its kind of run and the configuration its claims about the venue are made under,
             # now that the account is resolved — the carry-over records it beside those claims.
@@ -728,7 +738,8 @@ class AutotraderMain:
                     account_currency=self._executor.portfolio.account_currency,
                     run_axes=run_axes,
                     profile_path=self._config.config_path,
-                    broker_type=self._config.broker_type),
+                    broker_type=self._config.broker_type,
+                    twin_pairing=self._twin_pairing),
                 accept_composite_change=self._accept_composite_change,
                 book_closed_externally=self._book_closed_externally,
             )
@@ -1088,11 +1099,13 @@ class AutotraderMain:
         # VERDICT is decided here — a live operator must see it BEFORE the first trade,
         # not after the session — but it is HELD until _collect_results, because the
         # validation channel lives on the result and the result does not exist yet.
-        self._startup_findings = check_market_fit(
+        market_fit_findings = check_market_fit(
             self._decision_logic.get_metadata(), self._decision_logic.name,
             self._config.broker_type, self._config.symbol,
             self._config.get_unit_name())
-        for finding in self._startup_findings:
+        # Added to what the start already holds — the twin pairing's finding comes before it
+        self._startup_findings.extend(market_fit_findings)
+        for finding in market_fit_findings:
             # INFO, deliberately not WARNING: the VERDICT travels as a Tier-1 finding.
             # A WARNING would also enter the log pot, and the same advisory would appear
             # twice in the report — once adjudicated, once as an unadjudicated pot line.

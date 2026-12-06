@@ -16,13 +16,22 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
 from python.framework.autotrader.run_record.rendered_profile_builder import (
     render_autotrader_profile,
 )
+from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.composite_types import TwinPairingState
+from python.framework.types.run_config_types import RunConfigKind
 from python.framework.types.run_purpose_types import RunPurpose
-from python.framework.validators.twin_pairing_validator import check_twin_pairing, compare_twin
+from python.framework.types.twin_pairing_types import TwinPairingRecord
+from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
+from python.framework.validators.twin_pairing_validator import (
+    compare_twin,
+    pair_with_twin,
+    report_twin_pairing,
+)
 
 _PROFILE = 'configs/autotrader_profiles/mock/minimal_warmup_test.json'
 _SWEEP = 'configs/sweeps/trend_channel_reference_grid.json'
@@ -154,38 +163,149 @@ def test_a_set_of_the_same_market_pairs_in_both_account_models(tmp_path, config,
 
 
 class TestWhatTheStartSays:
+    """
+    The line goes to the session log at INFO, and a twin that differs, cannot be checked or is not
+    named on a regular profile becomes a finding: the finding is the warning.
+    """
 
     @staticmethod
-    def _checked(config, rendered, tested_by=None, run_purpose=RunPurpose.REGULAR) -> MagicMock:
+    def _reported(config, rendered, tested_by=None, run_purpose=RunPurpose.REGULAR):
         named = dataclasses.replace(
             config, run_purpose=run_purpose,
             deployment=dataclasses.replace(config.deployment, tested_by=tested_by))
         logger = MagicMock()
-        check_twin_pairing(named, rendered, logger)
-        return logger
+        findings = report_twin_pairing(pair_with_twin(named, rendered), run_purpose, logger)
+        return logger, findings
 
     @pytest.mark.parametrize('run_purpose,loud', [(RunPurpose.REGULAR, True),
                                                   (RunPurpose.FIXTURE, False),
                                                   (RunPurpose.CERTIFICATE, False)])
-    def test_a_missing_declaration_is_loud_only_where_the_profile_runs_for_real(
+    def test_a_missing_declaration_is_a_finding_only_where_the_profile_runs_for_real(
             self, config, rendered, run_purpose, loud):
-        logger = self._checked(config, rendered, run_purpose=run_purpose)
+        logger, findings = self._reported(config, rendered, run_purpose=run_purpose)
 
-        assert logger.warning.called is loud
-        assert logger.info.called is not loud
-
-    def test_the_same_strategy_is_said_quietly(self, tmp_path, config, rendered):
-        logger = self._checked(config, rendered,
-                               _set_file(tmp_path, config, [config.strategy_config]))
-
+        assert [finding.check for finding in findings] == (
+            ['twin_pairing_not_declared'] if loud else [])
         logger.warning.assert_not_called()
+        assert 'names no backtest' in logger.info.call_args.args[0]
+
+    def test_the_same_strategy_is_said_and_no_finding(self, tmp_path, config, rendered):
+        logger, findings = self._reported(
+            config, rendered, _set_file(tmp_path, config, [config.strategy_config]))
+
+        assert findings == []
         assert '✅ Twin pairing' in logger.info.call_args.args[0]
+        logger.warning.assert_not_called()
 
-    def test_a_named_backtest_that_cannot_be_checked_is_loud_even_for_a_fixture(self, config,
-                                                                                rendered):
-        logger = self._checked(config, rendered, _SWEEP, run_purpose=RunPurpose.FIXTURE)
+    def test_a_different_strategy_is_a_finding(self, tmp_path, config, rendered):
+        logic = config.strategy_config.get('decision_logic_config', {})
+        name = next(key for key, value in logic.items()
+                    if isinstance(value, (int, float)) and not isinstance(value, bool))
+        logger, findings = self._reported(config, rendered, _set_file(
+            tmp_path, config, [_tuned(config, **{name: logic[name] + 1})]))
 
-        assert 'NOT CHECKED' in logger.warning.call_args.args[0]
+        [finding] = findings
+        assert finding.check == 'twin_pairing_different'
+        assert name in finding.message
+        logger.warning.assert_not_called()
+
+    def test_a_named_backtest_that_cannot_be_checked_is_a_finding_even_for_a_fixture(
+            self, config, rendered):
+        _, findings = self._reported(config, rendered, _SWEEP, run_purpose=RunPurpose.FIXTURE)
+
+        assert [finding.check for finding in findings] == ['twin_pairing_not_checked']
+
+    def test_the_error_behind_a_reason_reaches_the_log_line_only(self, config, rendered):
+        logger, findings = self._reported(config, rendered, 'my_missing_set.json')
+
+        [finding] = findings
+        line = logger.info.call_args.args[0]
+        assert 'the named set could not be read' in line and 'Cause: ' in line
+        assert 'Cause: ' not in finding.message
+
+    def test_a_comparison_that_raises_is_held_as_not_checked(self, config, rendered, monkeypatch):
+        def boom(*args):
+            raise RuntimeError('an unforeseen fault')
+        monkeypatch.setattr('python.framework.validators.twin_pairing_validator.compare_twin', boom)
+        named = dataclasses.replace(config, deployment=dataclasses.replace(
+            config.deployment, tested_by='my_confirmation_set.json'))
+
+        pairing = pair_with_twin(named, rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert pairing.reason == 'the comparison failed'
+        assert pairing.reason_detail == 'RuntimeError: an unforeseen fault'
+
+
+class TestWhatTheRunKeeps:
+    """
+    The named set's file and rendered document are frozen without counting a run, and the record
+    the header serves names the set by its file name, never by a path.
+    """
+
+    def test_the_set_is_frozen_and_named_without_counting_a_run(self, tmp_path, config, rendered):
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config]), rendered)
+
+        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+        frozen = json.loads(store.frozen_path_of(pairing.set_rendered_config_id).read_text())
+        assert frozen['kind'] == RunConfigKind.SCENARIO_SET_RENDERED.value
+        assert store.frozen_path_of(pairing.set_config_id).exists()
+        assert store.get_index().by_id(pairing.set_config_id).run_count == 0
+
+    def test_a_store_that_cannot_be_written_keeps_the_content_id_and_says_why(
+            self, tmp_path, config, rendered, monkeypatch):
+        def refuse(*args):
+            raise OSError('read-only volume')
+        monkeypatch.setattr(RunConfigStore, 'register', refuse)
+        monkeypatch.setattr(RunConfigStore, 'register_document', refuse)
+        set_file = _set_file(tmp_path, config, [config.strategy_config])
+
+        pairing = compare_twin(set_file, rendered)
+        logger = MagicMock()
+        report_twin_pairing(pairing, RunPurpose.REGULAR, logger)
+
+        assert pairing.state is TwinPairingState.SAME
+        assert pairing.set_config_id == generate_config_fingerprint(
+            json.loads(Path(set_file).read_text(encoding='utf-8')))
+        assert pairing.set_rendered_config_id is None
+        assert 'read-only volume' in logger.warning.call_args.args[0]
+
+    def test_the_record_names_the_set_by_its_file_name(self, tmp_path, config, rendered):
+        record = TwinPairingRecord.of(
+            compare_twin(_set_file(tmp_path, config, [config.strategy_config]), rendered))
+
+        assert record.state is TwinPairingState.SAME
+        assert record.tested_by == 'my_confirmation_set.json'
+        assert record.reason is None and record.left_out == []
+        assert record.set_composite_strategy == record.session_composite_strategy
+
+    def test_a_different_record_names_each_setting_with_both_values(self, tmp_path, config,
+                                                                     rendered):
+        logic = config.strategy_config.get('decision_logic_config', {})
+        name = next(key for key, value in logic.items()
+                    if isinstance(value, (int, float)) and not isinstance(value, bool))
+        record = TwinPairingRecord.of(compare_twin(_set_file(
+            tmp_path, config, [_tuned(config, **{name: logic[name] + 1})]), rendered))
+
+        assert record.state is TwinPairingState.DIFFERENT
+        assert record.set_composite_strategy != record.session_composite_strategy
+        [change] = record.strategy_changes
+        assert change.setting.endswith(name)
+        assert (change.set_value, change.session_value) == (logic[name] + 1, logic[name])
+
+    def test_a_served_reason_carries_no_error_text(self, rendered):
+        record = TwinPairingRecord.of(compare_twin('my_missing_set.json', rendered))
+
+        assert record.reason == 'the named set could not be read'
+
+    def test_what_was_not_determined_is_null(self, rendered):
+        not_declared = TwinPairingRecord.of(compare_twin(None, rendered))
+        unread = TwinPairingRecord.of(compare_twin('my_missing_set.json', rendered))
+
+        assert (not_declared.tested_by, not_declared.left_out) == (None, None)
+        assert unread.tested_by == 'my_missing_set.json'
+        assert (unread.set_config_id, unread.left_out, unread.set_composite_strategy) == (
+            None, None, None)
 
 
 def test_a_sweep_spec_with_a_fault_is_still_named_a_sweep(tmp_path, rendered):
@@ -257,6 +377,6 @@ class TestWhatIsNoTwin:
                 scenario_extras=[{}, _STRESS])))
         logger = MagicMock()
 
-        check_twin_pairing(named, rendered, logger)
+        report_twin_pairing(pair_with_twin(named, rendered), named.run_purpose, logger)
 
         assert 'left out: window_1 (under a stress test)' in logger.info.call_args.args[0]

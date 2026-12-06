@@ -70,6 +70,7 @@ from python.framework.types.process_data_types import ProcessDataPackage
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.types.run_kind_types import TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, RunOrigin
+from python.framework.types.twin_pairing_types import TwinPairingRecord
 from python.framework.types.signal_data_types import (
     SignalLiveBoot,
     SignalSourceMode,
@@ -209,6 +210,7 @@ def create_autotrader_loggers(
     code_identity: Optional[CodeIdentity],
     deployment_id: str = '',
     rendered_profile: Optional[Dict[str, Any]] = None,
+    twin_pairing: Optional[TwinPairingRecord] = None,
 ) -> AutotraderLoggerBundle:
     """
     Create all loggers for an AutoTrader session.
@@ -237,6 +239,8 @@ def create_autotrader_loggers(
         deployment_id: The continuous deployment this session joins; empty for a one-off
         rendered_profile: What the session runs with, rendered before this call (#547) — frozen
             here and named by the header; None when it could not be rendered
+        twin_pairing: What the start found when it held its strategy against the backtest its
+            profile names (#628), made before this call; written on the header
 
     Returns:
         (global_logger, session_logger, summary_logger, run_dir, run_id)
@@ -334,6 +338,7 @@ def create_autotrader_loggers(
             composite_definition_id=composite.definition_id,
             composite_definition_fingerprint=composite.definition_fingerprint,
             composite_key_version=composite.key_version,
+            twin_pairing=twin_pairing,
             app_version=AppConfigManager().get_version(),
             git_commit=get_git_commit(),
             # Always both (#551): an AutoTrader session always reports, so its code identity is

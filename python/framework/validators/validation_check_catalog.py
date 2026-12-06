@@ -186,6 +186,19 @@ VALIDATION_CHECKS: Tuple[ValidationCheckInfo, ...] = (
         'A start declared --book-closed-externally and booked spot position notes whose holding the '
         'account no longer held, at their entry price, without a measured exit.'),
     ValidationCheckInfo(
+        'twin_pairing_different', 'The named backtest tested another strategy',
+        'The scenario set the profile names as the backtest that tested it runs another strategy '
+        'part of the composite key than the session; every differing setting is named.'),
+    ValidationCheckInfo(
+        'twin_pairing_not_checked', 'The named backtest could not be compared',
+        'The profile names a backtest, and the start could not hold its strategy against it — the '
+        'file is missing, a sweep, beyond its venue, run on another market model or only under '
+        'stress, or the session itself runs under a stress test.'),
+    ValidationCheckInfo(
+        'twin_pairing_not_declared', 'No backtest named',
+        'A profile whose run purpose is regular — a dry run included — names no backtest that '
+        'tested its strategy, so nothing ties the session to one.'),
+    ValidationCheckInfo(
         'carried_configuration_not_compared', 'Configuration not compared with the carry-over',
         'The session took over what the venue still held without being able to compare its '
         'configuration with the one that opened it.'),

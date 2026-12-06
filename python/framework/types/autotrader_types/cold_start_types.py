@@ -20,6 +20,7 @@ from python.framework.types.composite_types import (
     CompositePart,
     ConfigChange,
     RunAxes,
+    TwinPairing,
     ValueOrigin,
 )
 from python.framework.types.persistence_types import ConfigurationCarryOver, PositionCarryOver
@@ -424,6 +425,9 @@ class CurrentConfiguration:
         run_axes: The resolved axes of its kind of run
         profile_path: The profile file, read for where a changed value comes from
         broker_type: The broker whose entry in `market_config.json` the session uses
+        twin_pairing: What the start found when it held its strategy against the backtest its
+            profile names (#628) — an accepted change says whether its composite has a twin; None
+            where the start made no comparison
     """
     profile_name: str
     carry_over_from: str
@@ -433,6 +437,7 @@ class CurrentConfiguration:
     run_axes: RunAxes
     profile_path: str
     broker_type: str
+    twin_pairing: Optional[TwinPairing] = None
 
 
 @dataclass

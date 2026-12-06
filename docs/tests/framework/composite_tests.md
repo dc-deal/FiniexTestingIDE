@@ -95,6 +95,10 @@ renderings: a mock profile, and its own strategy written into a scenario set loa
 - **What is no twin:** a scenario under a stress test and one of another market model are left out
   and named; a set run only under stress, a set of another market model only, a set allowing order
   features beyond its venue and a session under a stress test itself are *not checked*
-- **What the start says:** a missing declaration warns only on a `regular` profile and is quiet for a
-  fixture or a certificate; the same strategy is said at info level, with the scenarios it left out;
-  a named backtest that cannot be checked warns even for a fixture
+- **What the start says:** every line is informational, and a twin that differs, cannot be checked
+  or is not named on a `regular` profile is a finding with its check id; the same strategy and a
+  missing declaration on a fixture or a certificate raise none; a comparison that raises is held as
+  *not checked*
+- **What the run keeps:** the named set's file and rendered document are frozen without counting a
+  run of the set; a store that cannot be written leaves both ids unnamed; the record names the set
+  by its file name, and what was not determined is null

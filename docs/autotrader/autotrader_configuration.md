@@ -348,6 +348,21 @@ have; the line is there so nobody mistakes it for a tested strategy. Naming anot
 changes nothing a session does: the field moves neither the composite key (the `deployment` block
 is neutral in the composite definition) nor `profile_hash` below.
 
+**What the run keeps of it.** The comparison runs before the run header is written, and the header
+records it once as `twin_pairing` — the state, the set's file name, its content id (the key to join
+its backtests on), its rendered document's id, both strategy parts, why it could not be compared,
+what it left out and which settings differ ([The run header](../consumer/run-header.md)). The set's
+file and rendered document are frozen in the run-config store without counting a run of the set,
+so a session's record keeps exactly what it was held against even after the file changes. Where the
+store cannot be written, the content id is still recorded — it is computed from the file — and the
+session log says, as a warning, what was not frozen and why. Why a comparison could not be made is
+recorded as a sentence; the error behind it, which can name a path of the machine, stands only in
+the session log. A pairing
+that is not `same` — and a missing one on a `regular` profile — is also a finding in the session's
+warnings (`twin_pairing_different`, `twin_pairing_not_checked`, `twin_pairing_not_declared`); its
+log line is then informational, so the report counts the fact once. A start that accepts a changed
+composite with `--accept-composite-change` says in its notice whether that composite has a twin.
+
 ### Two fingerprints, because they answer two questions
 
 An AutoTrader session's ledger row carries two hashes over the profile, and the split is deliberate:

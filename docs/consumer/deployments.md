@@ -248,7 +248,10 @@ skipped.
 it traded under (`config_hash` and `broker_config_id` on its [broker](/api/v1/docs/broker) section)
 and the market data it read. Two sessions with no mark and no `code_changes` between them can have
 run against a different venue minimum: that means the same profile and the same code, not the same
-run.
+run. Nor does it compare the backtest a profile names as its test (`tested_by`): naming one, or naming
+another, is a declaration about the strategy, not a change of it. Whether a session's strategy matched
+that backtest is recorded on the session's own [run header](/api/v1/docs/run-header), as
+`twin_pairing`.
 
 It renders no verdict. Whether the halves of a changed history may be compared is a judgement a
 person makes with what it reports.

@@ -33,6 +33,26 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 71 — 2026-12-06
+
+An AutoTrader session records the backtest its profile names as the one that tested its strategy,
+and what its start found when it held its strategy against it — once, on the run header, so the
+record stays true when the backtest's file changes later.
+
+- [Run header](/api/v1/docs/run-header): **`twin_pairing`** (new) — a block: `state` (`same`,
+  `different`, `not_checked`, `not_declared`), `tested_by` (the set's file name), `set_config_id` (the
+  set's content identity, the key to join its backtests on), `set_rendered_config_id` (its rendered
+  document, frozen), `set_composite_strategy` and `session_composite_strategy`, `reason`, `left_out` and
+  `strategy_changes`.
+- `GET /api/v1/validation-checks`: **`twin_pairing_different`**,
+  **`twin_pairing_not_checked`**, **`twin_pairing_not_declared`** (new) — a pairing that is not the
+  same, and a missing one on a profile whose `run_purpose` is `regular` (a dry run included), as a
+  finding of the session.
+
+**A run recorded before this contract**, and every backtest, carries `twin_pairing` as null.
+
+One block and three checks added; nothing changed or removed.
+
 ## Version 70 — 2026-11-30 (#615)
 
 A run names the rules its results are grouped under: which of its settings must agree with another
@@ -109,24 +129,13 @@ on its session; a frame recorded before it carries no `account_drawdown_pct`.
 
 Nine fields added, two of them row keys; nothing changed or removed.
 
-## Version 66 — 2026-11-23 (#529)
-
-The portfolio report lists the five deepest drawdown periods of a unit's account, not only the
-deepest.
-
-- [Portfolio](/api/v1/docs/portfolio): **`account_drawdown_periods`** on a unit row (new) — the five
-  deepest drawdown periods of the account curve, deepest first by their share of the peak: `rank`,
-  `peak`, `depth`, `depth_pct`, `started_at`, `trough_at` and `recovered_at`, null while the period was
-  still open. **`account_drawdown_periods_key`** (new) declares that `rank` makes a row unique.
-
-One list and its key added; nothing changed or removed.
-
-## Versions 65 and earlier
+## Versions 66 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 66** — 2026-11-23 (#529): The portfolio report lists the five deepest drawdown periods of a unit's account, not only the deepest — `account_drawdown_periods` (new) on a unit row of [portfolio](/api/v1/docs/portfolio), with `account_drawdown_periods_key` declaring that `rank` makes a row unique.
 - **Version 65** — 2026-11-23 (#632): A session also holds its entries while it cannot write its own record of its orders and trades — `rejection_reason: entries_held` on [order history](/api/v1/docs/order-history) has a second cause, its record could not be written; it keeps what it could not write in memory until it can.
 - **Version 64** — 2026-11-22 (#632): The machine view says how much room is left under an AutoTrader session's records — `disks` (new) on `/machine-resources` in [server](/api/v1/docs/server), one row per filesystem that holds a store the session writes into, with `keys` (new) naming what makes a row unique.
 - **Version 63** — 2026-11-22 (#627): A spot position whose holding an operator sold outside the bot can end, booked as closed — `close_reason: closed_externally` (new value) and `exit_observed` (new) on [trade history](/api/v1/docs/trade-history), `external_closes` in its trade totals (with `manual_closes` no longer counting them), `origin.book_closed_externally` in the [run](/api/v1/docs/runs) header.
@@ -135,7 +144,7 @@ reasoning. The full text of a compressed version is in this repository's history
 - **Version 60** — 2026-11-20 (#647): Coverage and the scenario details say whose data was there and whose was read — `origin_classes` and `collected_since` (new) on a symbol's coverage in [market data](/api/v1/docs/market-data), `origin_classes` (new) on each entry of `data_brokers` in the [scenario details](/api/v1/docs/scenario-details).
 - **Version 59** — 2026-11-19 (#647): What a run read says more — on [sweeps](/api/v1/docs/sweeps) `unstamped_input_files` counts the files no stamp attests (a changed meaning: before, every external file counted), `server_clock_rules` and `external_warmup_timeframes` (new); a mock session reports what its replay read in [warnings and errors](/api/v1/docs/warnings-errors), as a backtest does. A row with `logic_version` 21 or older keeps the old meaning.
 - **Version 58** — 2026-11-16 (#461): An AutoTrader session runs on a timeline — `ts_event` (new) on [order events](/api/v1/docs/order-events), the venue's own stamp of a step where it reports one; every time a session records is when a tick or an answer reached it, no longer the venue's stamp of the tick; a backlog is one slice and a session's `ticks_processed` no longer counts its older ticks; a live `in_flight_ms` ends when the answer is read right after it arrives. A session recorded before it can differ from one of the same data recorded now.
-- **Version 57** — 2026-11-16 (#460): A backtest runs on its timeline — `algo_passes` and `ghost_passes` on [scenario details](/api/v1/docs/scenario-details), the [worker and decision](/api/v1/docs/worker-decision) rows and [profiling](/api/v1/docs/profiling), with the per-pass time beside the per-tick one, several shares and budget figures taken per pass, the `instant_resolution` operation and the `data_arrival_time_offset` [validation check](/api/v1/docs/validation-checks); a backtest recorded before it carries null counts.
+- **Version 57** — 2026-11-16 (#460): A backtest runs on its timeline — `algo_passes` and `ghost_passes` on [scenario details](/api/v1/docs/scenario-details), the [worker and decision](/api/v1/docs/worker-decision) rows and [profiling](/api/v1/docs/profiling), with the per-pass time beside the per-tick one, several shares and budget figures taken per pass, the `instant_resolution` operation and the `data_arrival_time_offset` validation check (`GET /api/v1/validation-checks`); a backtest recorded before it carries null counts.
 - **Version 56** — 2026-11-15 (#666): A list says what a reader opens a run or a sweep to find out — `total_units`, `failed_count` and `succeeded_count` on every row of [runs](/api/v1/docs/runs) and on a [sweep](/api/v1/docs/sweeps)'s combinations, `best_combinations` on the sweep list, `total_final_equity` and `total_initial_balance` on a combination; a sweep whose objective cannot rank its combinations is refused with `409 sweep_objective_unrankable`.
 - **Version 55** — 2026-11-12 (#379): A worker draws its outputs on a run's chart as [indicator series](/api/v1/docs/indicator-series) — the open `GET /api/v1/drawing-types` schema route, an `indicator_series` row per drawing worker on the [recorded streams](/api/v1/docs/recorded-streams) timeline and the series in its window, whose `limit`, `matched`, `returned` and `next_from` now count over every stream; `stream_files` on [runs](/api/v1/docs/runs) names the series files.
 - **Version 54** — 2026-11-12 (#497): `drawdown_started_at` on the [portfolio](/api/v1/docs/portfolio) is the instant the equity curve began on the run's own clock — the replayed time in a backtest — where it was the wall clock; empty when a session ended before its first pass.

@@ -196,10 +196,20 @@ class TwinPairing:
         set_path: Where that name resolved to a scenario set; None where it did not
         session_strategy: The session's strategy part; None where its configuration was not rendered
         set_strategy: The set's strategy part; None where it could not be read or holds several
-        reason: Why the comparison could not be made; empty where it was made
+        reason: Why the comparison could not be made, as a sentence that names no error's text and
+            no path — the run header serves it; empty where it was made
+        reason_detail: The error behind the reason, with its type and message, for the session log
+            only; empty where the reason has none
         changes: The strategy settings that differ, set first and session second, for DIFFERENT
         left_out: The set's scenarios no twin can be — one under a stress test, one of another
             market model — each with why
+        set_config_id: The content id of the named set's file as it stood at the start, computed
+            from its content whether or not the store could freeze it; None where the set was not
+            read
+        set_rendered_config_id: The id of the named set's rendered document, frozen at the start;
+            None where the set was not read or could not be rendered or registered
+        freeze_failure: What of the named set could not be frozen in the run-config store, and why,
+            for the session log; empty where everything was frozen or nothing was read
     """
     state: TwinPairingState
     tested_by: Optional[str] = None
@@ -207,5 +217,9 @@ class TwinPairing:
     session_strategy: Optional[str] = None
     set_strategy: Optional[str] = None
     reason: str = ''
+    reason_detail: str = ''
     changes: Tuple[ConfigChange, ...] = ()
     left_out: Tuple[str, ...] = ()
+    set_config_id: Optional[str] = None
+    set_rendered_config_id: Optional[str] = None
+    freeze_failure: str = ''
