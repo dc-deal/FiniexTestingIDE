@@ -168,6 +168,27 @@ def build_composite_key(
     )
 
 
+def is_excluded_member(
+    document: Dict[str, Any],
+    document_kind: CompositeDocument,
+    rules: Dict[str, CompositeTier],
+) -> bool:
+    """
+    Whether a document's account is an excluded member — a stress test switched on — and so belongs
+    to no composite.
+
+    Args:
+        document: One scenario of a rendered scenario set, or a rendered AutoTrader profile
+        document_kind: Which of the two it is
+        rules: The definition's rules for that kind
+
+    Returns:
+        True when the account is an excluded member
+    """
+    return _is_excluded_member(document, document_kind, document_leaves(document, document_kind),
+                               rules)
+
+
 def strategy_part_of(
     document: Dict[str, Any],
     document_kind: CompositeDocument,

@@ -153,6 +153,11 @@ wherever the apps name one another.
 
 → See [Quickstart Guide](docs/user_guides/quickstart_guide.md) for step-by-step instructions.
 
+**Building a strategy to trade with?** It goes the same way every time it changes — backtest,
+sweep, a confirmation on data the sweep did not see, a stress test, a rehearsal, a dry run, real
+money — and each AutoTrader profile names the backtest that tested it. Read
+[The strategy lifecycle](docs/introduction_to_the_ide.md#the-strategy-lifecycle) first.
+
 ---
 
 ## Configuration

@@ -90,8 +90,11 @@ renderings: a mock profile, and its own strategy written into a scenario set loa
   setting with the set's value first; no backtest named is *not declared*; a missing file, a sweep —
   named by path or by its bare file name — a set running two strategies and a session whose
   configuration was not rendered are *not checked*, each with its reason
-- **Both account models:** a spot and a margin document pair alike, because the account model is no
-  part of the strategy
+- **Both account models:** a session and a set on one market model pair — spot (Kraken) as margin
+  (MT5)
+- **What is no twin:** a scenario under a stress test and one of another market model are left out
+  and named; a set run only under stress, a set of another market model only, a set allowing order
+  features beyond its venue and a session under a stress test itself are *not checked*
 - **What the start says:** a missing declaration warns only on a `regular` profile and is quiet for a
-  fixture or a certificate; the same strategy is said at info level; a named backtest that cannot be
-  checked warns even for a fixture
+  fixture or a certificate; the same strategy is said at info level, with the scenarios it left out;
+  a named backtest that cannot be checked warns even for a fixture

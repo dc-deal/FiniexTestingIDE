@@ -1242,6 +1242,13 @@ the framework, one folder per scenario in a backtest. Not the *strategy* configu
 records, and not its diagnostics tables. See
 [Store Entry Members](architecture/store_entry_members.md#strategy-files).
 
+**strategy lifecycle** — The way every change to a strategy goes: backtest, sweep, a confirmation over
+a window the sweep did not see, a stress test, a rehearsal, a dry run, real money, and afterwards
+the divergence of real money from its backtest — each change again from the step it touches.
+Every AutoTrader profile names the backtest that tested it (*twin pairing*). Not the *lifecycle* of
+an order, which its order events record. See
+[Introduction](introduction_to_the_ide.md#the-strategy-lifecycle).
+
 **stream files** (`stream_files` on the run list) — The files a run keeps beside its report
 artifacts and that the API serves while it runs — such as the order-event stream, which a live
 session writes as it runs and a backtest with its report, or a session's state frames. Kept apart

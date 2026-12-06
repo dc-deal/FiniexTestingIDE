@@ -74,6 +74,47 @@ uses a bare *live* for a kind of run — it says which of the four it means.
   its own run and writes its own rows; the deployment history reads across them. A session that
   belongs to none is **one-off** ([Deployment Ledger](user_guides/deployment_ledger_guide.md)).
 
+## The strategy lifecycle
+
+A strategy is not built once and switched on. Every change to it — a parameter, its code, the
+market it trades — goes the same way again, from the step it touches onward, and the IDE is built
+around that way:
+
+```
+  backtest → sweep → confirmation → stress test → rehearsal → dry run → real money ──► divergence
+                         ▲   tested_by (rehearsal, dry run, real money)                   │
+                         └──── a change: back to the step it touches ◄────────────────────┘
+```
+
+| Step | What it is | What it proves |
+|---|---|---|
+| Backtest | the strategy over recorded data | it does what you meant, on data you have |
+| Sweep | the backtest over a grid of parameters | which combination did best — on the data it was chosen on |
+| Confirmation | the chosen combination over a window the sweep did not see | whether that combination holds beyond the data that chose it |
+| Stress test | the same, with faults switched on — rejected orders, silent feeds | that it survives them; its figures are no measure of its result |
+| Rehearsal | a mock AutoTrader session over recorded data | the live execution path runs it as the backtest did |
+| Dry run | an AutoTrader session on the real feed that places nothing | it behaves on data that arrives as it happens |
+| Real money | an AutoTrader session at the venue | what it earns — measured against its backtest afterwards |
+
+Every AutoTrader profile names the backtest that tested it — after a sweep, the confirmation — in
+`deployment.tested_by`, and each start holds its strategy against that backtest
+([The backtest a deployment names](autotrader/autotrader_configuration.md#the-backtest-a-deployment-names--tested_by)).
+After a stretch with real money, a backtest of exactly that period measures how far the two parted
+([Divergence Report](user_guides/divergence_report_guide.md)).
+
+**Keep a strategy's files together.** A strategy with more than one file gets a folder of its own in
+a user algo directory: its logic and workers, and beside them its scenario sets and profiles, each
+file name carrying the strategy's name, because a configuration's file name must be unique across
+every directory the IDE reads:
+
+```
+user_algos/my_strategy/
+├── my_strategy_logic.py
+├── my_strategy_worker.py
+├── my_strategy_backtest.json · my_strategy_grid.json · my_strategy_confirmation.json
+└── my_strategy_rehearsal.json · my_strategy_dry_run.json · my_strategy_live.json
+```
+
 ## What every run leaves behind
 
 Every run gets an id and a directory with a `header.json`, written first — before anything can
@@ -160,6 +201,7 @@ the glossary does not have, add it there in the same change.
 
 ## Where to go next
 
+- Building a strategy? Read [The strategy lifecycle](#the-strategy-lifecycle) above first
 - Write a first strategy: [Quickstart](user_guides/quickstart_guide.md)
 - Run things from the command line: [CLI Tools](cli_tools_guide.md)
 - Understand an AutoTrader session: [AutoTrader Architecture](autotrader/autotrader_architecture.md)

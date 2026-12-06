@@ -198,6 +198,8 @@ class TwinPairing:
         set_strategy: The set's strategy part; None where it could not be read or holds several
         reason: Why the comparison could not be made; empty where it was made
         changes: The strategy settings that differ, set first and session second, for DIFFERENT
+        left_out: The set's scenarios no twin can be — one under a stress test, one of another
+            market model — each with why
     """
     state: TwinPairingState
     tested_by: Optional[str] = None
@@ -206,3 +208,4 @@ class TwinPairing:
     set_strategy: Optional[str] = None
     reason: str = ''
     changes: Tuple[ConfigChange, ...] = ()
+    left_out: Tuple[str, ...] = ()

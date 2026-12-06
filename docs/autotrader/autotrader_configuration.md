@@ -331,8 +331,17 @@ still tested the same strategy. Four answers, in the session log:
 |---|---|---|
 | The set runs this session's strategy | `✅ Twin pairing: tested by … — the same strategy part (…)` | no |
 | It runs another — every differing setting named, the set's value first | `⚠️  Twin pairing DIFFERENT: …` | always |
-| The comparison could not be made — the file is missing or unreadable, it is a sweep, the set runs more than one strategy, or the session's own configuration was not rendered | `⚠️  Twin pairing NOT CHECKED: …` | always |
+| The comparison could not be made — the file is missing or unreadable, it is a sweep, the set runs more than one strategy, it allows order features beyond its venue, no scenario of it can stand beside the session, the session runs under a stress test itself, or its own configuration was not rendered | `⚠️  Twin pairing NOT CHECKED: …` | always |
 | The profile names no backtest | `ℹ️  Twin pairing: this profile names no backtest …` | on a `regular` profile; quiet for a fixture or a certificate |
+
+**What is no twin is left out, with its reason, and named in the line.** A scenario under a stress
+test belongs to no composite, and its figures carry injected faults. A scenario of another market
+model — another market type, account model or price formation, the three values a broker's entry
+in `market_config.json` declares — tested a strategy for another market. A set that allows order
+features beyond its venue (`features_beyond_venue`) is not checked at all: its stops and targets
+filled where the venue could not have held them. The symbol is not compared; the composite
+definition holds it neutral, so a strategy confirmed on one coin stands beside a session on
+another of the same market.
 
 **It informs and never refuses a start.** A session whose twin differs trades exactly as it would
 have; the line is there so nobody mistakes it for a tested strategy. Naming another backtest

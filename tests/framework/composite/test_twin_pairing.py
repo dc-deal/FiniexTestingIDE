@@ -11,7 +11,7 @@ import copy
 import dataclasses
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock
 
 import pytest
@@ -26,6 +26,8 @@ from python.framework.validators.twin_pairing_validator import check_twin_pairin
 
 _PROFILE = 'configs/autotrader_profiles/mock/minimal_warmup_test.json'
 _SWEEP = 'configs/sweeps/trend_channel_reference_grid.json'
+_STRESS = {'stress_test_config': {'reject_open_order': {'enabled': True, 'probability': 0.5,
+                                                        'seed': 7}}}
 
 
 @pytest.fixture(scope='module')
@@ -38,7 +40,9 @@ def rendered(config) -> Dict[str, Any]:
     return render_autotrader_profile(config)
 
 
-def _set_file(tmp_path: Path, config, strategies: List[Dict[str, Any]]) -> str:
+def _set_file(tmp_path: Path, config, strategies: List[Dict[str, Any]],
+              scenario_extras: Optional[List[Dict[str, Any]]] = None,
+              set_extras: Optional[Dict[str, Any]] = None) -> str:
     """
     A scenario set running the given strategies, one scenario each, on the profile's symbol.
 
@@ -46,14 +50,18 @@ def _set_file(tmp_path: Path, config, strategies: List[Dict[str, Any]]) -> str:
         tmp_path: Where it is written
         config: The profile whose symbol and broker the scenarios take
         strategies: One strategy configuration per scenario
+        scenario_extras: Per scenario, keys that replace or add to its block
+        set_extras: Top-level keys of the set
 
     Returns:
         Its path
     """
+    extras = scenario_extras or [{} for _ in strategies]
     path = tmp_path / 'my_confirmation_set.json'
     path.write_text(json.dumps({
         'scenario_set_name': 'my_confirmation_set',
         'run_purpose': 'fixture',
+        **(set_extras or {}),
         'global': {'trade_simulator_config': {'balances': {'USD': 10000.0}}},
         'scenarios': [{
             'scenario_name': f'window_{index}',
@@ -62,7 +70,8 @@ def _set_file(tmp_path: Path, config, strategies: List[Dict[str, Any]]) -> str:
             'start_date': '2026-01-05T00:00:00+00:00',
             'end_date': '2026-01-06T00:00:00+00:00',
             'strategy_config': strategy,
-        } for index, strategy in enumerate(strategies)],
+            **extra,
+        } for index, (strategy, extra) in enumerate(zip(strategies, extras))],
     }))
     return str(path)
 
@@ -128,12 +137,18 @@ class TestTheFourStates:
 
 
 @pytest.mark.parametrize('spot_mode', [False, True])
-def test_the_account_model_is_no_part_of_the_strategy(tmp_path, config, rendered, spot_mode):
-    """Both account models: the account part is apart, so spot and margin pair alike."""
+def test_a_set_of_the_same_market_pairs_in_both_account_models(tmp_path, config, rendered,
+                                                               spot_mode):
+    """Both account models: a session and a set on one market model pair, spot as margin."""
     document = copy.deepcopy(rendered)
-    document['market_entry']['trading_model'] = 'spot' if spot_mode else 'margin'
+    extras = None
+    if not spot_mode:
+        document['market_entry'].update(
+            {'market_type': 'forex', 'trading_model': 'margin', 'price_formation': 'quote_driven'})
+        extras = [{'symbol': 'EURUSD', 'data_broker_type': 'mt5'}]
 
-    pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config]), document)
+    pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config],
+                                     scenario_extras=extras), document)
 
     assert pairing.state is TwinPairingState.SAME
 
@@ -182,3 +197,66 @@ def test_a_sweep_spec_with_a_fault_is_still_named_a_sweep(tmp_path, rendered):
 
     assert pairing.state is TwinPairingState.NOT_CHECKED
     assert 'names a sweep' in pairing.reason
+
+
+class TestWhatIsNoTwin:
+    """
+    A scenario under a stress test belongs to no composite and one of another market model tested
+    another market; both are left out with their reason. A set allowing order features beyond its
+    venue, and a session under a stress test itself, are not checked at all.
+    """
+
+    def test_a_scenario_under_a_stress_test_is_left_out_and_named(self, tmp_path, config,
+                                                                  rendered):
+        pairing = compare_twin(_set_file(tmp_path, config,
+                                         [config.strategy_config, config.strategy_config],
+                                         scenario_extras=[{}, _STRESS]), rendered)
+
+        assert pairing.state is TwinPairingState.SAME
+        assert pairing.left_out == ('window_1 (under a stress test)',)
+
+    def test_a_set_run_only_under_stress_is_not_checked(self, tmp_path, config, rendered):
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config],
+                                         scenario_extras=[_STRESS]), rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'under a stress test' in pairing.reason
+
+    def test_a_session_under_a_stress_test_is_not_checked(self, tmp_path, config, rendered):
+        stressed = copy.deepcopy(rendered)
+        stressed['blocks'].setdefault('scenario_settings', {}).update(_STRESS)
+
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config]), stressed)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'this session runs under a stress test' in pairing.reason
+
+    def test_a_scenario_of_another_market_model_is_left_out_and_named(self, tmp_path, config,
+                                                                      rendered):
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config],
+                                         scenario_extras=[{'symbol': 'EURUSD',
+                                                           'data_broker_type': 'mt5'}]), rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert ('another market model: forex/margin/quote_driven where this session trades '
+                'crypto/spot/order_driven') in pairing.reason
+
+    def test_a_set_allowing_features_beyond_its_venue_is_not_checked(self, tmp_path, config,
+                                                                     rendered):
+        pairing = compare_twin(_set_file(tmp_path, config, [config.strategy_config],
+                                         set_extras={'features_beyond_venue': ['stop_loss']}),
+                               rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'order features beyond its venue (stop_loss)' in pairing.reason
+
+    def test_the_left_out_scenarios_stand_in_the_line(self, tmp_path, config, rendered):
+        named = dataclasses.replace(config, deployment=dataclasses.replace(
+            config.deployment, tested_by=_set_file(
+                tmp_path, config, [config.strategy_config, config.strategy_config],
+                scenario_extras=[{}, _STRESS])))
+        logger = MagicMock()
+
+        check_twin_pairing(named, rendered, logger)
+
+        assert 'left out: window_1 (under a stress test)' in logger.info.call_args.args[0]
