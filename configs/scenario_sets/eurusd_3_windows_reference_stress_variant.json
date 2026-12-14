@@ -1,0 +1,12 @@
+{
+  "base_scenario_set": "eurusd_3_windows_reference.json",
+  "variant_kind": "stress_variant",
+  "description": "The reference set's ten windows with six in ten opening orders rejected by the broker, to see how the strategy fares when its entries fail.",
+  "stress_test_config": {
+    "reject_open_order": {
+      "enabled": true,
+      "seed": 999,
+      "probability": 0.6
+    }
+  }
+}

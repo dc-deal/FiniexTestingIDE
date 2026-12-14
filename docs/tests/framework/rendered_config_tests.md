@@ -54,6 +54,9 @@ Not here: the session's own document and its start-time check, which
   build renders nothing.
 - **The run never fails for it:** a document that cannot be rendered, or a store that cannot be
   written, leaves `rendered_config_id` empty and the run goes on.
+- **The header names the composite definition** (#615): a run freezes the definition it read and
+  names it, beside the fingerprint of its scenario section, the key version and the backtest's run
+  axes; a store that cannot be written leaves only the id empty.
 - **One strategy reads alike in both pipelines:** a mock profile's strategy, run as a backtest,
   records the same strategy section as the session does — the precondition for matching a live
   session with its backtest.

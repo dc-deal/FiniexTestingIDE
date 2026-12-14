@@ -1,11 +1,12 @@
 """
 FiniexTestingIDE - AutoTrader Mock Session Integration Test
-End-to-end test: Config → Pipeline → Tick Loop → Shutdown → Result.
+End-to-end test: Config → Pipeline → Event Loop → Shutdown → Result.
 
 Uses mock_session_test.json profile with parquet replay data.
 Deterministic: same data + same config = same results.
 """
 
+import dataclasses
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.framework.autotrader.autotrader_main import AutotraderMain
 from python.framework.autotrader.run_record.rendered_profile_builder import (
     render_autotrader_profile,
@@ -35,7 +37,9 @@ from python.framework.reporting.io.run_header_io import read_run_header
 from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.store.run_config_index import FROZEN_SUBDIR
 from python.framework.store.run_config_store import RunConfigStore
+from python.framework.types.api.report_types import RunHeader
 from python.framework.types.autotrader_types.autotrader_result_types import AutoTraderResult
+from python.framework.types.composite_types import CompositeDocument, TwinPairingState
 from python.framework.types.live_types.broker_truth_types import BrokerTruthReadReason
 from python.framework.types.log_level import LogLevel
 from python.framework.types.log_record_types import LogRecord
@@ -49,16 +53,43 @@ MOCK_PROFILE = 'configs/autotrader_profiles/mock/mock_session_test.json'
 
 
 @pytest.fixture(scope='module')
-def mock_session():
+def mock_session(tmp_path_factory):
     """
     Run one full mock session shared across all tests in this module.
-    Avoids running 63412 ticks twice.
+    Avoids running 63412 ticks twice. Its profile names a backtest that runs its own strategy, so
+    the start pairs it with a twin.
     """
     config = load_autotrader_config(MOCK_PROFILE)
+    tested_by = _twin_set_file(tmp_path_factory.mktemp('twin'), config)
+    config = dataclasses.replace(config, deployment=dataclasses.replace(
+        config.deployment, tested_by=str(tested_by)))
     trader = AutotraderMain(config)
     result = trader.run()
-    yield result, trader._run_dir
-    remove_run_dir(trader._run_dir)
+    yield result, trader.get_run_dir()
+    remove_run_dir(trader.get_run_dir())
+
+
+def _twin_set_file(directory: Path, config) -> Path:
+    """
+    Write a scenario set that runs the session's strategy on the session's market.
+
+    Args:
+        directory: Where to write it
+        config: The session's loaded profile
+
+    Returns:
+        The set file
+    """
+    set_file = directory / 'my_confirmation_set.json'
+    set_file.write_text(json.dumps({
+        'scenario_set_name': 'my_confirmation_set', 'run_purpose': 'fixture',
+        'global': {'strategy_config': config.strategy_config,
+                   'trade_simulator_config': {'balances': {'USD': 10000.0}}},
+        'scenarios': [{'scenario_name': 'window_1', 'symbol': config.symbol,
+                       'data_broker_type': config.broker_type,
+                       'start_date': '2026-01-05T00:00:00+00:00',
+                       'end_date': '2026-01-06T00:00:00+00:00'}]}))
+    return set_file
 
 
 class TestAutotraderMockSession:
@@ -221,8 +252,52 @@ class TestTheSessionRecordsWhatItRan:
         store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
         rendered = json.loads(store.frozen_path_of(header.rendered_config_id).read_text())
         assert generate_config_fingerprint(rendered) == header.rendered_config_id
-        expected = render_autotrader_profile(load_autotrader_config(MOCK_PROFILE))
+        # The session ran its profile with the backtest it names declared, written into tmp
+        tested_by = rendered['blocks']['deployment']['tested_by']
+        assert Path(tested_by).name == 'my_confirmation_set.json'
+        config = load_autotrader_config(MOCK_PROFILE)
+        expected = render_autotrader_profile(dataclasses.replace(
+            config, deployment=dataclasses.replace(config.deployment, tested_by=tested_by)))
         assert rendered == expected
+
+    def test_the_header_names_the_frozen_composite_definition(self, mock_session):
+        _, run_dir = mock_session
+        header = read_run_header(run_dir / RUN_HEADER_ARTIFACT)
+
+        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+        frozen = json.loads(store.frozen_path_of(header.composite_definition_id).read_text())
+        manager = CompositeDefinitionManager()
+        assert frozen == manager.get_definition().model_dump(mode='json')
+        assert header.composite_definition_fingerprint == (
+            manager.get_fingerprint(CompositeDocument.SESSION))
+        assert header.composite_key_version
+
+    def test_the_header_records_the_twin_pairing(self, mock_session):
+        # The profile names a set running its own strategy: the header records the pair by the
+        # set's file name, with both frozen copies, and the session holds no twin finding
+        result, run_dir = mock_session
+        pairing = read_run_header(run_dir / RUN_HEADER_ARTIFACT).twin_pairing
+
+        assert pairing is not None
+        assert pairing.state is TwinPairingState.SAME
+        assert pairing.tested_by == 'my_confirmation_set.json'
+        assert pairing.set_composite_strategy == pairing.session_composite_strategy
+        assert pairing.reason is None and pairing.left_out == [] and pairing.strategy_changes == []
+        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+        for frozen_id, kind in [(pairing.set_config_id, RunConfigKind.SCENARIO_SET),
+                                (pairing.set_rendered_config_id,
+                                 RunConfigKind.SCENARIO_SET_RENDERED)]:
+            assert store.frozen_path_of(frozen_id).parent.name == FROZEN_SUBDIR[kind]
+        checks = [finding.check for validation in result.session_validation_result
+                  for finding in validation.findings]
+        assert not [check for check in checks if check.startswith('twin_pairing')]
+
+    def test_a_header_recorded_before_the_pairing_reads_it_as_null(self, mock_session):
+        _, run_dir = mock_session
+        raw = json.loads((run_dir / RUN_HEADER_ARTIFACT).read_text(encoding='utf-8'))
+        raw.pop('twin_pairing')
+
+        assert RunHeader.model_validate(raw).twin_pairing is None
 
     def test_the_broker_section_names_the_frozen_broker_configuration(self, mock_session):
         _, run_dir = mock_session
@@ -417,7 +492,7 @@ class TestSessionExitCode:
     def test_framework_emergency_exits_two(self):
         """An emergency the operator did not initiate is a failed run."""
         result = AutoTraderResult(shutdown_mode='emergency',
-                                  emergency_reason='tick loop crashed')
+                                  emergency_reason='event loop crashed')
         assert result.get_outcome() == RunOutcome.FAILED
         assert result.get_exit_code() == 2
 

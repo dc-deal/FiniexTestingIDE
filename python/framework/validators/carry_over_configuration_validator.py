@@ -31,6 +31,7 @@ from python.framework.types.composite_types import (
     CompositePart,
     ConfigChange,
     RunAxes,
+    TwinPairingState,
     ValueOrigin,
 )
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
@@ -235,9 +236,9 @@ def composite_change_refusal(
            '     take way 3.'] if comparison.one_sided else []),
         '  2. Finish under the old configuration — run it until nothing is open, then switch. '
         'Resting orders alone',
-        "     can be cancelled at the venue; a holding sold by hand stays in this bot's position "
-        'book (#627), so at',
-        '     spot the bot has to close it itself.',
+        '     can be cancelled at the venue; a position whose holding was sold by hand ends '
+        'with one start given',
+        '     --book-closed-externally <position_id>.',
         f'  3. Accept it for this start — run again with {command}. What is open continues '
         'under the',
         '     new configuration, and the run records that it crossed. From here the deployment is '
@@ -260,7 +261,7 @@ def _describe_changes(comparison: ConfigurationComparison) -> List[str]:
         One line per value
     """
     rows = [(change.setting,
-             f'{_shown(change.before)} → {_shown(change.after)}',
+             f'{shown_value(change.before)} → {shown_value(change.after)}',
              change.composite_part.value.replace('_', ' ') if change.composite_part else '',
              _origin_words(comparison.origins.get(change.setting)))
             for change in comparison.changes]
@@ -314,6 +315,7 @@ def accepted_notice(comparison: ConfigurationComparison, still_open: List[str]) 
         f'composite ({_parts_of(comparison)} changed):',
         *_describe_changes(comparison),
         *[f'  · {line}' for line in still_open],
+        *([f'  {_no_twin_words(comparison).strip()}'] if _no_twin_words(comparison) else []),
         f'  {_TWO_SERIES}',
     ])
 
@@ -370,7 +372,27 @@ def composite_change_accepted_finding(
                  f'({_parts_of(comparison)} changed: '
                  f'{", ".join(change.setting for change in comparison.changes)}). Still open: '
                  f'{"; ".join(still_open)}. A trade that crossed the change is the result of '
-                 f'neither configuration. {_TWO_SERIES}'))
+                 f'neither configuration. {_no_twin_words(comparison)}{_TWO_SERIES}'))
+
+
+def _no_twin_words(comparison: ConfigurationComparison) -> str:
+    """
+    What an accepted change says about its composite's backtest twin (#628) — only where it has none.
+
+    Args:
+        comparison: A CHANGED comparison
+
+    Returns:
+        The sentence, ending in a space; empty where the start found the same strategy part in the
+        backtest the profile names, or made no comparison
+    """
+    pairing = comparison.current.twin_pairing
+    if pairing is None or pairing.state is TwinPairingState.SAME:
+        return ''
+    why = pairing.reason or (f'its backtest {pairing.tested_by} tested another strategy'
+                             if pairing.state is TwinPairingState.DIFFERENT
+                             else 'the profile names no backtest')
+    return f'The composite it accepts has no backtest twin: {why}. '
 
 
 def configuration_not_compared_finding(comparison: ConfigurationComparison) -> ValidationFinding:
@@ -513,7 +535,7 @@ def _parts_of(comparison: ConfigurationComparison) -> str:
     return ', '.join(part.value.replace('_', ' ') for part in comparison.changed_parts)
 
 
-def _shown(value: Any) -> str:
+def shown_value(value: Any) -> str:
     """
     A value as a message shows it — written the way a profile writes it (`false`, `"leave"`),
     compact, and shortened when long.

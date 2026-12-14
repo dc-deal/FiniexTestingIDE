@@ -25,7 +25,7 @@ import pandas as pd
 import pytest
 
 from python.data_management.importers.tick_data_importer import TickDataImporter
-from tests.data.import_pipeline.conftest import (
+from tests.shared.tick_export_fixtures import (
     build_minimal_tick_json,
     write_json_fixture,
 )

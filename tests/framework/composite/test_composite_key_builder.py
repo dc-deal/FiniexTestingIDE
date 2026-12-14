@@ -255,3 +255,47 @@ class TestASessionDocument:
         # The whole record: the key, each of its four parts, the definition and the version
         assert key(retimed) == key(document)
         assert key(without_the_block) == key(document)
+
+
+class TestOneSignalSourceInBothDocuments:
+    """
+    A backtest scenario writes its signal source at the top, a session under its scenario
+    settings, and a set or profile without one writes it empty or not at all. The register reads
+    all of them under one name, so the three documents a parity comparison pairs give one strategy
+    part — measured on 2026-10-31 as three different parts before the register.
+    """
+
+    @staticmethod
+    def _session(**settings: Any) -> Dict[str, Any]:
+        blocks: Dict[str, Any] = {'symbol': 'EURUSD', 'tick_source': {'type': 'mock'}}
+        if settings:
+            blocks['scenario_settings'] = dict(settings)
+        return {'kind': 'autotrader_rendered', 'blocks': blocks,
+                'strategy_config': copy.deepcopy(_scenario()['strategy_config']),
+                'market_entry': {'trading_model': 'margin'}}
+
+    @staticmethod
+    def _strategy_part(document, document_kind):
+        CompositeDefinitionManager.reload()
+        rules = CompositeDefinitionManager(
+            config_path='configs/composite_definition.json').get_rules(document_kind)
+        return build_composite_key(document, document_kind, rules, 'd', 'USD',
+                                   _BACKTEST).composite_strategy
+
+    def test_without_a_source_the_backtest_and_both_sessions_give_one_strategy_part(self):
+        parts = {
+            'backtest scenario': self._strategy_part(_scenario(), CompositeDocument.SCENARIO),
+            'live session, no feed': self._strategy_part(self._session(), CompositeDocument.SESSION),
+            'mock session, empty feed': self._strategy_part(
+                self._session(data_sentiment_type=''), CompositeDocument.SESSION),
+        }
+        assert len(set(parts.values())) == 1, parts
+
+    def test_one_source_in_both_documents_gives_one_strategy_part_and_another_splits(self):
+        backtest = self._strategy_part(_scenario(data_sentiment_type='my_feed'),
+                                       CompositeDocument.SCENARIO)
+        session = self._strategy_part(self._session(data_sentiment_type='my_feed'),
+                                      CompositeDocument.SESSION)
+        without = self._strategy_part(_scenario(), CompositeDocument.SCENARIO)
+        assert backtest == session
+        assert backtest != without

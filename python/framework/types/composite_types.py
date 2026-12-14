@@ -4,8 +4,9 @@ Composite types — a run's accounts grouped by what they ran: the key, its part
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Optional
+from typing import Any, Dict, Optional, Tuple
 
+from python.framework.constants.run_layout_constants import RUN_TYPE_SIMULATION
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
 from python.framework.types.run_kind_types import OrdersTo, TicksFrom
 
@@ -19,6 +20,32 @@ class CompositeDocument(StrEnum):
     """
     SCENARIO = 'scenario'
     SESSION = 'session'
+
+    def same_value_paths(self) -> Dict[str, str]:
+        """
+        The values this document writes under a path of its own where the other document writes
+        them under another — so a backtest and a session that read the same value give one key.
+
+        Returns:
+            Path in this document → the one name the key reads the value by; empty where every
+            path already is that name
+        """
+        return dict(_SAME_VALUE_PATHS[self])
+
+
+# The signal source's one name in both documents — the value the strategy reads its signals from
+SIGNAL_SOURCE = 'data_sentiment_type'
+
+# The register behind CompositeDocument.same_value_paths(), held complete by a test: a scenario
+# writes its signal source at its top level, a session under its scenario settings
+_SAME_VALUE_PATHS: Dict[CompositeDocument, Dict[str, str]] = {
+    CompositeDocument.SCENARIO: {},
+    CompositeDocument.SESSION: {f'scenario_settings.{SIGNAL_SOURCE}': SIGNAL_SOURCE},
+}
+
+# The names whose empty value counts as absent: a scenario without a signal source writes '', a
+# session without one writes nothing, and both read no signal
+EMPTY_MEANS_ABSENT = frozenset({SIGNAL_SOURCE})
 
 
 class CompositePart(StrEnum):
@@ -51,6 +78,36 @@ class RunAxes:
     run_type: str
     ticks_from: TicksFrom
     orders_to: Optional[OrdersTo]
+
+    @classmethod
+    def of_backtest(cls) -> 'RunAxes':
+        """
+        A backtest's axes: the same resolved answers for every simulation run — it replays the
+        archive and simulates every fill.
+
+        Returns:
+            The axes its header records and its keys are made with
+        """
+        return cls(run_type=RUN_TYPE_SIMULATION, ticks_from=TicksFrom.ARCHIVE,
+                   orders_to=OrdersTo.SIMULATED)
+
+
+@dataclass(frozen=True)
+class CompositeDefinitionStamp:
+    """
+    The composite definition a run's keys are made under, as its header records it at the start.
+
+    Args:
+        definition_id: The run-config store's id of the frozen definition; None where the
+            definition could not be loaded or the store could not be written
+        definition_fingerprint: The fingerprint of the rules for the run's own document; None only
+            where the definition could not be loaded
+        key_version: The version of the projection the run's keys are made by; None only where the
+            definition could not be loaded
+    """
+    definition_id: Optional[str] = None
+    definition_fingerprint: Optional[str] = None
+    key_version: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -112,3 +169,57 @@ class ValueOrigin(StrEnum):
     CODE_DEFAULT = 'code_default'                        # set in no file — a model or parameter default
     RESOLVED = 'resolved'                                # worked out at the start
 
+
+class TwinPairingState(StrEnum):
+    """
+    What a start found when it held its strategy against the backtest its profile names (#628).
+
+    SAME: the named scenario set runs the session's strategy part
+    DIFFERENT: it runs another
+    NOT_CHECKED: a backtest is named, and the comparison could not be made
+    NOT_DECLARED: the profile names no backtest
+    """
+    SAME = 'same'
+    DIFFERENT = 'different'
+    NOT_CHECKED = 'not_checked'
+    NOT_DECLARED = 'not_declared'
+
+
+@dataclass(frozen=True)
+class TwinPairing:
+    """
+    A start's comparison of its strategy with the backtest its profile names (#628).
+
+    Args:
+        state: What the comparison found
+        tested_by: The scenario set as the profile names it; None where it names none
+        set_path: Where that name resolved to a scenario set; None where it did not
+        session_strategy: The session's strategy part; None where its configuration was not rendered
+        set_strategy: The set's strategy part; None where it could not be read or holds several
+        reason: Why the comparison could not be made, as a sentence that names no error's text and
+            no path — the run header serves it; empty where it was made
+        reason_detail: The error behind the reason, with its type and message, for the session log
+            only; empty where the reason has none
+        changes: The strategy settings that differ, set first and session second, for DIFFERENT
+        left_out: The set's scenarios no twin can be — one under a stress test, one of another
+            market model — each with why
+        set_config_id: The content id of the named set's file as it stood at the start, computed
+            from its content whether or not the store could freeze it; None where the set was not
+            read
+        set_rendered_config_id: The id of the named set's rendered document, frozen at the start;
+            None where the set was not read or could not be rendered or registered
+        freeze_failure: What of the named set could not be frozen in the run-config store, and why,
+            for the session log; empty where everything was frozen or nothing was read
+    """
+    state: TwinPairingState
+    tested_by: Optional[str] = None
+    set_path: Optional[str] = None
+    session_strategy: Optional[str] = None
+    set_strategy: Optional[str] = None
+    reason: str = ''
+    reason_detail: str = ''
+    changes: Tuple[ConfigChange, ...] = ()
+    left_out: Tuple[str, ...] = ()
+    set_config_id: Optional[str] = None
+    set_rendered_config_id: Optional[str] = None
+    freeze_failure: str = ''

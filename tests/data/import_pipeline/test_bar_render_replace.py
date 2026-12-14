@@ -31,7 +31,7 @@ from python.framework.types.import_types.import_progress_types import (
     BarRenderPhase,
     BarRenderProgress,
 )
-from tests.data.import_pipeline.conftest import build_minimal_tick_json, write_json_fixture
+from tests.shared.tick_export_fixtures import build_minimal_tick_json, write_json_fixture
 
 
 @pytest.fixture

@@ -15,7 +15,7 @@ from python.framework.types.import_types.import_schema_types import (
     ImportMetadataSchema,
     ImportTickSchema,
 )
-from tests.data.import_pipeline.conftest import (
+from tests.shared.tick_export_fixtures import (
     build_minimal_tick_json,
     find_tick_parquets,
     write_json_fixture,

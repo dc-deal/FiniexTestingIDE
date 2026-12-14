@@ -12,6 +12,7 @@ text, and the decision in the boot step itself, in both account models.
 """
 
 import copy
+import dataclasses
 import json
 from functools import partial
 from pathlib import Path
@@ -35,7 +36,13 @@ from python.framework.types.autotrader_types.cold_start_types import (
     ConfigurationVerdict,
     CurrentConfiguration,
 )
-from python.framework.types.composite_types import CompositePart, RunAxes, ValueOrigin
+from python.framework.types.composite_types import (
+    CompositePart,
+    RunAxes,
+    TwinPairing,
+    TwinPairingState,
+    ValueOrigin,
+)
 from python.framework.types.config_types.autotrader_defaults_config_types import ColdStartDefaults
 from python.framework.types.persistence_types import (
     ColdStartPayload,
@@ -521,3 +528,35 @@ class TestTheNextStartNeedsNothing:
             _payload(_carried(_register(after))), _current(after))
 
         assert comparison.verdict is ConfigurationVerdict.SAME
+
+
+class TestAnAcceptedChangeSaysWhetherItHasATwin:
+    """
+    A start that accepts a changed composite says, in its notice and its finding, when that
+    composite has no backtest twin (#628) — and says nothing about twins where it has one.
+    """
+
+    @staticmethod
+    def _changed_comparison(rendered, pairing):
+        after = _changed(rendered, 'strategy_config.decision_logic_config.rsi_oversold', 35)
+        current = dataclasses.replace(_current(after), twin_pairing=pairing)
+        return compare_carried_configuration(_payload(_carried(_register(rendered))), current)
+
+    def test_a_composite_without_a_twin_is_said_so(self, rendered):
+        comparison = self._changed_comparison(
+            rendered, TwinPairing(state=TwinPairingState.NOT_DECLARED))
+
+        notice = carry_over_configuration_validator.accepted_notice(comparison, ['a position'])
+        finding = carry_over_configuration_validator.composite_change_accepted_finding(
+            comparison, ['a position'])
+
+        assert 'has no backtest twin: the profile names no backtest' in notice
+        assert 'has no backtest twin' in finding.message
+
+    def test_a_composite_with_its_twin_says_nothing_about_it(self, rendered):
+        comparison = self._changed_comparison(
+            rendered, TwinPairing(state=TwinPairingState.SAME, tested_by='my_set.json'))
+
+        notice = carry_over_configuration_validator.accepted_notice(comparison, ['a position'])
+
+        assert 'twin' not in notice

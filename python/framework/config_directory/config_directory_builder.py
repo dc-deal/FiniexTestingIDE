@@ -19,8 +19,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from python.configuration.market_config_manager import MarketConfigManager
+from python.framework.constants.scenario_set_constants import VARIANT_KIND_KEY, VARIANT_MARKER
 from python.framework.types.api.directory_types import DirectoryRow, DirectoryScenario
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
+from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.types.config_directory_types import (
     ConfigKind,
     ConfigOrigin,
@@ -123,6 +125,51 @@ def config_kind_of(path: Path) -> Optional[ConfigKind]:
     if PROFILE_MARKERS <= data.keys():
         return ConfigKind.AUTOTRADER_PROFILE
     return None
+
+
+def variant_kind_of(path: Path) -> Optional[VariantKind]:
+    """
+    Which kind of variant a file is (#674): a file naming a base scenario set is a variant, of the
+    kind it declares, and a sweep where it declares none — a sweep spec has always named its base
+    and never a kind.
+
+    Args:
+        path: The file
+
+    Returns:
+        Its kind, or None for a file that does not parse, names no base or declares an unknown kind
+    """
+    try:
+        data = _load(path)
+    except ConfigFileUnreadable:
+        return None
+    if not isinstance(data, dict) or VARIANT_MARKER not in data:
+        return None
+    declared = data.get(VARIANT_KIND_KEY)
+    if declared is None:
+        return VariantKind.SWEEP
+    try:
+        return VariantKind(declared)
+    except ValueError:
+        return None
+
+
+def names_a_base(path: Path) -> bool:
+    """
+    Whether a file names a base scenario set, and so is a variant whatever kind it declares (#674) —
+    a kind nobody declared included, which `variant_kind_of` cannot name.
+
+    Args:
+        path: The file
+
+    Returns:
+        True for a file that parses and carries the variant marker
+    """
+    try:
+        data = _load(path)
+    except ConfigFileUnreadable:
+        return False
+    return isinstance(data, dict) and VARIANT_MARKER in data
 
 
 def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectoryScenario]:

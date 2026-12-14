@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 48
+API_CONTRACT_VERSION = 73
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,8 +36,12 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'health: host_id, the identity of the installation answering, the same value as origin_host on the '
-    'rows; null where the server cannot read it',
-    "health: host_name, a name for people to read from the installation's configuration; null where none "
-    'is set',
+    "config: config (a broadened meaning) — for a stress variant run, a backtest given a file that "
+    "names a base scenario set and lays a stress test over it, the configuration is the variant file "
+    "with the base's whole content under base_scenario_set_content, so its scenarios are there and not "
+    "at the top",
+    "config, run header and runs: config_id (a broadened meaning) — for such a run, the id of the "
+    "variant and its base together: it moves when only the base changes; config_snapshot names the "
+    "variant file. Every other run is served as before",
 ]
+

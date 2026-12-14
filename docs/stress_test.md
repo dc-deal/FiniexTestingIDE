@@ -52,6 +52,15 @@ Stress tests are configured via `stress_test_config` in scenario JSON files. The
 - Omitted fields inherit from global
 - Example: global sets `seed: 999`, scenario overrides only `probability: 0.5` → seed stays 999
 
+### A Set Under Stress Without a Copy — the Stress Variant
+
+To run an existing scenario set under a stress test, name it as the base of a stress variant
+rather than copying it: a file with `base_scenario_set`, `"variant_kind": "stress_variant"` and a
+`stress_test_config`, which is laid over every scenario of the base and wins over both of its
+levels, key by key. The run is named by the variant, and its record names the base it came from.
+A shipped example is `configs/scenario_sets/eurusd_3_windows_reference_stress_variant.json`.
+How it is laid over the base and what is refused: [Variants](config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set).
+
 ## Available Stress Tests
 
 ### `reject_open_order`
@@ -135,11 +144,11 @@ different times:
 TICK domain — labelled at CAPTURE            SIGNAL domain — labelled at DERIVE
 ──────────────────────────────────           ─────────────────────────────────────
 StaleDataStressDriver runs ALONGSIDE         StaleDataSlicer carved the snapshots
-the tick loop and knows, at that very        out at DATA PREPARATION. At runtime a
+the event loop and knows, at that very        out at DATA PREPARATION. At runtime a
 moment, that it is injecting:                worker only sees "nothing newer" — it
   get_active_label()                         cannot tell intent from a real outage.
        │ per tick                                        │
-  process_tick_loop  ──►  tracker stamps      RunUnit.planned_outages (parsed once
+  process_event_loop  ──►  tracker stamps      RunUnit.planned_outages (parsed once
   the label when it OPENS the episode         from the scenario's stress_test_config)
        │                                                 │
        └──────────────►  feed_stability_report_builder._resolve_origin()  ◄─────────┘
@@ -178,7 +187,7 @@ can never fire).
 
 **Injection points:** `StaleDataSlicer` (series carve at data preparation,
 `SharedDataPreparator`) · `StaleDataStressDriver` (per-tick state machine, driven by
-`process_tick_loop` in the simulation and by `autotrader_tick_loop` in the AutoTrader).
+`process_event_loop` in the simulation and by `autotrader_event_loop` in the AutoTrader).
 Demo scenario: `EURGBP_stale_market_13` in the EURGBP stress set; AutoTrader profile:
 `tick_outage_stress_test.json`; probe logic: `CORE/test_probes/outage_probe`.
 

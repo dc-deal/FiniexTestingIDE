@@ -11,10 +11,11 @@
 3. [Configuration Hierarchy](#-configuration-hierarchy)
 4. [The Cascade Chain](#-the-cascade-chain)
 5. [Cascading Parameters](#-cascading-parameters)
-6. [Non-Cascading Parameters](#-non-cascading-parameters)
-7. [Override Detection](#-override-detection)
-8. [Examples](#-examples)
-9. [Best Practices](#-best-practices)
+6. [Variants — a File Derived from a Scenario Set](#-variants--a-file-derived-from-a-scenario-set)
+7. [Non-Cascading Parameters](#-non-cascading-parameters)
+8. [Override Detection](#-override-detection)
+9. [Examples](#-examples)
+10. [Best Practices](#-best-practices)
 
 ---
 
@@ -31,6 +32,9 @@
 | `strategy_config.decision_logic_type` | 1 | global only | No |
 | `strategy_config.worker_instances` | 1 | global only | No |
 | Top-level properties (scenario_name, symbol, dates) | — | scenario only | N/A (scenario-specific) |
+
+A variant file lays one more layer over a whole set — a sweep's grid over `strategy_config`, a
+stress variant over `stress_test_config` — see [Variants](#-variants--a-file-derived-from-a-scenario-set).
 
 ---
 
@@ -64,7 +68,8 @@ loader merge logic, Pydantic schemas, known-key sets), re-run this suite first.
 
 Other cascade lanes (`trade_simulator_config`, `order_guard`, `stress_test_config`,
 `strategy_config.workers`) are not yet covered by dedicated tests and rely on E2E
-coverage in the simulation suites.
+coverage in the simulation suites. The variant layer above them has its own tests,
+`test_config_variants.py` in the same suite.
 
 ---
 
@@ -446,6 +451,16 @@ Execution settings cascade individually, allowing performance testing with diffe
 > flip one while inheriting the other from global. Architecture and reasoning: see
 > [performance_tracking_layers.md](architecture/performance_tracking_layers.md).
 
+> **Note:** `state_frames` is a second sub-group (`enabled`, `cadence_timeframe`), off by default. A
+> scenario that switches it on records its state on the cadence's slots into
+> `io/state_frames_{scenario}.jsonl` — the same frame a live session records, so the two can be laid
+> side by side ([Live Telemetry](architecture/live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream)).
+
+> **Note:** `verification` is another sub-group: switches that by design change no result.
+> `portfolio_cache: true` is the ordinary lazy marking of open positions; `false` keeps every
+> position current at every event, so a run can be compared against the lazy one — what an algo
+> reads must not differ ([Algo Masks](user_guides/algo_masks.md)).
+
 ---
 
 ### 4. `trade_simulator_config` (Per-Parameter Merge, 3-Level)
@@ -511,6 +526,43 @@ factors are three scenario sets.
 ⚠️  Parameter overrides in scenario 'USDJPY_window_02':
    └─ trade_simulator_config.balances: {'EUR': 10000} → {'JPY': 50000}
 ```
+
+#### An order's latency
+
+`inbound_latency_min_ms` and `inbound_latency_max_ms` are the range an order's latency is drawn
+from — seeded, one draw for each order and each close; a modify or a cancel takes 1 ms. The order
+fills at the instant it comes due, at the prices standing then
+([Pending Orders](architecture/pending_order_architecture.md)). **The least a run accepts is 1 ms,
+and the greatest may not be below the least.** Live, every order travels to the venue; an order
+sent with no latency would fill at the very price its decision saw, which no session can do. A
+scenario set asking for less, at any level of the cascade, refuses to load before a scenario runs,
+and the message names the scenario, the key, the value and the reason:
+
+```
+Type error in trade_simulator_config[eurusd_week_01]: 1 validation error for TradeSimulatorDefaults
+  Value error, inbound_latency_min_ms is 0 — an order's latency is at least 1 ms: live, every order
+  travels to the venue, and an order sent with none would fill at the very price its decision saw
+```
+
+**Why not zero, when established backtesters start there?** Their default follows the time grid
+they work on:
+
+| System | What an order waits for by default |
+|---|---|
+| QuantConnect LEAN | Nothing: "If your algorithm places a market order at 10 AM, it fills at 10 AM", at the most recent tick or the bar's close. An order whose latest data is more than a bar old waits for the next bar ([Immediate Model](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/supported-models/immediate-model), [stale fills](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/key-concepts)) |
+| nautilus_trader | Nothing, unless the venue is given a latency model; with one, "a LatencyModel places each command in the venue's inflight queue with an arrival timestamp", and the command waits there until it is due ([execution flow](https://nautilustrader.io/docs/nightly/concepts/backtesting/execution-flow/)) |
+| hftbacktest | A modelled latency: constant, interpolated from order latencies measured at the venue, or derived from the feed's latency — "Latency is an important factor that you need to take into account when you backtest your HFT strategy" ([latency models](https://hftbacktest.readthedocs.io/en/latest/latency_models.html)) |
+| Bar-based systems | One bar: a decision taken on a bar's close is sent "next bar at market", the convention of the strategy code in Kevin Davey's *Building Winning Algorithmic Trading Systems* |
+
+On minute or daily bars a millisecond lies below what the data can show: the delay that matters
+there is a whole bar, and a fill model without latency loses nothing a bar could resolve. This
+project replays ticks by their recorded arrival, to the millisecond, so an order's latency lies
+inside what the data resolves and decides the price the order fills at. That places it beside
+hftbacktest, which works on the same grid, rather than beside a bar-based default: the difference
+from LEAN's default follows from the data, not from a disagreement with it. In one point this
+project is stricter than all of them — they accept zero, a run here refuses it. That is a
+deliberate choice, not established practice: comparing a backtest with a live session is what a
+backtest here is for, and no live order arrives without latency.
 
 ---
 
@@ -583,6 +635,72 @@ Order guard configuration cascades individually.
 
 ---
 
+## 🧬 Variants — a File Derived from a Scenario Set
+
+A run often wants a scenario set as it is with one thing changed: its strategy parameters over a
+grid, or its scenarios under a stress test. A copy of the set does that, and then two files drift
+apart while nothing records which one the copy came from. A **variant** names its base set instead
+and changes only the sections its kind allows; everything else is read from the base.
+
+| Kind (`variant_kind`) | Changes | Run with |
+|---|---|---|
+| `sweep` — a sweep spec, which declares no kind | `strategy_config`: one grid value per combination | `optimization_cli.py run` — see [parameter_optimization_system.md](architecture/parameter_optimization_system.md) |
+| `stress_variant` | `stress_test_config`: laid over every scenario | the scenario-set run, given the variant file |
+
+A stress variant:
+
+```json
+{
+  "base_scenario_set": "my_eurusd_set.json",
+  "variant_kind": "stress_variant",
+  "description": "The base under a venue that refuses a third of the opens.",
+  "stress_test_config": {
+    "reject_open_order": { "enabled": true, "probability": 0.33 }
+  }
+}
+```
+
+It runs like any scenario set, `strategy_runner_cli.py run my_eurusd_set_stress.json`. A shipped
+example is `configs/scenario_sets/eurusd_3_windows_reference_stress_variant.json`, a stress
+variant of the reference set.
+
+**How it is laid over the base.** The base is loaded and cascaded as it stands. Then the variant's
+`stress_test_config` is merged into every scenario's, key by key, and wins — over the base's global
+block and over a scenario's own block alike, the way a sweep's grid value wins over both. A key the
+variant does not name keeps the base's value: a scenario that sets `seed: 7` keeps it under the
+variant above.
+
+**What the run records.** The run is named by the variant file: its run directory and its
+`config_snapshot` are the variant's. Its source is the variant and its base **together**: the
+run-config store freezes the variant file with the base's content embedded under
+`base_scenario_set_content`, and `config_id` is the id of that pair. Two runs with one `config_id`
+ran the same variant over the same base, and an edited base moves the id even where the variant
+file did not change. The store's row for it carries the base's `param_hash` and `scope_hash`, since
+a stress variant changes neither what the strategy decides nor which data runs, so the history of
+the variant file reads the same way a set's does. Its `run_purpose` is the base's. Its rendered
+document (`rendered_config_id`) carries a `variant` block naming the base by file name and
+by the two ids a backtest of the base records, `base_config_id` and `base_rendered_config_id`. Both
+are frozen in the run-config store when the variant is loaded — the load line in the console names
+both — so the record still names the base after its file changes. A set run as it is carries no `variant` block, and its rendered id is what
+it always was.
+
+**What is refused**, at load, before anything runs:
+- a section the kind does not allow — a stress variant that sets `strategy_config`;
+- a base that is itself a variant — a stress variant, a sweep spec, or any file naming a base. One level only, so the one base
+  a run records covers its whole lineage; overlay tools such as Kustomize allow chains, and this
+  project deliberately does not;
+- a base that is missing, or a file that is no scenario set;
+- a `variant_kind` nobody declared, and a misspelt key at the top level or in the stress block — a
+  file that names a base and declares no `variant_kind` reads as a sweep spec, and the refusal says how
+  a stress variant declares its kind;
+- a sweep spec given to the scenario-set run, and a variant given to a Profile Run, which reads its
+  global block from a scenario set and is given the base instead.
+
+Not here: the configuration directory does not list variants yet — a variant file among the
+scenario sets reads there as `not_a_config`.
+
+---
+
 ## ❌ Non-Cascading Parameters
 
 These parameters are **scenario-specific only** - no inheritance:
@@ -596,11 +714,21 @@ These parameters are **scenario-specific only** - no inheritance:
   "start_date": "2025-09-19",          // Scenario-specific
   "end_date": "2025-09-21",            // Scenario-specific
   "max_ticks": 4000,                   // Scenario-specific
-  "enabled": true                      // Scenario-specific
+  "enabled": true,                     // Scenario-specific
+  "warmup_from_run": "20261124_000501_ab12cd34", // start from that run's recorded warmup (#512)
+  "broker_config_document": "3f1d…"   // trade with that frozen broker configuration (#512)
 }
 ```
 
 **These are NOT overrides** - they define what the scenario tests!
+
+The last two are what a backtest of a live session's window reads instead of the archive's
+warmup and the broker's configuration file; the comparison of a session with its backtest writes
+them, and a hand-written set rarely needs them. `warmup_from_run` names a run that recorded
+`io/warmup_history.json` for the scenario's symbol, and the scenario starts from exactly those bars
+([Warmup History](architecture/warmup_history.md)). `broker_config_document` names a
+`broker_config_id` in the run-config store, and every scenario of that broker in the set must name
+the same one: a run trades one configuration per broker (`broker_config_sources_differ`).
 
 ### Set-Level Declarations
 
