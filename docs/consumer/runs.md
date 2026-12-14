@@ -63,7 +63,8 @@ the first.
 `config_snapshot` is the configuration's **file name** — the same name
 [the directory](/api/v1/docs/directory) addresses a file by. `config_id` is the registered identity
 of that file's **content** as it stood when the run started: two runs naming the same id were given
-the same file, and a changed file mints a new one. It is empty on a run that started before that
+the same file, and a changed file mints a new one. A stress variant run names the variant file, and
+its id covers the variant and its base together, so a changed base mints one too. It is empty on a run that started before that
 registry existed, and on one whose configuration could not be registered. The file itself is served
 by [config](/api/v1/docs/config).
 

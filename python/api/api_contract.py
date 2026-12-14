@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 72
+API_CONTRACT_VERSION = 73
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,11 +36,12 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    "order history: rejection_reason entries_held (a changed meaning of its third cause) — where the "
-    "start found a market buy of its own still working at the venue, the session follows that order: "
-    "its fill is booked as it comes, and the hold ends by itself once the order has ended with an "
-    "outcome the venue reported; every other cause of this kind still lasts until an operator lifts it",
-    "order events and execution stats: adopted and orders_adopted (a broadened meaning) — an order "
-    "taken over at a session's start can now also be such a market buy, not only a resting order",
+    "config: config (a broadened meaning) — for a stress variant run, a backtest given a file that "
+    "names a base scenario set and lays a stress test over it, the configuration is the variant file "
+    "with the base's whole content under base_scenario_set_content, so its scenarios are there and not "
+    "at the top",
+    "config, run header and runs: config_id (a broadened meaning) — for such a run, the id of the "
+    "variant and its base together: it moves when only the base changes; config_snapshot names the "
+    "variant file. Every other run is served as before",
 ]
 

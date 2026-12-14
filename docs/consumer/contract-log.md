@@ -33,6 +33,21 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 73 — 2026-12-14 (#674)
+
+A backtest can be given a stress variant — a small file that names a scenario set as its base and
+lays a stress test over every scenario of it — and such a run's configuration is the variant and its
+base together.
+
+- [Config](/api/v1/docs/config): **`config`** (a broadened meaning) — for a stress variant run, the
+  variant file with the base's whole content under `base_scenario_set_content`; its `scenarios` are
+  there, not at the top.
+- [Config](/api/v1/docs/config), the [run header](/api/v1/docs/run-header) and [runs](/api/v1/docs/runs):
+  **`config_id`** (a broadened meaning) — for such a run, the id of the variant and its base
+  together; it moves when only the base changes. `config_snapshot` names the variant file.
+
+Every other run is served as before. Two meanings broadened; nothing added or removed.
+
 ## Version 72 — 2026-12-06 (#652)
 
 A session whose start found a market buy of its own still working at the venue follows that order, and
@@ -104,30 +119,13 @@ session was there to book it.
 
 One value's meaning broadened; nothing added or removed.
 
-## Version 68 — 2026-11-24 (#605)
-
-A broker row says how its venue decides a resting order — the price that fires a stop, and what
-proves a resting limit filled — because the backtest and a dry run now simulate stops and limits
-that way.
-
-- [Broker](/api/v1/docs/broker): **`stop_trigger_basis`** (new) — `last`, the last traded price
-  (Kraken), or `bid_ask`, the quote: a sell stop on the bid, a buy stop on the ask (MT5).
-- [Broker](/api/v1/docs/broker): **`limit_fill_evidence`** (new) — `public_trade`, a public trade
-  through the limit's price, or `quote`, only the quote crossing it. The quote crossing a limit
-  fills it under both.
-
-**A row recorded before this contract** carries neither: null. Kraken data recorded before the
-collector kept the quote (before format 1.6.0) carries the trade as its quote; there stops and limits
-now follow the trade, as Kraken's do, so a backtest of that data can move.
-
-Two fields added; nothing changed or removed.
-
-## Versions 67 and earlier
+## Versions 68 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 68** — 2026-11-24 (#605): A broker row says how its venue decides a resting order — `stop_trigger_basis` (new: `last` or `bid_ask`, the price that fires a stop) and `limit_fill_evidence` (new: `public_trade` or `quote`, what proves a resting limit filled) on [broker](/api/v1/docs/broker); a row recorded before this contract carries neither.
 - **Version 67** — 2026-11-23 (#529): How long each of the five deepest drawdown periods took, the five over a deployment, and the account's drawdown on every state frame — `to_trough_s` and `duration_s` (new) on each entry of `account_drawdown_periods` in [portfolio](/api/v1/docs/portfolio), `account_drawdown_periods` and `drawdown_started_at` (new) on a row of [deployments](/api/v1/docs/deployments), and `account_drawdown_pct` (new) on [state frames](/api/v1/docs/state-frames) and the [recorded streams](/api/v1/docs/recorded-streams); a row with `logic_version` 23 or older carries no drawdown periods.
 - **Version 66** — 2026-11-23 (#529): The portfolio report lists the five deepest drawdown periods of a unit's account, not only the deepest — `account_drawdown_periods` (new) on a unit row of [portfolio](/api/v1/docs/portfolio), with `account_drawdown_periods_key` declaring that `rank` makes a row unique.
 - **Version 65** — 2026-11-23 (#632): A session also holds its entries while it cannot write its own record of its orders and trades — `rejection_reason: entries_held` on [order history](/api/v1/docs/order-history) has a second cause, its record could not be written; it keeps what it could not write in memory until it can.
