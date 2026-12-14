@@ -1,0 +1,11 @@
+{
+  "base_scenario_set": "backtesting/config_variant_base_test.json",
+  "variant_kind": "stress_variant",
+  "description": "Rejects every open of its base: the base's trades as they stand, under a venue that refuses them.",
+  "stress_test_config": {
+    "reject_open_order": {
+      "enabled": true,
+      "probability": 1.0
+    }
+  }
+}

@@ -25,6 +25,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.factory.broker_config_factory import BrokerConfigFactory
 from python.framework.store.broker_config_freeze import freeze_broker_config
 from python.framework.store.run_config_store import RunConfigStore
@@ -260,6 +261,48 @@ class TestTheIndexDescribesItsStore:
         rebuilt = store.get_index().entries()
         assert len(rebuilt) == 2
         assert all(e.source_name == '' for e in rebuilt)
+
+
+class TestAVariantIsRegisteredWithItsBase:
+    """
+    A variant run's source is the variant file and its base together (#674): one id names both and
+    moves when either changes, and the hashes say what the base decides and which data it runs.
+    """
+
+    _VARIANT = {'base_scenario_set': 'my_set.json', 'variant_kind': 'stress_variant',
+                'stress_test_config': {'reject_open_order': {'enabled': True, 'probability': 1.0}}}
+
+    @pytest.fixture
+    def variant(self, source) -> Path:
+        """A stress variant of the source set, beside it."""
+        return _write(source.parent / 'my_set_rejecting.json', self._VARIANT)
+
+    def test_its_frozen_source_holds_the_variant_and_its_base(self, store, source, variant):
+        entry = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+
+        assert store.read_frozen(entry.config_id, RunConfigKind.SCENARIO_SET) == {
+            **self._VARIANT, VARIANT_BASE_CONTENT_KEY: _BASE}
+        assert entry.source_name == 'my_set_rejecting.json'
+
+    def test_its_id_moves_when_only_the_base_changes(self, store, source, variant):
+        before = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+        changed = json.loads(json.dumps(_BASE))
+        changed['global']['strategy_config']['workers']['rsi']['period'] = 21
+        _write(source, changed)
+        after = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+
+        assert after.config_id != before.config_id
+        assert after.param_hash != before.param_hash
+        assert [v.config_id for v in store.history('my_set_rejecting.json').versions] == [
+            before.config_id, after.config_id]
+
+    def test_its_hashes_are_its_bases(self, store, source, variant):
+        as_variant = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+        as_base = store.register(source, RunConfigKind.SCENARIO_SET)
+
+        assert as_variant.config_id != as_base.config_id
+        assert (as_variant.param_hash, as_variant.scope_hash) == (
+            as_base.param_hash, as_base.scope_hash)
 
 
 class TestARunIsCountedAgainstItsConfiguration:

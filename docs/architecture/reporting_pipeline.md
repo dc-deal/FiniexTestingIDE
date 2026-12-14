@@ -383,7 +383,7 @@ Three consequences worth knowing before touching a figure here:
   SAFETY reading (measured against a configured baseline, `fixed` or `high_water_mark`).
   Each renders under its own label; merging them is the defect #497 removed.
 - **The ledger carries both.** `unrealized_pnl`, `final_equity` and `open_position_count` are
-  ledger columns, because a sweep ranking on `net_pnl` alone rates a variant still HOLDING a
+  ledger columns, because a sweep ranking on `net_pnl` alone rates a combination still HOLDING a
   winner below one that closed it — the same distortion the force-close caused in the other
   direction. Which KPI a sweep ranks on by default is #32's decision.
 

@@ -71,6 +71,9 @@ class OptimizationRunner:
         spec = self._spec_loader.load_spec(spec_file)
         # Fail-fast: an objective the ranking refuses would only show once every combination ran
         validate_sweep_objective(spec.objective)
+        # A sweep is a variant of its base, and a variant's base is a scenario set — never a stress
+        # variant or another sweep (#674)
+        self._scenario_loader.find_variant_base(Path(spec_file).name, spec.base_scenario_set)
         base = self._scenario_loader.load_config(spec.base_scenario_set)
         if not base.scenarios:
             raise ValueError(

@@ -19,7 +19,7 @@ A record, never a schema: nothing reads it back into a run. It names no run, tim
 runs given the same configuration name the same document.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.market_config_manager import MarketConfigManager
@@ -29,6 +29,7 @@ from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
     TradeSimulatorDefaults,
 )
+from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.types.run_purpose_types import RunPurpose
@@ -45,6 +46,7 @@ def render_scenario_set(
     features_beyond_venue: List[OrderFeature],
     robustness: RobustnessConfig,
     app_config: AppConfigManager,
+    variant: Optional[VariantBase] = None,
 ) -> Dict[str, Any]:
     """
     Render the configuration a backtest runs with.
@@ -55,13 +57,15 @@ def render_scenario_set(
         features_beyond_venue: The order features the set declares its venue need not hold
         robustness: The set-wide robustness block
         app_config: Application configuration
+        variant: The base a variant run derives from (#674) — a `variant` block names it, and a
+            scenario set given as it is carries none, so its document and its id stay what they were
 
     Returns:
         The rendered document, JSON-serialisable
     """
     market_config = MarketConfigManager()
     execution_defaults = app_config.get_scenario_execution_defaults()
-    return {
+    document = {
         'kind': RunConfigKind.SCENARIO_SET_RENDERED.value,
         'run_purpose': run_purpose.value,
         'features_beyond_venue': [feature.value for feature in features_beyond_venue],
@@ -80,6 +84,9 @@ def render_scenario_set(
             for scenario in scenarios
         },
     }
+    if variant is not None:
+        document['variant'] = variant.to_document()
+    return document
 
 
 def render_scenario(

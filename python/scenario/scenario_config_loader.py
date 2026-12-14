@@ -10,6 +10,11 @@ from typing import Any, Dict, List, Optional
 from python.configuration.app_config_manager import AppConfigManager
 from python.framework.bars.warmup_record_reader import read_warmup_record
 from python.framework.config_directory.config_directory_discovery import is_user_owned
+from python.framework.constants.scenario_set_constants import (
+    SCENARIO_SET_GLOBAL_SECTIONS,
+    VARIANT_KIND_KEY,
+    VARIANT_MARKER,
+)
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.store.broker_config_freeze import read_frozen_broker_config
 from python.framework.store.entry_members.run_entry_reader import RunEntryReader
@@ -19,6 +24,11 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
 from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
     TradeSimulatorDefaults,
+)
+from python.framework.types.config_types.config_variant_types import (
+    StressVariantSpec,
+    VariantBase,
+    VariantKind,
 )
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
@@ -43,8 +53,14 @@ from python.framework.utils.file_utils import create_directory
 from python.framework.utils.parameter_override_detector import ParameterOverrideDetector
 from python.framework.utils.time_utils import parse_datetime
 from python.framework.validators.config_name_validator import refuse_config_name_conflict
+from python.framework.validators.config_variant_validator import (
+    declared_variant_kind,
+    refuse_disallowed_blocks,
+    resolve_variant_base,
+)
 from python.scenario.generator.window_materializer import WindowMaterializer
 from python.scenario.scenario_cascade import ScenarioCascade
+from python.scenario.scenario_set_freezer import freeze_named_set
 from python.scenario.scenario_set_resolver import resolve_scenario_set_path
 
 vLog = get_global_logger()
@@ -70,10 +86,10 @@ _KNOWN_SCENARIO_SET_TOP_KEYS: frozenset = frozenset({
 # The sections `global` cascades into every scenario. Each section's own keys are checked
 # against its schema; without this, a misspelt SECTION read as absent and its whole block was
 # silently not applied.
-_KNOWN_GLOBAL_KEYS: frozenset = frozenset({
-    'strategy_config', 'execution_config', 'trade_simulator_config', 'stress_test_config',
-    'order_guard',
-})
+_KNOWN_GLOBAL_KEYS: frozenset = SCENARIO_SET_GLOBAL_SECTIONS
+# A stress variant's top level (#674): the model's fields, checked before the model so a misspelt
+# key is refused in the words every other unknown key is
+_KNOWN_STRESS_VARIANT_KEYS: frozenset = frozenset(StressVariantSpec.model_fields)
 
 
 def _declared_purpose(config: Dict[str, Any], config_path: Path) -> RunPurpose:
@@ -211,6 +227,10 @@ class ScenarioConfigLoader:
 
         with open(config_path, 'r') as f:
             config = json.load(f)
+
+        # A file that names a base scenario set is a variant of it (#674)
+        if VARIANT_MARKER in config:
+            return self._load_variant(config_path, config)
 
         run_purpose = _declared_purpose(config, config_path)
         features_beyond_venue = _declared_features_beyond_venue(config, config_path)
@@ -404,6 +424,68 @@ class ScenarioConfigLoader:
             features_beyond_venue=features_beyond_venue,
         )
 
+    def find_variant_base(self, file_name: str, base_name: str) -> Path:
+        """
+        Find the base scenario set a variant names, by the resolver any set a run is given goes
+        through, refusing a base that is a variant or no scenario set (#674).
+
+        Args:
+            file_name: The variant file's name — a sweep spec's included
+            base_name: The base as the variant names it
+
+        Returns:
+            The base file's path
+        """
+        return resolve_variant_base(file_name, base_name, self._resolve_path)
+
+    def _load_variant(self, config_path: Path, document: Dict[str, Any]) -> LoadedScenarioConfig:
+        """
+        Load a variant file: its base as the scenario set it is, with the variant laid over it (#674).
+
+        The variant's stress test is laid over every scenario after the cascade, the way a sweep
+        lays its grid values: it wins over the base's global and scenario blocks alike. The base is
+        frozen as it stands before the variant touches it, so the record names the base a backtest
+        of it would name. The run is named by the variant file, and its purpose is the base's.
+
+        Args:
+            config_path: The variant file
+            document: Its JSON
+
+        Returns:
+            The base's scenarios with the variant applied, naming the variant file and its base
+        """
+        file_name = config_path.name
+        kind = declared_variant_kind(document, file_name)
+        if kind is VariantKind.SWEEP:
+            # A file naming a base without a kind reads as a sweep spec, as it always has — so a
+            # stress variant whose kind key is missing or misspelt lands here, and is told so
+            raise ValueError(
+                f'{file_name} names a base scenario set and declares no {VARIANT_KIND_KEY}, so it is '
+                f'a sweep spec: a sweep runs with optimization_cli.py run, which expands its grid into '
+                f'one run per combination. A stress variant declares '
+                f'"{VARIANT_KIND_KEY}": "{VariantKind.STRESS_VARIANT.value}"')
+        refuse_disallowed_blocks(file_name, kind, document)
+        check_unknown_keys(f'{file_name} (top level)', document, _KNOWN_STRESS_VARIANT_KEYS)
+        spec = StressVariantSpec(**document)
+        check_unknown_keys(f'{file_name}.stress_test_config', spec.stress_test_config,
+                           _KNOWN_STRESS_TEST_KEYS)
+        base_path = self.find_variant_base(file_name, spec.base_scenario_set)
+        loaded = self.load_config(str(base_path))
+        frozen = freeze_named_set(loaded)
+        for scenario in loaded.scenarios:
+            scenario.stress_test_config = ScenarioCascade.merge_stress_test_config(
+                scenario.stress_test_config or {}, spec.stress_test_config) or None
+        loaded.variant = VariantBase(
+            variant_kind=kind, base_scenario_set=base_path.name, base_config_id=frozen.config_id,
+            base_rendered_config_id=frozen.rendered_config_id, freeze_failure=frozen.freeze_failure)
+        loaded.variant_base_path = base_path
+        loaded.config_path = config_path
+        loaded.scenario_set_name = config_path.stem
+        vLog.info(f'🧪 {kind.spoken_name().capitalize()} {file_name} of {base_path.name} — base '
+                  f'{(frozen.config_id or "—")[:12]}, rendered {(frozen.rendered_config_id or "—")[:12]}; '
+                  f'its stress_test_config laid over {len(loaded.scenarios)} scenario(s)')
+        return loaded
+
     def load_from_profiles(
         self,
         window_sets: List[WindowSet],
@@ -431,6 +513,11 @@ class ScenarioConfigLoader:
 
         with open(config_path, 'r') as f:
             config = json.load(f)
+
+        if VARIANT_MARKER in config:
+            raise ValueError(
+                f'{config_path.name} is a variant: a Profile Run reads its global configuration from '
+                f'a scenario set — name the set it derives from, {config[VARIANT_MARKER]}')
 
         run_purpose = _declared_purpose(config, config_path)
         features_beyond_venue = _declared_features_beyond_venue(config, config_path)

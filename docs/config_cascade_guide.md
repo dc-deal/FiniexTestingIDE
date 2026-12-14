@@ -11,10 +11,11 @@
 3. [Configuration Hierarchy](#-configuration-hierarchy)
 4. [The Cascade Chain](#-the-cascade-chain)
 5. [Cascading Parameters](#-cascading-parameters)
-6. [Non-Cascading Parameters](#-non-cascading-parameters)
-7. [Override Detection](#-override-detection)
-8. [Examples](#-examples)
-9. [Best Practices](#-best-practices)
+6. [Variants — a File Derived from a Scenario Set](#-variants--a-file-derived-from-a-scenario-set)
+7. [Non-Cascading Parameters](#-non-cascading-parameters)
+8. [Override Detection](#-override-detection)
+9. [Examples](#-examples)
+10. [Best Practices](#-best-practices)
 
 ---
 
@@ -31,6 +32,9 @@
 | `strategy_config.decision_logic_type` | 1 | global only | No |
 | `strategy_config.worker_instances` | 1 | global only | No |
 | Top-level properties (scenario_name, symbol, dates) | — | scenario only | N/A (scenario-specific) |
+
+A variant file lays one more layer over a whole set — a sweep's grid over `strategy_config`, a
+stress variant over `stress_test_config` — see [Variants](#-variants--a-file-derived-from-a-scenario-set).
 
 ---
 
@@ -64,7 +68,8 @@ loader merge logic, Pydantic schemas, known-key sets), re-run this suite first.
 
 Other cascade lanes (`trade_simulator_config`, `order_guard`, `stress_test_config`,
 `strategy_config.workers`) are not yet covered by dedicated tests and rely on E2E
-coverage in the simulation suites.
+coverage in the simulation suites. The variant layer above them has its own tests,
+`test_config_variants.py` in the same suite.
 
 ---
 
@@ -627,6 +632,72 @@ Order guard configuration cascades individually.
   "max_consecutive_rejections": 3      // ← FROM GLOBAL
 }
 ```
+
+---
+
+## 🧬 Variants — a File Derived from a Scenario Set
+
+A run often wants a scenario set as it is with one thing changed: its strategy parameters over a
+grid, or its scenarios under a stress test. A copy of the set does that, and then two files drift
+apart while nothing records which one the copy came from. A **variant** names its base set instead
+and changes only the sections its kind allows; everything else is read from the base.
+
+| Kind (`variant_kind`) | Changes | Run with |
+|---|---|---|
+| `sweep` — a sweep spec, which declares no kind | `strategy_config`: one grid value per combination | `optimization_cli.py run` — see [parameter_optimization_system.md](architecture/parameter_optimization_system.md) |
+| `stress_variant` | `stress_test_config`: laid over every scenario | the scenario-set run, given the variant file |
+
+A stress variant:
+
+```json
+{
+  "base_scenario_set": "my_eurusd_set.json",
+  "variant_kind": "stress_variant",
+  "description": "The base under a venue that refuses a third of the opens.",
+  "stress_test_config": {
+    "reject_open_order": { "enabled": true, "probability": 0.33 }
+  }
+}
+```
+
+It runs like any scenario set, `strategy_runner_cli.py run my_eurusd_set_stress.json`. A shipped
+example is `configs/scenario_sets/eurusd_3_windows_reference_stress_variant.json`, a stress
+variant of the reference set.
+
+**How it is laid over the base.** The base is loaded and cascaded as it stands. Then the variant's
+`stress_test_config` is merged into every scenario's, key by key, and wins — over the base's global
+block and over a scenario's own block alike, the way a sweep's grid value wins over both. A key the
+variant does not name keeps the base's value: a scenario that sets `seed: 7` keeps it under the
+variant above.
+
+**What the run records.** The run is named by the variant file: its run directory and its
+`config_snapshot` are the variant's. Its source is the variant and its base **together**: the
+run-config store freezes the variant file with the base's content embedded under
+`base_scenario_set_content`, and `config_id` is the id of that pair. Two runs with one `config_id`
+ran the same variant over the same base, and an edited base moves the id even where the variant
+file did not change. The store's row for it carries the base's `param_hash` and `scope_hash`, since
+a stress variant changes neither what the strategy decides nor which data runs, so the history of
+the variant file reads the same way a set's does. Its `run_purpose` is the base's. Its rendered
+document (`rendered_config_id`) carries a `variant` block naming the base by file name and
+by the two ids a backtest of the base records, `base_config_id` and `base_rendered_config_id`. Both
+are frozen in the run-config store when the variant is loaded — the load line in the console names
+both — so the record still names the base after its file changes. A set run as it is carries no `variant` block, and its rendered id is what
+it always was.
+
+**What is refused**, at load, before anything runs:
+- a section the kind does not allow — a stress variant that sets `strategy_config`;
+- a base that is itself a variant — a stress variant, a sweep spec, or any file naming a base. One level only, so the one base
+  a run records covers its whole lineage; overlay tools such as Kustomize allow chains, and this
+  project deliberately does not;
+- a base that is missing, or a file that is no scenario set;
+- a `variant_kind` nobody declared, and a misspelt key at the top level or in the stress block — a
+  file that names a base and declares no `variant_kind` reads as a sweep spec, and the refusal says how
+  a stress variant declares its kind;
+- a sweep spec given to the scenario-set run, and a variant given to a Profile Run, which reads its
+  global block from a scenario set and is given the base instead.
+
+Not here: the configuration directory does not list variants yet — a variant file among the
+scenario sets reads there as `not_a_config`.
 
 ---
 

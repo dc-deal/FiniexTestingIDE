@@ -67,7 +67,7 @@ identity), so those combinations reload instead of reusing the mount (#419 cold 
 
 | Field | Meaning |
 |---|---|
-| `base_scenario_set` | the scenario set the grid varies (resolved like any set: path → user algo dirs → `configs/scenario_sets/`) |
+| `base_scenario_set` | the scenario set the grid varies (resolved like any set: path → user algo dirs → `configs/scenario_sets/`). A sweep is a *variant* of it, so the base must be a scenario set — a stress variant or another sweep spec is refused before anything runs ([Variants](../config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set)) |
 | `grid` | dotted path → list of candidate values; expands to the Cartesian product |
 | `objective` | `RunSummary` currency KPI to rank by (default `net_pnl`). Must be a number a run cannot leave undefined — see below; `total_final_equity` ranks by what the accounts hold at the end |
 | `objective_currency` | required only when a run produces more than one account currency |
@@ -193,7 +193,7 @@ Read the whole directory back as one table.
   not be confused with the `None` an older fragment answers. It is written because it cannot be
   recovered afterwards: it describes the SEARCH, not any run in it, and a search leaves no other
   trace once it is over. It is the missing input to the Deflated Sharpe Ratio, which discounts a
-  result by how many attempts produced it — a variant picked as the best of 500 grid points is not
+  result by how many attempts produced it — a combination picked as the best of 500 grid points is not
   the evidence one picked out of 5 is. How many of those candidates actually reached the ledger is
   countable from the rows sharing the `sweep_id`, so the pair also says whether the search finished.
 - **A row can outlive its records, and it says so.** `records_pruned_at` is stamped when a prune

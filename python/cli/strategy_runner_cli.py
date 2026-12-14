@@ -124,7 +124,9 @@ def main():
     run_parser = subparsers.add_parser(
         'run', help='Run strategy test with specified scenario set')
     run_parser.add_argument(
-        'scenario_set', help='Scenario set config filename (e.g., eurusd_3_windows.json)')
+        'scenario_set', help='Scenario set config filename (e.g., eurusd_3_windows.json), or a '
+                             'stress variant of one (e.g., '
+                             'eurusd_3_windows_reference_stress_variant.json)')
     run_parser.add_argument(
         '--generator-profile',
         type=str,

@@ -20,6 +20,7 @@ populated before the app worked would be a store that can lock the app out.
 from pathlib import Path
 from typing import List, Optional
 
+from python.framework.config_directory.config_directory_builder import names_a_base
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.run_config_types import RunConfigKind
 
@@ -67,7 +68,9 @@ def resolve_scenario_set_path(
             continue
         for p in algo_dir.rglob(filename):
             # Warm the index with what the walk cost, so the next caller does not pay it again.
-            if store is not None:
+            # Not with a variant: it is registered with its base or not at all, so its history
+            # holds no version without one — the run that uses it registers the two (#674)
+            if store is not None and not names_a_base(p):
                 store.register(p, RunConfigKind.SCENARIO_SET)
             return p
 

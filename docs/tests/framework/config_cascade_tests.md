@@ -28,12 +28,15 @@ The `tests/framework/config/` suite holds complementary test files:
   and one without the field predates external data; no scenario set's window or warmup reaches
   an external file of the LOCAL archive. Where the archive holds no external data there is
   nothing to reach, and the scenario-set case skips saying so.
+- **`test_config_variants.py`** — a file derived from a scenario set (#674). See
+  [Configuration variants](#test_config_variantspy--a-file-derived-from-a-scenario-set) below.
 
 | Item | Value |
 |---|---|
 | Suite path | [tests/framework/config/](../../../tests/framework/config/) |
 | Cascade fixtures | [tests/fixtures/scenario_sets/cascade/](../../../tests/fixtures/scenario_sets/cascade/) |
 | Loader-coverage fixture | [tests/fixtures/autotrader_profiles/loader_coverage/](../../../tests/fixtures/autotrader_profiles/loader_coverage/) |
+| Variant fixtures | [config_variant_base_test.json](../../../configs/scenario_sets/backtesting/config_variant_base_test.json) (the base) · [tests/fixtures/config_variants/](../../../tests/fixtures/config_variants/) (its stress variant) |
 | Pytest mark | `framework` (auto-applied via path) |
 | Cascade doc | [config_cascade_guide.md](../../config_cascade_guide.md) — cascade architecture |
 | user_configs/ doc | [user_configs_override_system.md](../../user_configs_override_system.md) — content-merge vs file-replace, list_merge_keys |
@@ -327,3 +330,21 @@ a store or a workspace file added later is covered the moment it exists.
 The two store tests run in a subprocess on purpose: the session's own isolation fixtures patch the
 getters this file has to see unpatched. The suite itself clears `FINIEX_DATA_HOME` at start
 (`tests/conftest.py`), so a home named in a developer's shell never receives a test's records.
+
+## `test_config_variants.py` — a file derived from a scenario set
+
+A variant names a scenario set as its base and changes only the sections its kind allows: a sweep
+spec its strategy, a stress variant its stress test (#674). The danger is a variant that quietly
+changes more than its kind says, or a run that cannot name the base it came from. The base is a
+shipped fixture set of two short USDJPY windows, the second with a stress block of its own; its
+stress variant rejects every open. Variants built to be refused are written into `tmp_path` per
+test.
+
+| Group | What it pins |
+|------|-------------|
+| `TestEveryKindDeclaresItsSections` | every kind declares sections a scenario set cascades and has its file model; a stress variant file's model holds exactly its kind's sections, a sweep spec's none (its grid reaches its section); the stress variant and a sweep combination, applied to the base, change nothing outside their kind's sections — the declaration held in both directions; no kind run as one backtest of its base may change the strategy, since its record carries the base's `param_hash`; a file is read as the kind it is, a sweep spec as a sweep |
+| `TestAStressVariantRunsItsBase` | the stress block is laid over every scenario and wins key by key, a base scenario's own seed kept; the run is named by the variant file and keeps its base's purpose; the base is named by the two ids a backtest of it records, both frozen in the run-config store; the rendered document carries the `variant` block, and a set run as it is carries none |
+| `TestARefusedVariant` | a section the kind does not allow; a base that is a stress variant, a sweep spec or a variant of a kind nobody declared; a base that is missing or no scenario set; an undeclared `variant_kind`, and a misspelt `variant_kind` key told how to declare it; a misspelt top-level or stress key; a sweep spec given to the single run; a variant given to a Profile Run; a sweep whose base is a variant, missing or no scenario set |
+| `TestAStressVariantRun` | the scenario-set runner runs a variant file as it runs a set; the base and its variant run as short backtests: the base trades and has nothing rejected, the variant executes nothing and has its opens rejected; the variant's header names the variant file, and its `config_id` is the variant and its base together, frozen as one document; its row in the run-config store carries the base's `param_hash` and `scope_hash`; its frozen `variant` block names exactly the ids the base's own run recorded |
+| `TestTheResolverWalksToAVariantWithoutRegisteringIt` | a set the resolver finds by walking an algo folder is registered, a variant it finds is not — a variant enters the store's history only with its base, when a run registers the two |
+

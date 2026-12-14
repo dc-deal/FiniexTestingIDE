@@ -52,6 +52,15 @@ Stress tests are configured via `stress_test_config` in scenario JSON files. The
 - Omitted fields inherit from global
 - Example: global sets `seed: 999`, scenario overrides only `probability: 0.5` → seed stays 999
 
+### A Set Under Stress Without a Copy — the Stress Variant
+
+To run an existing scenario set under a stress test, name it as the base of a stress variant
+rather than copying it: a file with `base_scenario_set`, `"variant_kind": "stress_variant"` and a
+`stress_test_config`, which is laid over every scenario of the base and wins over both of its
+levels, key by key. The run is named by the variant, and its record names the base it came from.
+A shipped example is `configs/scenario_sets/eurusd_3_windows_reference_stress_variant.json`.
+How it is laid over the base and what is refused: [Variants](config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set).
+
 ## Available Stress Tests
 
 ### `reject_open_order`

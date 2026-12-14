@@ -90,7 +90,7 @@ Over several accounts the trio is the deepest account's, never a sum.
 never folded in.
 
 The separation matters most to anything that ranks runs. A ranking on `net_pnl` alone puts a
-variant still **holding** a winner below one that closed it — the same distortion in the other
+run still **holding** a winner below one that closed it — the same distortion in the other
 direction as closing every position at the run's end would cause.
 
 ## One account's figure, and the sum beside it

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.framework.types.config_types.backtesting_config_types import TradeSimulatorDefaults
+from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
     RobustnessRole,
@@ -212,6 +213,27 @@ class LoadedScenarioConfig:
     run_purpose: RunPurpose = RunPurpose.REGULAR
     # The order features the set declares its venue need not hold (#625).
     features_beyond_venue: List[OrderFeature] = field(default_factory=list)
+    # The base a variant file derives from (#674); None for a scenario set given as it is
+    variant: Optional[VariantBase] = None
+    # Where that base was found: the run registers it with the variant file, as one source (#674).
+    # Kept apart from `variant`, whose block the rendered document records and which names no path
+    variant_base_path: Optional[Path] = None
+
+
+@dataclass(frozen=True)
+class FrozenSetIds:
+    """A named scenario set's two ids, frozen without counting a run (#628, #674)."""
+    # The set file's content id — the `config_id` a backtest of it records. None where the file
+    # could not be read again
+    config_id: Optional[str]
+    # Its rendered document's id — the `rendered_config_id` a backtest of it records. None where
+    # the set could not be rendered
+    rendered_config_id: Optional[str]
+    # Whether the rendered document is in the run-config store — its id is computed before the store
+    # is touched, so a store that cannot be written leaves it named and unfrozen
+    rendered_frozen: bool = False
+    # What could not be frozen in the run-config store, and why; empty where everything was
+    freeze_failure: str = ''
 
 
 @dataclass

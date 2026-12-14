@@ -1440,7 +1440,9 @@ class RunConfigSnapshot(BaseModel):
     because every other route on this API answers with a model, and because a consumer comparing
     two runs wants the difference in the VALUES rather than in the whitespace. It is the SOURCE
     the run was given; what an AutoTrader session ran with is the rendered profile its header
-    names under `rendered_config_id` (#547), which this route does not serve.
+    names under `rendered_config_id` (#547), which this route does not serve. A stress variant
+    run's source is the variant file with its base embedded under `base_scenario_set_content`
+    (#674), so one `config_id` names the two.
     """
     run_id: str
     # The file name the run's header DECLARED, which is not always a configuration the store
@@ -1685,7 +1687,7 @@ class RunSummaryCurrency(BaseModel):
     winning_trades: int
     losing_trades: int
     # #492 — realised and valued, kept apart. A sweep that ranks on net_pnl alone puts a
-    # variant still HOLDING a winner below one that closed it, which is the same distortion
+    # combination still HOLDING a winner below one that closed it, which is the same distortion
     # the force-close used to cause in the other direction.
     unrealized_pnl: float = 0.0
     # The closing equity of ONE account — a booking period's always, the run's only when it has

@@ -1357,6 +1357,16 @@ on a value: the new code does not reproduce itself there, so one run of it says 
 it would do after the deploy. Ends the comparison with exit 3, as a difference does. See
 [Comparing Two Code Stands Before a Deploy](user_guides/behaviour_comparison_guide.md).
 
+**variant** (`base_scenario_set`, `variant_kind`) — A configuration file that names a scenario set
+as its base and changes only the sections its kind allows; everything else is read from the base.
+A *sweep* spec is one kind and changes `strategy_config`; a **stress variant** lays a
+`stress_test_config` over every scenario of its base and runs as one backtest named by the variant
+file. Its run's source is the variant and the base together — the base embedded under
+`base_scenario_set_content` — so its `config_id` names the pair. A variant's base is always a
+scenario set, never another variant. Not a *combination*,
+which is one of a sweep's runs. See [Configuration
+Cascade](config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set).
+
 **venue** — The real marketplace behind a broker entry: Kraken, an MT5 broker.
 
 **venue account** — The account as its venue reported it to a live session: what it held at the

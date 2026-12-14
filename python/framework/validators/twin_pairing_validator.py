@@ -16,19 +16,15 @@ session that runs under a stress test itself. The symbol is not compared: the co
 holds it neutral.
 """
 
-import json
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.configuration.market_config_manager import MarketConfigManager
 from python.configuration.optimization_config_loader import OptimizationConfigLoader
+from python.framework.config_directory.config_directory_builder import variant_kind_of
 from python.framework.constants.composite_constants import MARKET_MODEL_PATHS
-from python.framework.exceptions.file_lock_errors import FileLockHeldError
 from python.framework.logging.scenario_logger import ScenarioLogger
-from python.framework.store.abstract_store_index import SESSION_INDEX_LOCK_WAIT_S
-from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.composite_types import (
     CompositeDocument,
@@ -36,10 +32,8 @@ from python.framework.types.composite_types import (
     TwinPairing,
     TwinPairingState,
 )
-from python.framework.types.config_types.robustness_config_types import RobustnessConfig
-from python.framework.types.run_config_types import RunConfigKind
+from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.types.run_purpose_types import RunPurpose
-from python.framework.types.scenario_types.scenario_set_types import LoadedScenarioConfig
 from python.framework.types.validation_types import Severity, ValidationDomain, ValidationFinding
 from python.framework.utils.composite_key_builder import (
     document_leaves,
@@ -47,10 +41,10 @@ from python.framework.utils.composite_key_builder import (
     leaf_changes,
     strategy_part_of,
 )
-from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
 from python.framework.validators.carry_over_configuration_validator import shown_value
-from python.scenario.rendered_scenario_set_builder import render_scenario, render_scenario_set
+from python.scenario.rendered_scenario_set_builder import render_scenario
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
+from python.scenario.scenario_set_freezer import freeze_named_set
 
 # Where a profile names its backtest — said in every line that asks for one
 _DECLARATION = 'deployment.tested_by'
@@ -162,10 +156,12 @@ def compare_twin(tested_by: Optional[str],
         return _not_checked(tested_by, _unreadable_reason(tested_by),
                             reason_detail=_error_text(error), session_strategy=session_strategy)
     set_path = str(loaded.config_path)
-    set_config_id, set_rendered_config_id, freeze_failure = _frozen_set_ids(loaded)
+    frozen = freeze_named_set(loaded)
+    # The record names a rendered document only where the store holds it
     read = {'set_path': set_path, 'session_strategy': session_strategy,
-            'set_config_id': set_config_id, 'set_rendered_config_id': set_rendered_config_id,
-            'freeze_failure': freeze_failure}
+            'set_config_id': frozen.config_id,
+            'set_rendered_config_id': frozen.rendered_config_id if frozen.rendered_frozen else None,
+            'freeze_failure': frozen.freeze_failure}
     if loaded.features_beyond_venue:
         features = ', '.join(feature.value for feature in loaded.features_beyond_venue)
         return _not_checked(tested_by, f'the named set allows order features beyond its venue '
@@ -202,53 +198,6 @@ def compare_twin(tested_by: Optional[str],
                        set_strategy=set_strategy,
                        changes=tuple(leaf_changes(set_values, session_values, session_rules)),
                        left_out=tuple(left_out), **read)
-
-
-def _frozen_set_ids(loaded: LoadedScenarioConfig) -> Tuple[Optional[str], Optional[str], str]:
-    """
-    Name the named set by its content, and freeze its file and its rendered document in the
-    run-config store.
-
-    The content id is computed from the file before the store is touched — the same fingerprint a
-    backtest of the set records — so the join key survives a store that cannot be written. Registered
-    without counting a run: no backtest of the set ran here, and its run count is the number of
-    backtests that did. A store that cannot be written, or a set that cannot be rendered, leaves
-    the rendered id unnamed, says why, and never fails the start.
-
-    Args:
-        loaded: The named set, loaded
-
-    Returns:
-        The set file's content id (None where the file could not be read again), its rendered
-        document's id (None where not frozen), and what could not be frozen and why (empty where
-        everything was)
-    """
-    set_file = Path(loaded.config_path)
-    try:
-        set_config_id = generate_config_fingerprint(json.loads(set_file.read_text(encoding='utf-8')))
-    except (OSError, ValueError) as error:
-        return None, None, f'its file could not be read again ({_error_text(error)})'
-    try:
-        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
-        store.set_index_lock_wait_s(SESSION_INDEX_LOCK_WAIT_S)
-    except (OSError, ValueError, KeyError) as error:
-        return set_config_id, None, (f'the run-config store could not be opened '
-                                     f'({_error_text(error)})')
-    failures: List[str] = []
-    try:
-        set_config_id = store.register(set_file, RunConfigKind.SCENARIO_SET).config_id
-    except (OSError, ValueError, KeyError, FileLockHeldError) as error:
-        failures.append(f'its file was not frozen ({_error_text(error)})')
-    try:
-        document = render_scenario_set(loaded.scenarios, loaded.run_purpose,
-                                       loaded.features_beyond_venue,
-                                       loaded.robustness or RobustnessConfig(), AppConfigManager())
-        set_rendered_config_id = store.register_document(
-            document, RunConfigKind.SCENARIO_SET_RENDERED).config_id
-    except Exception as error:
-        set_rendered_config_id = None
-        failures.append(f'its rendered document was not frozen ({_error_text(error)})')
-    return set_config_id, set_rendered_config_id, '; '.join(failures)
 
 
 def _market_model(document: Dict[str, Any], document_kind: CompositeDocument) -> Tuple[str, ...]:
@@ -300,8 +249,8 @@ def _error_text(error: Exception) -> str:
 def _is_sweep_spec(tested_by: str) -> bool:
     """
     Whether a name the scenario loader refused is a sweep spec, found where a sweep spec is
-    found — told apart by the base scenario set it names, so a sweep spec with a fault is still a
-    sweep.
+    found — told apart by the base scenario set it names and the kind it declares (none), so a sweep
+    spec with a fault is still a sweep and a stress variant is none.
 
     Args:
         tested_by: The file as the profile names it
@@ -310,11 +259,7 @@ def _is_sweep_spec(tested_by: str) -> bool:
         True for a sweep spec
     """
     path = OptimizationConfigLoader().resolve_spec_path(tested_by)
-    try:
-        document = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return False
-    return isinstance(document, dict) and 'base_scenario_set' in document
+    return variant_kind_of(path) is VariantKind.SWEEP
 
 
 def _not_checked(

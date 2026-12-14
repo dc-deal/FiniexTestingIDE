@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.store.run_config_index import FROZEN_SUBDIR, RunConfigIndex
 from python.framework.types.run_config_types import (
     RunConfigEntry,
@@ -75,7 +76,8 @@ class RunConfigStore:
         """
         self._index.set_lock_wait_s(wait_s)
 
-    def register(self, source: Path, kind: RunConfigKind) -> RunConfigEntry:
+    def register(self, source: Path, kind: RunConfigKind,
+                 base: Optional[Path] = None) -> RunConfigEntry:
         """
         Record what a file currently holds, freezing its content if that content is new.
 
@@ -83,9 +85,16 @@ class RunConfigStore:
         writes no second copy and only moves `last_seen`. A changed file mints a new id and lands
         beside its predecessor, which is what turns the index into a history.
 
+        A variant is registered WITH its base (#674): the base's content is embedded under its own
+        key, so one id names the variant and the base together and moves when either changes, and
+        the frozen copy holds both. The row's `param_hash` and `scope_hash` are the base's, because
+        a variant that runs here changes neither what the algo decides nor which data runs — its
+        kind allows it no strategy and no scenarios. The source columns stay the variant file's.
+
         Args:
             source: The config file as it was found
             kind: Which pipeline it starts
+            base: The scenario set a variant file derives from; None for any other file
 
         Returns:
             The entry for the content this file now holds
@@ -100,6 +109,11 @@ class RunConfigStore:
         # instant its own source read began.
         stat = source.stat()
         raw = json.loads(source.read_text(encoding='utf-8'))
+        # What decides and which data runs: the file itself, or a variant's base
+        hashed = raw
+        if base is not None:
+            hashed = json.loads(base.read_text(encoding='utf-8'))
+            raw = {**raw, VARIANT_BASE_CONTENT_KEY: hashed}
         config_id = generate_config_fingerprint(raw)
         now = datetime.now(timezone.utc)
 
@@ -123,8 +137,8 @@ class RunConfigStore:
                 # the one the history reads, and re-registering an unchanged file must not move it.
                 first_seen=known.first_seen if known else now,
                 last_seen=now,
-                param_hash=param_hash_of(raw),
-                scope_hash=_scope_hash(raw) if kind is RunConfigKind.SCENARIO_SET else None,
+                param_hash=param_hash_of(hashed),
+                scope_hash=_scope_hash(hashed) if kind is RunConfigKind.SCENARIO_SET else None,
                 run_count=known.run_count if known else 0,
             )
             self._index.upsert(entry)

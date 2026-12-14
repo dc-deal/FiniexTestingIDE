@@ -431,6 +431,11 @@ the rebuild finds every frozen copy while leaving `source_name` empty, because `
 `source_path` were observations made at registration and exist nowhere else. The rebuild says so
 by leaving them blank rather than inventing them.
 
+**A variant is registered with its base** (#674). A stress variant run's source is the variant
+file and its base together: the frozen copy holds both, the base under its own key; the id moves
+when only the base changes, and both versions stand in the variant file's history; the row's
+`param_hash` and `scope_hash` are the base's own, while its `config_id` is not.
+
 **A document without a file is frozen by content** (#547) — the rendered profile and the broker
 configuration an AutoTrader session records at its start. The same document is one entry and one
 copy in its own subdirectory; a changed one mints a new id; a source kind is refused from content;

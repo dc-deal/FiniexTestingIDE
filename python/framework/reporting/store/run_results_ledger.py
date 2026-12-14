@@ -68,7 +68,7 @@ LEDGER_COLUMNS: List[str] = [
     # rows and `sum()` would count one decline several times.
     'max_equity', 'account_max_drawdown_pct',
     # #492 — realised (net_pnl) and valued (final_equity) side by side. A ranking on
-    # net_pnl alone rates a variant still HOLDING a winner below one that closed it, and
+    # net_pnl alone rates a combination still HOLDING a winner below one that closed it, and
     # a run end no longer closes anything. Appended, so older fragments stay readable.
     'unrealized_pnl', 'final_equity', 'open_position_count',
     'total_fees', 'total_trades', 'winning_trades', 'losing_trades',
