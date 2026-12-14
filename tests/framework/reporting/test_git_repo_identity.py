@@ -33,6 +33,7 @@ from python.framework.utils.git_info_utils import (
     commits_agree,
     get_framework_root,
     get_git_commit,
+    get_git_describe,
     get_git_info,
     get_repo_commit_history,
     get_repo_patch,
@@ -203,6 +204,16 @@ class TestTheFrameworkRootIsTheCodesOwn:
 
         assert commit == run_git(self._code_checkout(), 'rev-parse', '--short', 'HEAD')
         assert commit != run_git(elsewhere, 'rev-parse', '--short', 'HEAD')
+
+    def test_the_description_is_the_code_checkouts_not_the_cwds(self, tmp_path, monkeypatch):
+        elsewhere = make_repo(tmp_path / 'elsewhere', {'a.py': 'A = 1\n'})
+        run_git(elsewhere, 'tag', 'v0.0.1')
+        monkeypatch.chdir(elsewhere)
+
+        description = get_git_describe()
+
+        assert description == run_git(self._code_checkout(), 'describe', '--tags')
+        assert description != 'v0.0.1'
 
 
 class TestNoGitIsUnknownNeverAnError:
@@ -480,6 +491,7 @@ class TestTheReadsAreRunAtMostOncePerProcess:
             'list_repo_files': lambda: list_repo_files(str(repo), '.'),
             'get_repo_commit_history': lambda: get_repo_commit_history(str(repo)),
             'get_git_commit': get_git_commit,
+            'get_git_describe': get_git_describe,
             'get_git_info': get_git_info,
         }
         for read in reads.values():

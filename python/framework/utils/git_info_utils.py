@@ -129,6 +129,29 @@ def get_git_commit() -> Optional[str]:
     return None
 
 
+@lru_cache(maxsize=1)
+def get_git_describe() -> Optional[str]:
+    """
+    Name THIS repository's checked-out commit by its nearest release tag (`git describe --tags`).
+
+    `v1.6.0` on a release tag; `v1.5.0-102-g61a19ad7` for the 102nd commit after it. Addressed
+    and cached like `get_git_commit`.
+
+    Returns:
+        The description, or None if git is unavailable, not in a repo, or no tag is reachable
+    """
+    root = get_framework_root()
+    if root is None:
+        return None
+    try:
+        result = _git(root, ['describe', '--tags'])
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        pass
+    return None
+
+
 def drop_untracked_under(status_lines: List[str], directory: str) -> List[str]:
     """
     Remove untracked entries that live under one directory.
@@ -890,6 +913,7 @@ def clear_git_caches() -> None:
     leaves the others holding the fake.
     """
     get_git_commit.cache_clear()
+    get_git_describe.cache_clear()
     get_git_info.cache_clear()
     git_available.cache_clear()
     get_framework_root.cache_clear()
