@@ -646,8 +646,9 @@ class ScenarioDataValidator:
         """
         errors = []
 
-        # Get actual loaded tick range
-        tick_data = scenario_package.ticks.get(scenario.name)
+        # Get actual loaded tick range — the package holds its ticks under the scenario's
+        # symbol, never under its name (ProcessDataPackage.ticks)
+        tick_data = scenario_package.ticks.get(scenario.symbol)
         if not tick_data:
             # No ticks loaded - cannot validate stretch
             return errors
@@ -704,7 +705,7 @@ class ScenarioDataValidator:
         if not report:
             return errors
 
-        tick_data = scenario_package.ticks.get(scenario.name)
+        tick_data = scenario_package.ticks.get(scenario.symbol)
         if not tick_data:
             # No ticks loaded - cannot validate stretch
             return errors

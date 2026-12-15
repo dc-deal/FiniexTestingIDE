@@ -321,8 +321,8 @@ class TestTheGapChecksSearchTheReport:
         inside_large = _gap_at(GAP_T + timedelta(hours=2), 300, GapCategory.LARGE)
         inside_short = _gap_at(GAP_T + timedelta(hours=9), 10, GapCategory.SHORT)
         across_the_end = _gap_at(last - timedelta(hours=1), 300, GapCategory.LARGE)
-        scenario = SimpleNamespace(name='scenario_1')
-        package = SimpleNamespace(ticks={'scenario_1': object()})
+        scenario = SimpleNamespace(name='scenario_1', symbol='ETHUSD')
+        package = SimpleNamespace(ticks={'ETHUSD': object()})
 
         with patch('python.framework.validators.scenario_data_validator.'
                    'time_range_from_transport_ticks', return_value=(first, last)):
@@ -331,6 +331,25 @@ class TestTheGapChecksSearchTheReport:
 
         assert len(errors) == 1
         assert inside_large.gap_start.strftime('%Y-%m-%d %H:%M:%S') in errors[0]
+
+    def test_the_stretch_is_read_under_the_symbol_not_the_scenario_name(self):
+        """
+        The data preparator keys a package's ticks by the scenario's symbol, and a scenario is
+        named apart from it. Read under the name, the check found no ticks and returned no
+        error, so a window holding a refused gap ran in every real backtest.
+        """
+        moderate = _gap_at(GAP_T + timedelta(hours=2), 52, GapCategory.MODERATE)
+        scenario = SimpleNamespace(name='ETHUSD_w2', symbol='ETHUSD')
+        package = SimpleNamespace(ticks={'ETHUSD': object()})
+
+        with patch('python.framework.validators.scenario_data_validator.'
+                   'time_range_from_transport_ticks',
+                   return_value=(GAP_T, GAP_T + timedelta(days=1))):
+            errors = _gap_validator()._validate_tick_stretch(
+                scenario, _gap_report(moderate), package)
+
+        assert len(errors) == 1
+        assert 'MODERATE gap detected in tick stretch' in errors[0]
 
 
 class TestAStartInsideAnAdmittedGap:
@@ -391,8 +410,8 @@ class TestAGapInTheVenueSHistory:
     SEAM = GAP_T + timedelta(days=30)
 
     def _stretch_errors(self, *gaps: Gap, origin_read: bool = True):
-        scenario = SimpleNamespace(name='scenario_1')
-        package = SimpleNamespace(ticks={'scenario_1': object()})
+        scenario = SimpleNamespace(name='scenario_1', symbol='ETHUSD')
+        package = SimpleNamespace(ticks={'ETHUSD': object()})
         first, last = GAP_T - timedelta(days=1), GAP_T + timedelta(days=60)
         report = _gap_report(*gaps, collected_since=self.SEAM if origin_read else None)
         with patch('python.framework.validators.scenario_data_validator.'
