@@ -15,6 +15,7 @@ that slot, or the logic never trades again; one that is still on its way must no
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import List, Optional
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -298,3 +299,27 @@ def test_the_partial_close_is_sized_on_the_symbol_s_lot_grid(
 
     assert api.closed_lots == [expected]
     assert logic.get_state_snapshot()['partial_done'] == ['pos_1']
+
+
+def test_a_hold_below_the_capital_floor_is_logged_once_and_its_end_once(tmp_path):
+    """Below min_entry_capital no entry goes out, and the log says why — once, not per tick."""
+    logic = _logic(tmp_path)
+    logic.min_entry_capital = 20.0
+    api = _FakeTradingApi([])
+    logic.set_trading_api(api)
+    logic.logger = MagicMock()
+    capital = {'free': 14.2}
+    api.get_free_entry_capital = lambda symbol, direction: capital['free']
+
+    logic.execute_decision(_buy(), _tick(100.0))
+    logic.execute_decision(_buy(), _tick(100.0))
+    assert api.sent == []
+    held = [c.args[0] for c in logic.logger.info.call_args_list if 'Entries held' in c.args[0]]
+    assert held == ['Entries held: free entry capital 14.20 is below min_entry_capital 20.00; '
+                    'no entry opens until it is back']
+
+    capital['free'] = 25.0
+    logic.execute_decision(_buy(), _tick(100.0))
+    assert api.sent == [OrderType.LIMIT]
+    resumed = [c.args[0] for c in logic.logger.info.call_args_list if 'Entries resume' in c.args[0]]
+    assert resumed == ['Entries resume: free entry capital 25.00 is back at min_entry_capital 20.00']

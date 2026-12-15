@@ -102,7 +102,7 @@ backtest settles those closes at its last quote — through the real event loop.
 The logic driven tick by tick through its public surface — levels and initial risk handed in
 through `restore_state`, three ticks through `execute_decision`, the stop read back through
 `get_state_snapshot` — against a stand-in trading API. No batch, no data. The same pass tracks the
-one entry the logic allows at a time, and two tests pin when it lets go of that slot; two more pin what a re-price does to the levels, and one the size of the partial close.
+one entry the logic allows at a time, and two tests pin when it lets go of that slot; two more pin what a re-price does to the levels, one the size of the partial close, and one what a hold below the capital floor writes to the log.
 
 | Test | Description |
 |---|---|
@@ -113,6 +113,7 @@ one entry the logic allows at a time, and two tests pin when it lets go of that 
 | `test_a_refused_re_price_leaves_the_levels_and_is_not_sent_again` | a re-price the venue refuses leaves the own levels where they were and goes out once, not on every pass |
 | `test_an_accepted_re_price_moves_the_levels_with_the_order` | an accepted re-price moves the own levels with the order |
 | `test_the_partial_close_is_sized_on_the_symbol_s_lot_grid` | at 1.1 R the partial close sends half the original lots, rounded down onto the symbol's grid: 0.002 of a 0.004 ETH position and 0.015 of 0.03 on Kraken's grid, 0.01 of 0.03 on MT5's; in both account models |
+| `test_a_hold_below_the_capital_floor_is_logged_once_and_its_end_once` | below `min_entry_capital` no entry goes out and one line says why; a second armed tick adds none; back above the floor the entry goes out and one line says so |
 
 ## Running the Tests
 

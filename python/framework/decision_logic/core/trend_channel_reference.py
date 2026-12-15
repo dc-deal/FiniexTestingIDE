@@ -147,6 +147,9 @@ class TrendChannelReference(AbstractDecisionLogic):
         self._initial_risk: Dict[str, float] = {}
         # position_ids that already had their partial-close rung executed
         self._partial_done: set = set()
+        # True while entries are held below min_entry_capital — logged once when the hold
+        # begins and once when it ends, never on every armed tick
+        self._capital_hold: bool = False
         # Own stop and target per position (#625) — set under the entry order's id at
         # submission, trailed by `_maybe_trail`; the seed distances follow the band, for a
         # position that arrives without levels (read back after a restart that kept no state)
@@ -725,8 +728,20 @@ class TrendChannelReference(AbstractDecisionLogic):
                 return None
 
         # Entry capital — what this account can actually commit, per account model (#502)
-        if self.trading_api.get_free_entry_capital(symbol, direction) < self.min_entry_capital:
+        free_capital = self.trading_api.get_free_entry_capital(symbol, direction)
+        if free_capital < self.min_entry_capital:
+            if not self._capital_hold:
+                self._capital_hold = True
+                self.logger.info(
+                    f'Entries held: free entry capital {free_capital:.2f} is below '
+                    f'min_entry_capital {self.min_entry_capital:.2f}; no entry opens until it '
+                    f'is back')
             return None
+        if self._capital_hold:
+            self._capital_hold = False
+            self.logger.info(
+                f'Entries resume: free entry capital {free_capital:.2f} is back at '
+                f'min_entry_capital {self.min_entry_capital:.2f}')
 
         entry_price = decision.outputs['entry_price']
         stop_loss = decision.outputs['stop_loss']
