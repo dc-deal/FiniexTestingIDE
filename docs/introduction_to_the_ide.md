@@ -99,6 +99,8 @@ around that way:
 Every AutoTrader profile names the backtest that tested it — after a sweep, the confirmation — in
 `deployment.tested_by`, and each start holds its strategy against that backtest
 ([The backtest a deployment names](autotrader/autotrader_configuration.md#the-backtest-a-deployment-names--tested_by)).
+One CORE strategy ships the whole way, file by file
+([The whole chain](user_guides/trend_channel_reference_guide.md#the-whole-chain--from-backtest-to-real-money)).
 After a stretch with real money, a backtest of exactly that period measures how far the two parted
 ([Divergence Report](user_guides/divergence_report_guide.md)).
 
@@ -112,7 +114,7 @@ user_algos/my_strategy/
 ├── my_strategy_logic.py
 ├── my_strategy_worker.py
 ├── my_strategy_backtest.json · my_strategy_grid.json · my_strategy_confirmation.json
-└── my_strategy_rehearsal.json · my_strategy_dry_run.json · my_strategy_live.json
+└── my_strategy_rehearsal.json · my_strategy_dry_run.json · my_strategy_production.json
 ```
 
 ## What every run leaves behind

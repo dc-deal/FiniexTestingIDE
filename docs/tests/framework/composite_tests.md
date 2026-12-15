@@ -102,3 +102,14 @@ renderings: a mock profile, and its own strategy written into a scenario set loa
 - **What the run keeps:** the named set's file and rendered document are frozen without counting a
   run of the set; a store that cannot be written leaves both ids unnamed; the record names the set
   by its file name, and what was not determined is null
+
+`test_strategy_lifecycle_chain.py` — the strategy lifecycle as the repository ships it for
+`CORE/trend_channel_reference` (#628): the files are loaded, nothing is run.
+
+- **Every profile runs the confirmed strategy:** the dry-run profile and the real-money template
+  name the confirmation set, pair with it as *same* with nothing left out, and trade its symbol on
+  its broker
+- **Each set builds on the one before:** the sweep varies the backtest; the confirmation is the
+  backtest with one point of the grid written in, and nothing else changed; its week comes after
+  every window the sweep saw; the stress variant lays a stress test over every scenario of the
+  confirmation

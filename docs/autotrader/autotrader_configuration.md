@@ -320,7 +320,9 @@ The value is a **scenario set**, named the way a sweep names its base set — a 
 resolved where the scenario loader looks. It names the recipe, not a run. After a sweep it names
 the **confirmation backtest**: a scenario set holding the combination the sweep chose, over a
 window the sweep did not see. Never the sweep itself — a sweep's best combination fits the data it
-was chosen on, and only the second backtest shows whether it holds.
+was chosen on, and only the second backtest shows whether it holds. A worked example ships with
+the IDE: the trend channel reference's chain, whose dry-run profile and real-money template both
+name its confirmation set ([The whole chain](../user_guides/trend_channel_reference_guide.md#the-whole-chain--from-backtest-to-real-money)).
 
 At every start the session loads that set, renders each of its enabled scenarios and compares
 their strategy part of the [composite key](../glossary.md) with its own (#628). The strategy part

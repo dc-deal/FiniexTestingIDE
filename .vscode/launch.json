@@ -276,6 +276,54 @@
             }
         },
         {
+            "name": "🔬 Run trend_channel_reference_ethusd_backtest - lifecycle: backtest",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/strategy_runner_cli.py",
+            "args": [
+                "run",
+                "trend_channel_reference_ethusd_backtest.json"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "01_runs_simulation",
+                "order": 16
+            }
+        },
+        {
+            "name": "🔬 Run trend_channel_reference_ethusd_confirmation - lifecycle: confirmation",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/strategy_runner_cli.py",
+            "args": [
+                "run",
+                "trend_channel_reference_ethusd_confirmation.json"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "01_runs_simulation",
+                "order": 17
+            }
+        },
+        {
+            "name": "🔬 Run trend_channel_reference_ethusd_confirmation_stress - lifecycle: stress variant",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/strategy_runner_cli.py",
+            "args": [
+                "run",
+                "trend_channel_reference_ethusd_confirmation_stress.json"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "01_runs_simulation",
+                "order": 18
+            }
+        },
+        {
             "name": "🔬🧪 Run User Scenario Set (prompt)",
             "type": "debugpy",
             "request": "launch",
@@ -288,7 +336,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 16
+                "order": 19
             }
         },
         {
@@ -306,7 +354,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 17
+                "order": 20
             }
         },
         // ====================================================
@@ -513,6 +561,24 @@
             }
         },
         {
+            "name": "🤖 AutoTrader: Trend Channel Reference ETHUSD (dry-run)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/autotrader_cli.py",
+            "args": [
+                "run",
+                "--config",
+                "configs/autotrader_profiles/observation/trend_channel_reference_ethusd_dry_run.json",
+                "--attended"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "02_runs_autotrader",
+                "order": 12
+            }
+        },
+        {
             "name": "🤖🧪 AutoTrader: User Config (prompt)",
             "type": "debugpy",
             "request": "launch",
@@ -527,7 +593,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "02_runs_autotrader",
-                "order": 12
+                "order": 13
             }
         },
         // ====================================================
@@ -2034,6 +2100,22 @@
             }
         },
         {
+            "name": "✨ Optimization: Trend Channel Reference ETHUSD Grid",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/optimization_cli.py",
+            "args": [
+                "run",
+                "trend_channel_reference_ethusd_grid.json"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "10_optimization",
+                "order": 4
+            }
+        },
+        {
             "name": "✨ Optimization: Trend Channel Reference Grid",
             "type": "debugpy",
             "request": "launch",
@@ -2046,7 +2128,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "10_optimization",
-                "order": 4
+                "order": 5
             }
         },
         // ====================================================

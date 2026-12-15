@@ -307,3 +307,6 @@ again".
   up only within one
 - [AutoTrader Configuration](../autotrader/autotrader_configuration.md) — `--new-deployment` and the
   declared continuation
+- [The whole chain](trend_channel_reference_guide.md#the-whole-chain--from-backtest-to-real-money) —
+  the way before this week, shipped for one CORE strategy: backtest, sweep, confirmation, stress
+  variant, dry run and a real-money template whose profiles name the backtest that tested them

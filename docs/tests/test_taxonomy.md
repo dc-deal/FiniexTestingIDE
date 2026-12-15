@@ -169,7 +169,8 @@ tests/
 │   ├── venue_history/     unit — what a venue itself records, read from Kraken: the public trade list and an account's
 │   │                      ledger at the venue, against recorded answers; the seam that hands readers out (#512, #127)
 │   ├── composite/         unit — which accounts may add up: the composite definition and its floor, the key projected from
-│   │                      the rendered configuration, joins and splits, the excluded member, every shipped value classified (#615)
+│   │                      the rendered configuration, joins and splits, the excluded member, every shipped value classified (#615);
+│   │                      the start's twin pairing and the shipped strategy lifecycle chain (#628)
 │   ├── rendered_config/   unit — what a run records it ran with: the one strategy renderer and its portable type key, every shipped
 │   │                      scenario set's document against what its subprocess reads, the header naming it, never fatal (#547)
 │   ├── run_entry_census/  integration — real runs held to the run store's declaration: no undeclared file, every member written

@@ -291,7 +291,7 @@ class TrendChannelReference(AbstractDecisionLogic):
         return ComponentMetadata(
             version='1.7.0',
             doc_link='docs/user_guides/trend_channel_reference_guide.md',
-            recommended_markets=('forex',),
+            recommended_markets=('forex', 'crypto'),
         )
 
     @classmethod
