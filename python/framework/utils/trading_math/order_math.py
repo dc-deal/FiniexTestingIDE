@@ -6,6 +6,8 @@ aggregated portfolio folds its execution rate with it, the run summary derives i
 refused order says how much of it the free funds covered.
 """
 
+import math
+from decimal import Decimal
 from typing import Optional
 
 
@@ -46,3 +48,28 @@ def covered_share_pct(available: float, required: float) -> Optional[float]:
     if required <= 0:
         return None
     return max(available, 0.0) / required * 100.0
+
+
+def lots_down_to_grid(lots: float, volume_min: float, volume_step: float) -> float:
+    """
+    Round a size DOWN onto a venue's lot grid: the minimum plus whole steps.
+
+    A quotient a millionth of a step short of a whole step counts as that step, so a size such
+    as 0.03 x 0.5 does not lose a step to binary rounding. The result keeps as many decimals as
+    the minimum and the step carry together, so a step like 0.0025 is not cut to three.
+
+    Args:
+        lots: The size wanted
+        volume_min: The symbol's smallest size
+        volume_step: The symbol's increment above the minimum
+
+    Returns:
+        The largest size on the grid that is at most `lots`; `lots` unchanged when it lies below
+        the minimum, for the caller to refuse against it, or when the symbol declares no step
+    """
+    if volume_step <= 0 or lots < volume_min:
+        return lots
+    steps = math.floor((lots - volume_min) / volume_step + 1e-6)
+    decimals = max(0, -Decimal(str(volume_step)).normalize().as_tuple().exponent,
+                   -Decimal(str(volume_min)).normalize().as_tuple().exponent)
+    return round(volume_min + steps * volume_step, decimals)

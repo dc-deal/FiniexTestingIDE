@@ -125,6 +125,7 @@ tests/
 │   ├── spread_estimate/   unit — the spread estimated from the trades' aggressor sides, and its measurement over an archive with the quoted truth beside it (#602)
 │   ├── data_coverage/     unit — data format version spans (#453), which file a gap falls in (open times through the server clock, #562), how long a gap reads, which gaps are listed and whose silence each is, the window queries a run asks and the cache load it pays (#599)
 │   ├── market_calendar/  unit — swap-rollover + DST calendar helpers + MarketClock awareness (#365)
+│   ├── test_lot_grid.py  unit — a size rounded down onto a venue's lot grid of the minimum plus whole steps, not onto two decimals
 │   ├── test_price_trigger.py  unit — the shared order-vs-market predicate: limit/stop reached on the quote or on the venue's trade, book side (#505, #605)
 │   ├── test_resting_order_venue_rule.py  unit — the simulation fires stops and fills resting limits by the venue's declared rule, both account models; the dry run fills on the same tick (#605)
 │   ├── test_order_features.py  unit — a logic declares its order features, a run refuses what its venue does not hold: the start, the batch's main process, the four entry points, the recorded exception (#625)

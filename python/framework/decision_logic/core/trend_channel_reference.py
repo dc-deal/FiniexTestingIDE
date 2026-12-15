@@ -71,6 +71,7 @@ from python.framework.types.trading_env_types.order_types import (
     OrderType,
 )
 from python.framework.types.worker_types import WorkerRequirement, WorkerResult
+from python.framework.utils.trading_math.order_math import lots_down_to_grid
 from python.framework.utils.trading_math.price_trigger import taken_price
 
 
@@ -289,7 +290,7 @@ class TrendChannelReference(AbstractDecisionLogic):
     def get_metadata(cls) -> ComponentMetadata:
         """Didactic CORE reference logic — teaching example, no profitability claim."""
         return ComponentMetadata(
-            version='1.7.0',
+            version='1.7.1',
             doc_link='docs/user_guides/trend_channel_reference_guide.md',
             recommended_markets=('forex', 'crypto'),
         )
@@ -823,8 +824,12 @@ class TrendChannelReference(AbstractDecisionLogic):
         # The floor is the SYMBOL's, never a constant. `0.01` stood here and is an MT5
         # assumption: Kraken's minimums are crooked and much larger (DOTUSD 3.9, ADAUSD
         # 20.0), so the guard waved through requests the framework could not honour (#507).
-        minimum = self.trading_api.get_symbol_spec(pos.symbol).volume_min
-        close_lots = round(pos.original_lots * self.partial_fraction, 2)
+        # The same holds for the grid the size is rounded onto: two decimals stood here too,
+        # and they turned half of a 0.004 ETH position into 0.0, so the rung returned silently.
+        spec = self.trading_api.get_symbol_spec(pos.symbol)
+        minimum = spec.volume_min
+        close_lots = lots_down_to_grid(
+            pos.original_lots * self.partial_fraction, minimum, spec.volume_step)
         if close_lots < minimum or (pos.lots - close_lots) < minimum:
             return
 

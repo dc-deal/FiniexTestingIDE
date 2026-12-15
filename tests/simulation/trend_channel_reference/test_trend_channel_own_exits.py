@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import List, Optional
 
+import pytest
+
 from python.framework.decision_logic.core.trend_channel_reference import TrendChannelReference
 from python.framework.factory.decision_logic_factory import DecisionLogicFactory
 from python.framework.logging.scenario_logger import ScenarioLogger
@@ -246,3 +248,53 @@ def test_an_accepted_re_price_moves_the_levels_with_the_order(tmp_path):
 
     assert api.modifies == [90.0]
     assert logic.get_state_snapshot()['own_exit_levels']['ord_1'] != levels_before
+
+
+class _LotGridApi(_FakeTradingApi):
+    """A venue's lot grid, an account model, and the size each close is sent with."""
+
+    def __init__(self, positions: List[Position], spot: bool, volume_min: float,
+                 volume_step: float):
+        super().__init__(positions)
+        self.spot = spot
+        self.spec = SimpleNamespace(volume_min=volume_min, volume_step=volume_step)
+        self.closed_lots: List[Optional[float]] = []
+
+    def is_spot_mode(self) -> bool:
+        return self.spot
+
+    def get_symbol_spec(self, symbol: str) -> SimpleNamespace:
+        return self.spec
+
+    def close_position(self, position_id: str, lots=None, exit=None) -> OrderResult:
+        self.closed_lots.append(lots)
+        return super().close_position(position_id, lots=lots, exit=exit)
+
+
+@pytest.mark.parametrize('spot_mode', [False, True])
+@pytest.mark.parametrize('entry_lots, volume_min, volume_step, expected', [
+    (0.004, 0.002, 1e-08, 0.002),   # Kraken ETHUSD at its smallest: two decimals made this 0.0
+    (0.03, 0.002, 1e-08, 0.015),    # two decimals made this 0.01
+    (0.03, 0.01, 0.01, 0.01),       # MT5's grid: unchanged
+])
+def test_the_partial_close_is_sized_on_the_symbol_s_lot_grid(
+        tmp_path, spot_mode, entry_lots, volume_min, volume_step, expected):
+    """Half the original lots, rounded down onto the symbol's grid — not onto two decimals."""
+    logic = _logic(tmp_path)
+    position = Position(position_id='pos_1', symbol='ETHUSD', direction=OrderDirection.LONG,
+                        lots=entry_lots, original_lots=entry_lots, entry_price=2700.0,
+                        entry_time=_T0)
+    api = _LotGridApi([position], spot_mode, volume_min, volume_step)
+    logic.set_trading_api(api)
+    logic.restore_state({
+        'own_exit_levels': {'pos_1': {'stop': 2690.0, 'target': 2800.0}},
+        'initial_risk': {'pos_1': 10.0},
+        'partial_done': [],
+    })
+
+    # 2711 is 1.1 R: past the rung at 1.0 R, short of the target and the trailed stop
+    tick = TickData(timestamp=_T0, symbol='ETHUSD', bid=2711.0, ask=2711.1)
+    logic.execute_decision(_flat(2711.0), tick)
+
+    assert api.closed_lots == [expected]
+    assert logic.get_state_snapshot()['partial_done'] == ['pos_1']
