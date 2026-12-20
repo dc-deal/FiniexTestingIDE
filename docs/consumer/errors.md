@@ -62,6 +62,7 @@ that is not safelisted, so they are published deliberately.
 | 409 | `sweep_objective_unrankable` | the sweep recorded a figure to rank by that cannot order its combinations — not a number, or one a run can leave undefined — so they cannot be ranked |
 | 404 | `config_file_not_found` | the configuration directory lists no such file |
 | 404 | `document_not_found` | no document goes by that name — `/api/v1/docs` lists them |
+| 404 | `picture_not_found` | the server carries no picture by that id — `/api/v1/pictures` lists them |
 | 409 | `artifact_unreadable` | a report artifact exists but no longer matches its model, usually its age |
 | 429 | `rate_limited` | too many attempts — carries `Retry-After` |
 | 500 | `market_type_not_configured` | a broker in the bar index has no market type configured — a defect on this side |

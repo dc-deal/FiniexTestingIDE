@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 73
+API_CONTRACT_VERSION = 74
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,12 +36,10 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    "config: config (a broadened meaning) — for a stress variant run, a backtest given a file that "
-    "names a base scenario set and lays a stress test over it, the configuration is the variant file "
-    "with the base's whole content under base_scenario_set_content, so its scenarios are there and not "
-    "at the top",
-    "config, run header and runs: config_id (a broadened meaning) — for such a run, the id of the "
-    "variant and its base together: it moves when only the base changes; config_snapshot names the "
-    "variant file. Every other run is served as before",
+    "pictures (new): GET /api/v1/pictures lists the Finiex marks the server carries — the FINIEX "
+    "wordmark, the F signet and the mascot Pip's profile picture — each with its picture_id; "
+    "GET /api/v1/pictures/file?picture_id=<id> serves one as PNG. Both are open, like /timeframes",
+    "caller: profile_picture (new) — the picture_id of the caller's account picture, null while "
+    "gating is off and when the account names none",
 ]
 

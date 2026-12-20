@@ -120,6 +120,12 @@ QUERY_TOO_LONG = ApiErrorKind(
     "'q' must be at most {maximum} characters, got {length} — a search is a few words, and a "
     'longer one is scored against every section for nothing')
 
+# --- Pictures: the Finiex marks the server carries --------------------------------------------
+
+PICTURE_NOT_FOUND = ApiErrorKind(
+    404, 'picture_not_found',
+    "No picture '{picture_id}' on this server. GET /api/v1/pictures lists the ones it carries")
+
 # --- The machine: what runs on it --------------------------------------------------------------
 
 ACTIVITY_REGISTRY_UNREADABLE = ApiErrorKind(
@@ -151,6 +157,7 @@ API_ERRORS: Tuple[ApiErrorKind, ...] = (
     DEPLOYMENT_NOT_FOUND, SWEEP_NOT_FOUND, SWEEP_OBJECTIVE_UNRANKABLE,
     CONFIG_FILE_NOT_FOUND,
     DOCUMENT_NOT_FOUND, EMPTY_QUERY, QUERY_TOO_LONG,
+    PICTURE_NOT_FOUND,
     ACTIVITY_REGISTRY_UNREADABLE,
     STORE_INDEX_BUSY,
     IDENTITY_UNBOUND,

@@ -82,6 +82,9 @@ class CallerResponse(BaseModel):
             record it as its `person`
         account_kind: `person` or `service`
         display_name: The account's human-readable name
+        profile_picture: The id of the account's picture, fetched from
+            `/api/v1/pictures/file?picture_id=<id>`; null while gating is off, and when the
+            account names none
         grants: What the token may reach, as `<surface>:<name>` entries; empty while gating is off
         note: The token's own note — who holds it
     """
@@ -90,6 +93,7 @@ class CallerResponse(BaseModel):
     account: str | None = None
     account_kind: AccountKind | None = None
     display_name: str | None = None
+    profile_picture: str | None = None
     grants: list[str] = []
     note: str | None = None
 

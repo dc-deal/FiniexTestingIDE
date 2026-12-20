@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mascot/brand/wordmark-on-dark.svg">
+    <img src="docs/assets/mascot/brand/wordmark.svg" alt="FINIEX" height="56">
+  </picture>
+</p>
+
 # FiniexTestingIDE
 
 **Parameter-centric backtesting for algorithmic trading strategies**
@@ -338,7 +345,9 @@ For the full vision, detailed roadmap, and feature path see **[Issue #138 — Vi
 
 MIT License - see [LICENSE](LICENSE)
 
-**Trademarks:** Finiex™ is property of Frank Krätzig - see [TRADEMARK.md](TRADEMARK.md)
+**Trademarks:** Finiex™, the FINIEX wordmark, the F signet and the mascots Pip™ and Pipette™ are
+property of Frank Krätzig - see [TRADEMARK.md](TRADEMARK.md). The MIT License does not cover the
+pictures in [docs/assets/mascot/](docs/assets/mascot/LICENSE.md).
 
 ## Author
 

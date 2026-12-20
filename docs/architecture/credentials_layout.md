@@ -54,7 +54,7 @@ maintained and revoked together.
 
 ```
 consumer_tokens.json   viewer    who is CALLING      → "account": "analyst"
-accounts.json          analyst   on whose BEHALF     kind person · display_name · active · note
+accounts.json          analyst   on whose BEHALF     kind person · display_name · active · note · profile_picture
 ```
 
 - An account id follows the same shape as a bot id — up to ten characters of `a-z`, `0-9` and

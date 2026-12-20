@@ -33,6 +33,22 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 74 — 2026-12-20
+
+The server carries the Finiex marks — the FINIEX wordmark, the F signet and the mascot Pip's profile
+picture — and an account can name one of them as its profile picture.
+
+- [Server](/api/v1/docs/server): **`GET /api/v1/pictures`** (new) — the pictures, one row per
+  `picture_id`, with what each is for, the grounds it reads on and its hash, and `rights_notice`. Open,
+  like `/timeframes`.
+- [Server](/api/v1/docs/server): **`GET /api/v1/pictures/file?picture_id=<id>`** (new) — one picture
+  as PNG, with its hash as the `ETag`; `404 picture_not_found` for an id the server does not carry.
+  Open, so an image element can load it without a token.
+- [Server](/api/v1/docs/server): **`profile_picture`** (new) on `/caller` — the `picture_id` of the
+  caller's account picture; null while gating is off, and when the account names none.
+
+Two routes and one field added; nothing removed, no meaning changed.
+
 ## Version 73 — 2026-12-14 (#674)
 
 A backtest can be given a stress variant — a small file that names a scenario set as its base and
@@ -104,27 +120,13 @@ fingerprint and the version.
 
 Three fields added; nothing changed or removed.
 
-## Version 69 — 2026-11-26 (#652)
-
-A session also holds its entries when its start finds an order of its own that the venue filled while no
-session was there to book it.
-
-- [Order history](/api/v1/docs/order-history): **`rejection_reason: entries_held`** (a broadened
-  meaning) — a third cause: the session's start read the venue's closed orders since its record was last
-  written and found a fill of its own the record does not hold — a session stopped between sending an
-  order and its fill leaves the coins at the venue — or could not finish that read. Opening anything
-  then could buy the same position twice. The hold lasts until an operator lifts it at a start they
-  watch; the session manages and closes what it has meanwhile, and closing and cancelling are never
-  refused for it.
-
-One value's meaning broadened; nothing added or removed.
-
-## Versions 68 and earlier
+## Versions 69 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 69** — 2026-11-26 (#652): A session also holds its entries when its start finds a fill of its own its record does not hold, or cannot finish reading the venue's closed orders — `rejection_reason: entries_held` (a broadened meaning, a third cause) on [order history](/api/v1/docs/order-history); the hold lasts until an operator lifts it at a start they watch.
 - **Version 68** — 2026-11-24 (#605): A broker row says how its venue decides a resting order — `stop_trigger_basis` (new: `last` or `bid_ask`, the price that fires a stop) and `limit_fill_evidence` (new: `public_trade` or `quote`, what proves a resting limit filled) on [broker](/api/v1/docs/broker); a row recorded before this contract carries neither.
 - **Version 67** — 2026-11-23 (#529): How long each of the five deepest drawdown periods took, the five over a deployment, and the account's drawdown on every state frame — `to_trough_s` and `duration_s` (new) on each entry of `account_drawdown_periods` in [portfolio](/api/v1/docs/portfolio), `account_drawdown_periods` and `drawdown_started_at` (new) on a row of [deployments](/api/v1/docs/deployments), and `account_drawdown_pct` (new) on [state frames](/api/v1/docs/state-frames) and the [recorded streams](/api/v1/docs/recorded-streams); a row with `logic_version` 23 or older carries no drawdown periods.
 - **Version 66** — 2026-11-23 (#529): The portfolio report lists the five deepest drawdown periods of a unit's account, not only the deepest — `account_drawdown_periods` (new) on a unit row of [portfolio](/api/v1/docs/portfolio), with `account_drawdown_periods_key` declaring that `rank` makes a row unique.

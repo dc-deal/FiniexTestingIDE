@@ -982,8 +982,13 @@ not *account* in this glossary's sense, a run unit's balance. See *origin*.
 
 **profile** — Never used alone outside the AutoTrader context. *AutoTrader profile*: one bot's
 configuration file. *Generator profile*: a set of generated scenario windows, run by a *profile
-run*. *Volatility profile*: a discovery cache of volatility statistics. *Profiling*: measuring
-where tick-processing time goes.
+run*. *Volatility profile*: a discovery cache of volatility statistics. *Profile picture*: the
+picture shown beside an API account (below). *Profiling*: measuring where tick-processing time goes.
+
+**profile picture** (`profile_picture` on an API account and on `/caller`) — The picture shown beside
+an account: the `picture_id` of one of the Finiex marks the server carries (`/api/v1/pictures`), such
+as `brand.signet-round`; null when the account names none. The pictures are copies of the Finiex
+mascot set and keep its ids. See [Server](consumer/server.md).
 
 **public trade** (`public_trade_id`) — One print of the venue's market, as its public trade channel
 reports it, numbered by the venue with ids rising per pair — not every id becomes a public trade

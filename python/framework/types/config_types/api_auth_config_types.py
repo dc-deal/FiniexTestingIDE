@@ -106,6 +106,9 @@ class ApiAccount(StrictConfigModel):
         active: Kill switch — a switched-off account refuses the boot of every live token bound
             to it, so a token cannot outlive the account it acts for by accident
         note: One line on who or what this is
+        profile_picture: The id of a picture the server carries (`GET /api/v1/pictures`), shown
+            beside the account; None when it names none. The account loader refuses an id the
+            server does not carry
     """
 
     account_id: str
@@ -113,6 +116,7 @@ class ApiAccount(StrictConfigModel):
     display_name: str
     active: bool = True
     note: str = ''
+    profile_picture: Optional[str] = None
 
     @field_validator('account_id')
     @classmethod

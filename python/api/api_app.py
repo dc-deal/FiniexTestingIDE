@@ -16,9 +16,9 @@ import time
 from datetime import datetime, timezone
 from typing import Dict, List
 
-from fastapi import Depends, FastAPI, Request, Security
+from fastapi import Depends, FastAPI, Query, Request, Response, Security
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.routing import APIRoute
 
 from python.api.api_auth_setup import setup_api_auth
@@ -26,6 +26,7 @@ from python.api.api_contract import API_CONTRACT_VERSION, API_PREFIX, CHANGES, C
 from python.api.api_error_catalog import (
     ARTIFACT_UNREADABLE,
     IDENTITY_UNBOUND,
+    PICTURE_NOT_FOUND,
     STORE_INDEX_BUSY,
     api_error,
 )
@@ -67,8 +68,14 @@ from python.framework.types.api.api_types import (
     ValidationCheckListResponse,
     ValidationCheckRow,
 )
+from python.framework.types.api.mascot_picture_types import PictureListResponse
 from python.framework.types.chart_types.indicator_series_entry_types import IndicatorSeriesEntry
 from python.framework.utils.machine_resources_reader import MachineResourcesReader
+from python.framework.utils.mascot_picture_catalog import (
+    find_mascot_picture,
+    load_mascot_index,
+    mascot_picture_path,
+)
 from python.framework.utils.timeframe_config_utils import TimeframeConfig
 from python.framework.validators.validation_check_catalog import VALIDATION_CHECKS
 
@@ -148,6 +155,7 @@ def _describe_caller(request: Request, enforced: bool,
         account=identity.account.account_id,
         account_kind=identity.account.kind,
         display_name=identity.account.display_name,
+        profile_picture=identity.account.profile_picture,
         grants=list(identity.grants),
         note=identity.note,
     )
@@ -373,6 +381,33 @@ def create_app() -> FastAPI:
     def describe_drawing_types() -> DrawingTypesResponse:
         return DrawingTypesResponse(
             indicator_series=IndicatorSeriesEntry.model_json_schema(mode='serialization'))
+
+    # Open beside /timeframes for the same reason: the pictures are the app's own marks, shipped
+    # with it, and say nothing about a venue, a run or an account. Open also because a browser
+    # loads a picture through an image element, which sends no bearer token. The file route takes
+    # the id as a query parameter, as the mascot set's own route does: a path parameter is how a
+    # route names something the installation HOLDS, and every such route sits on a grant surface
+    @app.get('/api/v1/pictures', response_model=PictureListResponse,
+             openapi_extra=describes('server'))
+    def list_pictures() -> PictureListResponse:
+        index = load_mascot_index()
+        return PictureListResponse(pictures=index.pictures, rights_notice=index.rights.notice)
+
+    @app.get('/api/v1/pictures/file', response_class=FileResponse,
+             responses={200: {'content': {'image/png': {}}}},
+             openapi_extra=describes('server'))
+    def serve_picture(
+        request: Request,
+        picture_id: str = Query(..., description='The id GET /api/v1/pictures lists'),
+    ) -> Response:
+        picture = find_mascot_picture(picture_id)
+        if picture is None:
+            raise api_error(PICTURE_NOT_FOUND, picture_id=picture_id)
+        # The set's hash is the tag: it moves only when the picture does, on every server alike
+        headers = {'ETag': f'"{picture.sha256}"', 'Cache-Control': 'public, max-age=3600'}
+        if request.headers.get('if-none-match') == headers['ETag']:
+            return Response(status_code=304, headers=headers)
+        return FileResponse(mascot_picture_path(picture), headers=headers)
 
     # Token-only, and it takes no grant: it is about the CALLER — what the application says
     # about whoever asks — and there is no path parameter for a grant to name. Deliberately not

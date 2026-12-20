@@ -17,6 +17,7 @@ from python.configuration.api_auth.inbound_credentials_cascade import read_inbou
 from python.configuration.credentials_cascade import workspace_credentials_dir
 from python.framework.exceptions.api_errors import ApiConfigurationError
 from python.framework.types.config_types.api_auth_config_types import ApiAccount
+from python.framework.utils.mascot_picture_catalog import mascot_picture_ids
 
 ACCOUNTS_FILE = 'inbound/accounts.json'
 _ACCOUNTS_SECTION = 'accounts'
@@ -67,6 +68,7 @@ class ApiAccountManager:
                 raise ApiConfigurationError(
                     f'The account {key!r} in {source} is not a valid account entry.\n{error}'
                 )
+            _check_profile_picture(accounts[key], f'The account {key!r} in {source}')
         return accounts
 
     def get_source(self) -> Optional[str]:
@@ -88,7 +90,7 @@ class ApiAccountManager:
         return workspace_credentials_dir() / self._accounts_file
 
     def render_account(self, account_id: str, kind: str, display_name: str,
-                       note: str) -> str:
+                       note: str, profile_picture: Optional[str] = None) -> str:
         """
         Validate one account and render the entry the operator pastes. Writes nothing.
 
@@ -100,22 +102,25 @@ class ApiAccountManager:
             kind: `person` or `service`
             display_name: How a human reads it in a report
             note: One line on who or what this is
+            profile_picture: The id of a picture the server carries, or None for none
 
         Returns:
             The block to show the operator — the entry, and where it goes
         """
         try:
             account = ApiAccount(account_id=account_id, kind=kind,
-                                 display_name=display_name, active=True, note=note)
+                                 display_name=display_name, active=True, note=note,
+                                 profile_picture=profile_picture)
         except ValidationError as error:
             raise ApiConfigurationError(f'Not a valid account.\n{error}')
+        _check_profile_picture(account, 'The account')
         existing = self.load_accounts()
         if account_id in existing:
             raise ApiConfigurationError(
                 f'The account {account_id!r} already exists in {self._source}. An account id is '
                 f'given out once; choose another, or edit the existing entry.'
             )
-        entry = account.model_dump(mode='json', exclude={'account_id'})
+        entry = account.model_dump(mode='json', exclude={'account_id'}, exclude_none=True)
         target = self.workspace_path()
         if target.exists():
             where = f'Add this under "accounts" in {target}'
@@ -133,4 +138,26 @@ class ApiAccountManager:
             f'Then mint or bind a token with  --account {account_id}  (or add\n'
             f'"account": "{account_id}" to an existing consumer entry) and restart the API\n'
             f'server — both files are read at boot.\n'
+        )
+
+
+def _check_profile_picture(account: ApiAccount, where: str) -> None:
+    """
+    Refuse a profile picture the server does not carry.
+
+    Refused when the accounts are read, at boot, rather than answered as a missing picture later:
+    a viewer showing an empty circle gives nobody a reason to look at the accounts file.
+
+    Args:
+        account: The account as declared
+        where: How the refusal names the account and its file
+    """
+    if account.profile_picture is None:
+        return
+    known = mascot_picture_ids()
+    if account.profile_picture not in known:
+        raise ApiConfigurationError(
+            f'{where} names the profile picture {account.profile_picture!r}, which this server '
+            f'does not carry. The pictures it carries: {", ".join(known)} '
+            f'(GET /api/v1/pictures lists them).'
         )
