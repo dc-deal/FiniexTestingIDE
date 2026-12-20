@@ -2,6 +2,10 @@
 
 **Official Trademark Notice and Usage Guidelines for the Complete Finiex™ Platform**
 
+**Scope**: The MIT License in [LICENSE](LICENSE) covers this repository's software code only. The marks
+below — names, logos, the mascots and their pictures — are not covered by it and remain the exclusive
+property of Frank Krätzig.
+
 ---
 
 ## 🏛️ Trademark Ownership
@@ -32,6 +36,16 @@ The following marks and their variations are the exclusive property of Frank Kr�
 - **FiniexDataCollector™** / **Finiex Data Collector™**
 - **FiniexRAGEngine™** / **Finiex RAG Engine™**
 - **FiniexCorpusEngine™** / **Finiex Corpus Engine™**
+
+### 🐦 Mascots, Publications and Visual Marks
+- **Pip™** — the lead correspondent, an official mascot of the **Finiex™** group
+- **Pipette™** — the foreign correspondent, an official mascot of the **Finiex™** group
+- **Finiex™ Briefing** — the news briefing of the **Finiex™** group
+- **The FINIEX wordmark** and **the F signet** — the logos of the **Finiex™** brand family
+- Every picture of **Pip™** and **Pipette™**, and the sheets they are cut from
+
+The copies of these pictures in this repository (`docs/assets/mascot/`) carry their own notice:
+all rights reserved, and this repository's code license does not cover them.
 
 ### 🤖 Trading Automation Products  
 - **Finiex AutoTrader™** / **Finiex™ AutoTrader**
@@ -104,6 +118,14 @@ The following marks and their variations are the exclusive property of Frank Kr�
    - Trading signal services with Finiex branding
    - Cryptocurrency projects using Finiex identity
    - Forex broker tools with Finiex naming
+
+### 🔗 Ecosystem Integration Guidelines
+
+If you create software that integrates with the **Finiex™** ecosystem:
+- You may reference compatibility (e.g., "Compatible with Finiex™ Testing IDE")
+- You may NOT use Finiex in your product name
+- You may NOT imply official endorsement without written permission
+- You must clearly distinguish your product from official **Finiex™** products
 
 ## 🔒 Evidence of First Use & Ecosystem Launch
 
@@ -240,6 +262,8 @@ Special protection against:
 
 - **Version 1.0** (September 17, 2025): Complete ecosystem trademark establishment
 - **Current Version**: 1.0
+- **Update** (December 20, 2026): the mascots **Pip™** and **Pipette™**, **Finiex™ Briefing** and the
+  visual marks added; the trademark notice moved here from LICENSE, which now holds the MIT text alone
 
 ### Planned Documentation Updates
 - **v1.1** (Q4 2025): Post-registration updates with official trademark numbers
@@ -249,7 +273,7 @@ Special protection against:
 ---
 
 **Document Status**: Active and Legally Binding  
-**Last Updated**: September 17, 2025  
+**Last Updated**: December 20, 2026  
 **Document Authority**: Frank Krätzig  
 **Legal Status**: Active Trademark Protection (Full Ecosystem)  
 **Next Review**: December 17, 2025
