@@ -16,6 +16,7 @@ Two output flavors share that plumbing:
 import copy
 from typing import Any, Dict, List, Optional
 
+from python.framework.types.config_types.config_layer_types import ConfigLayer, LayeredValues
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
     RobustnessRole,
@@ -23,8 +24,10 @@ from python.framework.types.config_types.robustness_config_types import (
 from python.framework.types.scenario_types.scenario_generator_types import GenerationStrategy
 from python.framework.types.scenario_types.scenario_set_types import SingleScenario
 from python.framework.types.scenario_types.window_set_types import GeneratedWindow, WindowSet
+from python.framework.utils.config_merge_utils import record_layer
 from python.scenario.generator.balance_defaults import ensure_quote_balance, resolve_quote_currency
 from python.scenario.generator.role_assignment import assign_roles_time_ordered
+from python.scenario.scenario_cascade import ScenarioCascade
 
 
 class WindowMaterializer:
@@ -123,11 +126,11 @@ class WindowMaterializer:
         self,
         window_set: WindowSet,
         *,
-        global_strategy: Dict[str, Any],
-        global_execution: Dict[str, Any],
-        merged_trade_simulator: Dict[str, Any],
-        global_stress: Dict[str, Any],
-        global_order_guard: Dict[str, Any],
+        global_strategy: LayeredValues,
+        global_execution: LayeredValues,
+        merged_trade_simulator: LayeredValues,
+        global_stress: LayeredValues,
+        global_order_guard: LayeredValues,
         robustness: Optional[RobustnessConfig],
         start_index: int,
     ) -> List[SingleScenario]:
@@ -136,11 +139,11 @@ class WindowMaterializer:
 
         Args:
             window_set: The window set to materialize
-            global_strategy: Cascaded global strategy_config
-            global_execution: Cascaded global execution_config
-            merged_trade_simulator: Cascaded trade_simulator_config (app → global)
-            global_stress: Global stress_test_config (may be empty)
-            global_order_guard: Global order_guard config (may be empty)
+            global_strategy: Cascaded global strategy_config, with its layers
+            global_execution: Cascaded global execution_config, with its layers
+            merged_trade_simulator: Cascaded trade_simulator_config (app → global), with its layers
+            global_stress: Global stress_test_config (may be empty), with its layers
+            global_order_guard: Global order_guard config (may be empty), with its layers
             robustness: Optional robustness mode (adds time-ordered IS/OOS roles)
             start_index: Global scenario index to start numbering from
 
@@ -152,6 +155,14 @@ class WindowMaterializer:
         # Resolve the quote currency once per set (authoritative, broker config) — every
         # scenario gets the symbol's quote balance so a profile run validates out of the box.
         quote_currency = resolve_quote_currency(window_set.symbol, window_set.broker_type)
+
+        # The quote balance is seeded where no file sets one — worked out from the symbol and the
+        # broker, so `balances` is then the loader's, a single value as the cascade treats it
+        trade_simulator = ensure_quote_balance(copy.deepcopy(merged_trade_simulator.values), quote_currency)
+        trade_simulator_layers = dict(merged_trade_simulator.value_layers)
+        if trade_simulator['balances'] != merged_trade_simulator.values.get('balances'):
+            record_layer(trade_simulator_layers, ('balances',), trade_simulator['balances'], ConfigLayer.RESOLVED,
+                         atomic_keys=ScenarioCascade.ATOMIC_KEYS)
 
         scenarios = []
         for local_index, window in enumerate(window_set.windows):
@@ -165,14 +176,20 @@ class WindowMaterializer:
                 start_date=window.start_time,
                 end_date=window.end_time,
                 max_ticks=None,
-                strategy_config=copy.deepcopy(global_strategy),
-                execution_config=copy.deepcopy(global_execution),
+                strategy_config=copy.deepcopy(global_strategy.values),
+                execution_config=copy.deepcopy(global_execution.values),
                 # Seed the symbol's quote-currency balance so a profile run validates out of
                 # the box (per scenario — a multi-symbol profile run mixes quote currencies).
-                trade_simulator_config=ensure_quote_balance(
-                    copy.deepcopy(merged_trade_simulator), quote_currency),
-                stress_test_config=copy.deepcopy(global_stress) if global_stress else None,
-                order_guard_config=copy.deepcopy(global_order_guard) if global_order_guard else None,
+                trade_simulator_config=copy.deepcopy(trade_simulator),
+                stress_test_config=copy.deepcopy(global_stress.values) if global_stress.values else None,
+                order_guard_config=copy.deepcopy(global_order_guard.values) if global_order_guard.values else None,
+                value_layers={
+                    'strategy_config': dict(global_strategy.value_layers),
+                    'execution_config': dict(global_execution.value_layers),
+                    'trade_simulator_config': dict(trade_simulator_layers),
+                    'stress_test_config': dict(global_stress.value_layers),
+                    'order_guard_config': dict(global_order_guard.value_layers),
+                },
                 is_profile_run=True,
                 role=roles[local_index] if roles else RobustnessRole.UNASSIGNED,
                 # Regime/session carried from the source window → the robustness regime breakdown.

@@ -34,6 +34,8 @@ The `tests/framework/config/` suite holds complementary test files:
   [Configuration layers](#test_config_layerspy--every-merge-step-names-its-layer) below.
 - **`test_workspace_twin_reader.py`** — a shipped file and the operator's workspace copy, read in one
   place (#674). See [The workspace twin reader](#test_workspace_twin_readerpy--a-shipped-file-and-its-workspace-copy) below.
+- **`test_value_layers.py`** — the layer that set each value of a loaded scenario (#674). See
+  [The layer of every value](#test_value_layerspy--the-layer-that-set-each-value) below.
 
 | Item | Value |
 |---|---|
@@ -359,12 +361,12 @@ explainable while every merge step says which layer it lays (#674). The danger i
 past the declaration — a direct `deep_merge`, a layer named out of order, a new layer nobody lays.
 The test reads the source of `python/` with `ast` and holds it to the lists; it runs no loader. Two
 lists in the test name the exceptions with their reasons, and both may only shrink: the steps that
-lay a layer without `deep_merge` (a sweep's grid, a component's parameter defaults, the AutoTrader
-loader's blocks), and the twin reads of files that are no layer of a run's configuration.
+lay a layer without the merge utilities (a component's parameter defaults, the AutoTrader loader's
+blocks), and the twin reads of files that are no layer of a run's configuration.
 
 | Group | What it pins |
 |------|-------------|
-| `TestTheWalk` | the walk found merge steps, twin reads with and without layers, and the declared writers, so no check passes on nothing |
+| `TestTheWalk` | the walk found a call of every step that names a layer (`base_layer`, `merge_layer`, `fill_layer`, `record_layer`), twin reads with and without layers, and the declared writers, so no check passes on nothing |
 | `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge utilities and once by the twin reader; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
 | `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; the carry-over check has words for every layer a session's value can come from |
 | `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader loader in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
@@ -384,3 +386,19 @@ isolation is lifted for the reader alone where a test needs the twin read.
 | `TestIsolation` | an isolated configuration leaves the twin out; a loader that does not honour isolation reads it anyway |
 | `TestAMissingOrBrokenFile` | a missing shipped file reads nothing further, or reads as empty under its twin where the loader says so; broken JSON in either file is refused with that file's path, as an error a `ValueError` handler still catches |
 | `TestTheLoadersHandBothFilesOn` | `get_layers()` of the app and the market configuration returns the shipped file and the twin unmerged, an empty override without a twin, and refuses a missing shipped file |
+
+## `test_value_layers.py` — the layer that set each value
+
+The backtest cascade records which configuration layer set each value of a scenario's blocks
+(#674). The danger is a record that disagrees with the values: a value without a layer, a layer
+for a value that no longer exists, a layer the block's order does not list, or a merge that
+changes a value because it records. The walk's cases are built in the test; the loaded cases read
+every shipped scenario set and variant file through the real loader.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheWalk` | a merge that records gives exactly the values of one that does not — nested, atomic, a dict replaced by a scalar and back, an empty dict, a list merged by its identifier; a value the override sets takes its layer and the rest keep theirs; an atomic key, a replaced subtree, an empty dict that gets values and an empty override each leave the record they should; a list entry is addressed by its identifier; neither input changes; an empty block holds no value |
+| `TestAValueWrittenOutsideAMerge` | `record_layer` replaces what stood at and under its path, and a value that stood on the way |
+| `TestTheLayersOfAModelsBlock` | `trace_layers` takes a value's layer from the file's record and calls a value no file sets `CODE_DEFAULT`; an atomic key takes the highest layer at or under it; an empty dict the file sets is the file's |
+| `TestTheTwinReadNamesEachValuesFile` | a twin read names the twin for what it holds and the shipped file for the rest; an isolated read names only the shipped file; a read without layers names none |
+| `TestEveryLoadedScenarioCarriesItsLayers` | every scenario of every shipped set and variant file, and of a Profile Run, carries a record for each block, with exactly its values and only layers its block's order lists; a balance the Profile Run seeds makes `balances` `RESOLVED`; a scenario value, a `global` value and an app default are told apart; a stress variant lays `VARIANT` over its block and changes no other block's record; a sweep combination's grid value is `VARIANT`; the cascade hands back a block its caller owns |

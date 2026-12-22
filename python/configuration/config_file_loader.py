@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from python.configuration.data_home import workspace_path
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
-from python.framework.types.config_types.config_layer_types import ConfigLayer, WorkspaceTwinRead
+from python.framework.types.config_types.config_layer_types import ConfigLayer, ValueLayers, WorkspaceTwinRead
 
 
 class ConfigFileLoader:
@@ -13,6 +13,7 @@ class ConfigFileLoader:
     """
 
     _config: Optional[Dict[str, Any]] = None
+    _value_layers: ValueLayers = {}
     _config_path: Optional[str] = 'configs/app_config.json'
     _user_config_name: str = 'app_config.json'
     _lock = Lock()
@@ -75,7 +76,21 @@ class ConfigFileLoader:
         print(f'📋 Loaded config: {ConfigFileLoader._config_path}')
         if read.twin_path is not None:
             print(f'✅ Merged {read.twin_path}')
+        # Kept from the same read as the configuration, so the two never describe different files
+        ConfigFileLoader._value_layers = read.value_layers or {}
         return read.merged
+
+    @staticmethod
+    def get_value_layers() -> ValueLayers:
+        """
+        Which file set each value of the loaded configuration — the shipped one or the workspace
+        twin — from the read the configuration was loaded from.
+
+        Returns:
+            The layer of each value, by its path in the file
+        """
+        ConfigFileLoader.get_config()
+        return ConfigFileLoader._value_layers
 
     @staticmethod
     def get_layers() -> Tuple[Dict[str, Any], Dict[str, Any]]:

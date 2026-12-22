@@ -34,7 +34,7 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     StorageDefaults,
     TickSourceConfig,
 )
-from python.framework.types.config_types.config_layer_types import ConfigLayer
+from python.framework.types.config_types.config_layer_types import ConfigLayer, LayeredValues
 from python.framework.types.config_types.operator_alerts_config_types import OperatorAlertsConfig
 from python.framework.types.config_types.performance_tracking_config_types import (
     AutoTraderPerformanceTrackingConfig,
@@ -153,7 +153,9 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     # Cascade: app_config.autotrader defaults → profile (profile wins)
     app_defaults = AppConfigManager().get_autotrader_defaults()
     if app_defaults:
-        raw = merge_layer(app_defaults, raw_profile_only, ConfigLayer.PROFILE, atomic_keys={'balances'})
+        # TODO(#674-D): name the app defaults' layers here and hand them to the carry-over validator
+        raw = merge_layer(LayeredValues(values=app_defaults, value_layers={}), raw_profile_only, ConfigLayer.PROFILE,
+                          atomic_keys={'balances'}).values
     else:
         raw = raw_profile_only
 

@@ -102,10 +102,14 @@ def _changed_sections(before: SingleScenario, after: SingleScenario) -> set:
         after: The same scenario with the variant applied
 
     Returns:
-        The names of the fields whose values differ
+        The names of the fields whose values differ; a block whose recorded layers differ counts
+        as that block, since `value_layers` only describes the blocks
     """
-    return {field.name for field in dataclasses.fields(SingleScenario)
-            if getattr(before, field.name) != getattr(after, field.name)}
+    fields = {field.name for field in dataclasses.fields(SingleScenario)
+              if field.name != 'value_layers' and getattr(before, field.name) != getattr(after, field.name)}
+    blocks = {block for block in before.value_layers.keys() | after.value_layers.keys()
+              if before.value_layers.get(block) != after.value_layers.get(block)}
+    return fields | blocks
 
 
 def _write_variant(tmp_path: Path, name: str, document: Dict[str, Any]) -> str:

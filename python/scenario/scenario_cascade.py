@@ -6,8 +6,8 @@ Deep merging utility for multi-level config inheritance
 import copy
 from typing import Any, Dict
 
-from python.framework.types.config_types.config_layer_types import ConfigLayer
-from python.framework.utils.config_merge_utils import merge_layer
+from python.framework.types.config_types.config_layer_types import ConfigLayer, LayeredValues
+from python.framework.utils.config_merge_utils import base_layer, merge_layer
 
 
 class ScenarioCascade:
@@ -27,28 +27,30 @@ class ScenarioCascade:
     Merging is DEEP - nested dicts are merged recursively, not replaced.
 
     Each step names the layer it lays, in the order `BACKTEST_BLOCK_LAYERS` declares for its block
-    (held by tests/framework/config/test_config_layers.py).
+    (held by tests/framework/config/test_config_layers.py), and every merged block carries the layer
+    each of its values came from.
     """
 
     @staticmethod
     def merge_execution_config(
-        app_defaults: Dict[str, Any],
+        app_defaults: LayeredValues,
         global_config: Dict[str, Any],
         scenario_config: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    ) -> LayeredValues:
         """
         3-level cascade merge for execution_config.
 
         Args:
-            app_defaults: Defaults from app_config.json::scenario_execution_defaults
+            app_defaults: Defaults from app_config.json::scenario_execution_defaults, with their layers
             global_config: Global execution_config from scenario_set
             scenario_config: Scenario-specific execution_config
 
         Returns:
-            Merged execution_config with scenario taking precedence
+            Merged execution_config with scenario taking precedence, and the layer of each value
         """
         # Start with app defaults
-        result = copy.deepcopy(app_defaults)
+        result = LayeredValues(values=copy.deepcopy(app_defaults.values),
+                               value_layers=dict(app_defaults.value_layers))
 
         # Merge global config (overrides app defaults)
         if global_config:
@@ -66,7 +68,7 @@ class ScenarioCascade:
     def merge_strategy_config(
         global_config: Dict[str, Any],
         scenario_config: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    ) -> LayeredValues:
         """
         2-level cascade merge for strategy_config.
 
@@ -75,9 +77,9 @@ class ScenarioCascade:
             scenario_config: Scenario-specific strategy_config
 
         Returns:
-            Merged strategy_config with scenario taking precedence
+            Merged strategy_config with scenario taking precedence, and the layer of each value
         """
-        result = copy.deepcopy(global_config)
+        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
 
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
@@ -87,23 +89,24 @@ class ScenarioCascade:
 
     @staticmethod
     def merge_trade_simulator_config(
-        app_defaults: Dict[str, Any],
+        app_defaults: LayeredValues,
         global_config: Dict[str, Any],
         scenario_config: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    ) -> LayeredValues:
         """
         3-level cascade merge for trade_simulator_config.
 
         Args:
-            app_defaults: Defaults from app_config.json::default_trade_simulator_config
+            app_defaults: Defaults from app_config.json::default_trade_simulator_config, with their layers
             global_config: Global trade_simulator_config from scenario_set
             scenario_config: Scenario-specific trade_simulator_config
 
         Returns:
-            Merged trade_simulator_config with scenario taking precedence
+            Merged trade_simulator_config with scenario taking precedence, and the layer of each value
         """
         # Start with app defaults
-        result = copy.deepcopy(app_defaults)
+        result = LayeredValues(values=copy.deepcopy(app_defaults.values),
+                               value_layers=dict(app_defaults.value_layers))
 
         # Merge global config (overrides app defaults)
         if global_config:
@@ -121,7 +124,7 @@ class ScenarioCascade:
     def merge_order_guard_config(
         global_config: Dict[str, Any],
         scenario_config: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    ) -> LayeredValues:
         """
         2-level cascade merge for order_guard_config.
 
@@ -130,9 +133,9 @@ class ScenarioCascade:
             scenario_config: Scenario-specific order_guard_config
 
         Returns:
-            Merged order_guard_config with scenario taking precedence
+            Merged order_guard_config with scenario taking precedence, and the layer of each value
         """
-        result = copy.deepcopy(global_config)
+        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
 
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
@@ -144,7 +147,7 @@ class ScenarioCascade:
     def merge_stress_test_config(
         global_config: Dict[str, Any],
         scenario_config: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    ) -> LayeredValues:
         """
         2-level cascade merge for stress_test_config.
 
@@ -153,9 +156,9 @@ class ScenarioCascade:
             scenario_config: Scenario-specific stress_test_config
 
         Returns:
-            Merged stress_test_config with scenario taking precedence
+            Merged stress_test_config with scenario taking precedence, and the layer of each value
         """
-        result = copy.deepcopy(global_config)
+        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
 
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
@@ -164,17 +167,17 @@ class ScenarioCascade:
         return result
 
     @staticmethod
-    def apply_variant(block: Dict[str, Any], variant_block: Dict[str, Any]) -> Dict[str, Any]:
+    def apply_variant(block: LayeredValues, variant_block: Dict[str, Any]) -> LayeredValues:
         """
         Lay a variant's block over a scenario's cascaded block — the layer above every layer of
         the base (#674).
 
         Args:
-            block: The scenario's block, cascaded
+            block: The scenario's block, cascaded, with its layers
             variant_block: The variant file's block of the same name
 
         Returns:
-            The block with the variant taking precedence
+            The block with the variant taking precedence, and the layer of each value
         """
         return merge_layer(block, variant_block, ConfigLayer.VARIANT, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
 

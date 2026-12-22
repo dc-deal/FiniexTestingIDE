@@ -335,7 +335,7 @@ def _merged_strategy(global_strategy: Dict[str, Any], scenario: Dict[str, Any]) 
     if not isinstance(override, dict):
         raise ConfigFileUnreadable(f"scenario '{scenario.get('scenario_name')}': `strategy_config` is "
                                    f'not an object')
-    return ScenarioCascade.merge_strategy_config(global_strategy, override)
+    return ScenarioCascade.merge_strategy_config(global_strategy, override).values
 
 
 def _worker_types(strategy: Dict[str, Any]) -> List[str]:

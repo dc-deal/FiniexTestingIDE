@@ -25,6 +25,7 @@ from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
     TradeSimulatorDefaults,
 )
+from python.framework.types.config_types.config_layer_types import LayeredValues
 from python.framework.types.config_types.config_variant_types import (
     StressVariantSpec,
     VariantBase,
@@ -291,7 +292,7 @@ class ScenarioConfigLoader:
             check_unknown_keys(f'scenario[{_scenario_name}].stress_test_config',     scenario_data.get('stress_test_config', {}),     _KNOWN_STRESS_TEST_KEYS)
 
             # Get app-level execution defaults (3-level cascade base)
-            app_execution_defaults = app_config.get_scenario_execution_defaults()
+            app_execution_defaults = app_config.get_scenario_execution_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
 
             # Deep merge strategy config (2-level: global → scenario)
             scenario_strategy = ScenarioCascade.merge_strategy_config(
@@ -305,16 +306,16 @@ class ScenarioConfigLoader:
                 global_execution,
                 scenario_data.get('execution_config', {})
             )
-            validate_merged_config(DefaultScenarioExecutionConfig, scenario_execution, f'execution_config[{_scenario_name}]')
+            validate_merged_config(DefaultScenarioExecutionConfig, scenario_execution.values, f'execution_config[{_scenario_name}]')
 
             # Deep merge trade_simulator_config (3-level: app → global → scenario)
-            app_trade_simulator_defaults = app_config.get_trade_simulator_defaults()
+            app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
             scenario_trade_simulator = ScenarioCascade.merge_trade_simulator_config(
                 app_trade_simulator_defaults,
                 global_trade_simulator,
                 scenario_data.get('trade_simulator_config', {})
             )
-            validate_merged_config(TradeSimulatorDefaults, scenario_trade_simulator, f'trade_simulator_config[{_scenario_name}]')
+            validate_merged_config(TradeSimulatorDefaults, scenario_trade_simulator.values, f'trade_simulator_config[{_scenario_name}]')
 
             # Deep merge stress_test_config (2-level: global → scenario)
             scenario_stress_test = ScenarioCascade.merge_stress_test_config(
@@ -327,7 +328,7 @@ class ScenarioConfigLoader:
                 global_order_guard,
                 scenario_data.get('order_guard', {})
             )
-            validate_merged_config(OrderGuardDefaults, scenario_order_guard, f'order_guard[{_scenario_name}]')
+            validate_merged_config(OrderGuardDefaults, scenario_order_guard.values, f'order_guard[{_scenario_name}]')
 
             # ============================================
             # PARAMETER OVERRIDE DETECTION & WARNING (COMPLETE!)
@@ -381,14 +382,21 @@ class ScenarioConfigLoader:
                 end_date=parse_datetime(scenario_data['end_date']) if scenario_data.get(
                     'end_date') else None,
                 max_ticks=scenario_data.get('max_ticks'),
-                strategy_config=scenario_strategy,
-                execution_config=scenario_execution,
+                strategy_config=scenario_strategy.values,
+                execution_config=scenario_execution.values,
                 # Add trade_simulator_config to SingleScenario
-                trade_simulator_config=scenario_trade_simulator if scenario_trade_simulator else None,
+                trade_simulator_config=scenario_trade_simulator.values if scenario_trade_simulator.values else None,
                 # Add stress_test_config to SingleScenario
-                stress_test_config=scenario_stress_test if scenario_stress_test else None,
+                stress_test_config=scenario_stress_test.values if scenario_stress_test.values else None,
                 # Add order_guard_config to SingleScenario
-                order_guard_config=scenario_order_guard if scenario_order_guard else None,
+                order_guard_config=scenario_order_guard.values if scenario_order_guard.values else None,
+                value_layers={
+                    'strategy_config': scenario_strategy.value_layers,
+                    'execution_config': scenario_execution.value_layers,
+                    'trade_simulator_config': scenario_trade_simulator.value_layers,
+                    'stress_test_config': scenario_stress_test.value_layers,
+                    'order_guard_config': scenario_order_guard.value_layers,
+                },
                 # Per-window IS/OOS label (#367); Pydantic-style enum validation on the value.
                 role=RobustnessRole(scenario_data.get('role', RobustnessRole.UNASSIGNED.value)),
                 # What a backtest of a session's window reads instead of the archive's warmup
@@ -473,8 +481,12 @@ class ScenarioConfigLoader:
         loaded = self.load_config(str(base_path))
         frozen = freeze_named_set(loaded)
         for scenario in loaded.scenarios:
-            scenario.stress_test_config = ScenarioCascade.apply_variant(
-                scenario.stress_test_config or {}, spec.stress_test_config) or None
+            stress_test = ScenarioCascade.apply_variant(
+                LayeredValues(values=scenario.stress_test_config or {},
+                              value_layers=scenario.value_layers['stress_test_config']),
+                spec.stress_test_config)
+            scenario.stress_test_config = stress_test.values or None
+            scenario.value_layers['stress_test_config'] = stress_test.value_layers
         loaded.variant = VariantBase(
             variant_kind=kind, base_scenario_set=base_path.name, base_config_id=frozen.config_id,
             base_rendered_config_id=frozen.rendered_config_id, freeze_failure=frozen.freeze_failure)
@@ -542,8 +554,8 @@ class ScenarioConfigLoader:
 
         # App-level defaults for 3-tier cascade
         app_config = AppConfigManager()
-        app_trade_simulator_defaults = app_config.get_trade_simulator_defaults()
-        app_execution_defaults = app_config.get_scenario_execution_defaults()
+        app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
+        app_execution_defaults = app_config.get_scenario_execution_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
 
         # Merge execution_config: app_defaults → global, the same base layer a scenario set's
         # scenarios get — without it a profile run never saw an override of the app's defaults
@@ -561,8 +573,8 @@ class ScenarioConfigLoader:
         )
 
         # Post-merge type validation (global level — no per-scenario overrides in profile mode)
-        validate_merged_config(DefaultScenarioExecutionConfig, merged_execution,       'global.execution_config (profile)')
-        validate_merged_config(TradeSimulatorDefaults,         merged_trade_simulator, 'global.trade_simulator_config (profile)')
+        validate_merged_config(DefaultScenarioExecutionConfig, merged_execution.values,       'global.execution_config (profile)')
+        validate_merged_config(TradeSimulatorDefaults,         merged_trade_simulator.values, 'global.trade_simulator_config (profile)')
         validate_merged_config(OrderGuardDefaults,             global_order_guard,     'global.order_guard (profile)')
 
         scenario_set_name = config.get('scenario_set_name', 'unknown')
@@ -571,14 +583,19 @@ class ScenarioConfigLoader:
         global_index = 0
         materializer = WindowMaterializer()
 
+        # No per-scenario level in profile mode: each block is its global layer
+        merged_strategy = ScenarioCascade.merge_strategy_config(global_strategy, {})
+        merged_stress_test = ScenarioCascade.merge_stress_test_config(global_stress_test, {})
+        merged_order_guard = ScenarioCascade.merge_order_guard_config(global_order_guard, {})
+
         for window_set in window_sets:
             set_scenarios = materializer.to_single_scenarios(
                 window_set,
-                global_strategy=global_strategy,
+                global_strategy=merged_strategy,
                 global_execution=merged_execution,
                 merged_trade_simulator=merged_trade_simulator,
-                global_stress=global_stress_test,
-                global_order_guard=global_order_guard,
+                global_stress=merged_stress_test,
+                global_order_guard=merged_order_guard,
                 robustness=robustness,
                 start_index=global_index,
             )

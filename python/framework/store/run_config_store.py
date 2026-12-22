@@ -335,7 +335,7 @@ def param_hash_of(raw: Dict[str, Any]) -> str:
 
     base = raw.get('global', {}).get('strategy_config') or raw.get('strategy_config') or {}
     per = sorted(generate_config_fingerprint(
-                     ScenarioCascade.merge_strategy_config(base, s.get('strategy_config') or {}))
+                     ScenarioCascade.merge_strategy_config(base, s.get('strategy_config') or {}).values)
                  for s in scenarios if isinstance(s, dict) and s.get('enabled', True))
     if not per:
         return generate_config_fingerprint(base)

@@ -17,7 +17,12 @@ from typing import Any, Dict, Optional, Tuple
 from python.configuration.data_home import workspace_path
 from python.framework.exceptions.config_file_errors import ConfigFileReadError
 from python.framework.types.config_types.config_layer_types import ConfigLayer, WorkspaceTwinRead
-from python.framework.utils.config_merge_utils import deep_merge, is_config_isolation_active, merge_layer
+from python.framework.utils.config_merge_utils import (
+    base_layer,
+    deep_merge,
+    is_config_isolation_active,
+    merge_layer,
+)
 
 
 def read_with_workspace_twin(
@@ -42,22 +47,26 @@ def read_with_workspace_twin(
             is still laid over it; otherwise a missing shipped file reads nothing further
 
     Returns:
-        The read: both files as they hold them, the merge, which twin was read, and the layers
+        The read: both files as they hold them, the merge, which twin was read, the layers, and
+        which of the two set each merged value
     """
     shipped = _read_json(shipped_path) if shipped_path.exists() else None
     if shipped is None and not missing_shipped_reads_empty:
-        return WorkspaceTwinRead(shipped=None, override={}, merged={}, twin_path=None, layers=layers)
+        return WorkspaceTwinRead(shipped=None, override={}, merged={}, twin_path=None, layers=layers,
+                                 value_layers=None if layers is None else {})
     base = shipped if shipped is not None else {}
+    layered = None if layers is None else base_layer(base, layers[0], list_merge_keys=list_merge_keys)
     twin = twin_path if twin_path is not None else workspace_path(shipped_path.name)
     if not twin.exists() or (honours_isolation and is_config_isolation_active()):
         return WorkspaceTwinRead(shipped=shipped, override={}, merged=copy.deepcopy(base), twin_path=None,
-                                 layers=layers)
+                                 layers=layers, value_layers=None if layered is None else layered.value_layers)
     override = _read_json(twin)
-    if layers is None:
+    if layered is None:
         merged = deep_merge(base, override, list_merge_keys=list_merge_keys)
-    else:
-        merged = merge_layer(base, override, layers[1], list_merge_keys=list_merge_keys)
-    return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged, twin_path=twin, layers=layers)
+        return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged, twin_path=twin, layers=None)
+    merged_layers = merge_layer(layered, override, layers[1], list_merge_keys=list_merge_keys)
+    return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged_layers.values, twin_path=twin,
+                             layers=layers, value_layers=merged_layers.value_layers)
 
 
 def _read_json(path: Path) -> Dict[str, Any]:

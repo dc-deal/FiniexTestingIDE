@@ -4,12 +4,13 @@ Centralized app config management
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.data_home import get_data_home, resolve_in_data_home, workspace_path
 from python.framework.types.config_types.app_config_types import AppConfig
 from python.framework.types.config_types.backtesting_config_types import DataValidationConfig
+from python.framework.types.config_types.config_layer_types import BACKTEST_BLOCK_LAYERS, LayeredValues
 from python.framework.types.config_types.console_logging_config_types import ConsoleLoggingConfig
 from python.framework.types.config_types.data_origin_config_types import OriginClass
 from python.framework.types.config_types.file_logging_config_types import FileLoggingConfig
@@ -17,6 +18,7 @@ from python.framework.types.config_types.machine_resources_config_types import (
     MachineResourcesConfig,
 )
 from python.framework.types.config_types.state_frames_api_config_types import StateFramesApiConfig
+from python.framework.utils.config_merge_utils import trace_layers
 
 
 class AppConfigManager:
@@ -112,6 +114,36 @@ class AppConfigManager:
             Default trade simulator config dict (latency ranges, etc.)
         """
         return self._app_config.backtesting.default_trade_simulator_config.model_dump()
+
+    def get_scenario_execution_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
+        """
+        The scenarios' default execution_config, with the layer each value came from: the shipped
+        app_config.json, its workspace twin, or the model's default where neither sets it.
+
+        Args:
+            atomic_keys: Keys the scenario cascade replaces entirely — each is one value
+
+        Returns:
+            The values of get_scenario_execution_defaults() and their layers
+        """
+        return trace_layers(self.get_scenario_execution_defaults(), ConfigFileLoader.get_value_layers(),
+                            ('backtesting', 'execution', 'default_scenario_execution_config'),
+                            BACKTEST_BLOCK_LAYERS['execution_config'], atomic_keys)
+
+    def get_trade_simulator_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
+        """
+        The default trade_simulator_config, with the layer each value came from: the shipped
+        app_config.json, its workspace twin, or the model's default where neither sets it.
+
+        Args:
+            atomic_keys: Keys the scenario cascade replaces entirely — each is one value
+
+        Returns:
+            The values of get_trade_simulator_defaults() and their layers
+        """
+        return trace_layers(self.get_trade_simulator_defaults(), ConfigFileLoader.get_value_layers(),
+                            ('backtesting', 'default_trade_simulator_config'),
+                            BACKTEST_BLOCK_LAYERS['trade_simulator_config'], atomic_keys)
 
     def get_logging_show_scenario_logging(self) -> bool:
         """

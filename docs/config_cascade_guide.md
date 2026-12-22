@@ -69,7 +69,8 @@ loader merge logic, Pydantic schemas, known-key sets), re-run this suite first.
 Other cascade lanes (`trade_simulator_config`, `order_guard`, `stress_test_config`,
 `strategy_config.workers`) are not yet covered by dedicated tests and rely on E2E
 coverage in the simulation suites. The variant layer above them has its own tests,
-`test_config_variants.py` in the same suite.
+`test_config_variants.py` in the same suite, and the layer each value of every block came from is
+held by `test_value_layers.py`.
 
 ---
 
@@ -313,26 +314,59 @@ declared order, from the bottom up — a later layer wins:
 
 | Where | Layers, from the bottom up |
 |---|---|
-| `execution_config`, `trade_simulator_config` | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `SCENARIO_SET_GLOBAL` → `SCENARIO` |
+| `execution_config` | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `SCENARIO_SET_GLOBAL` → `SCENARIO` |
+| `trade_simulator_config` | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `SCENARIO_SET_GLOBAL` → `SCENARIO` → `RESOLVED` |
 | `strategy_config`, `stress_test_config` | `CODE_DEFAULT` → `SCENARIO_SET_GLOBAL` → `SCENARIO` → `VARIANT` |
 | `order_guard_config` | `CODE_DEFAULT` → `SCENARIO_SET_GLOBAL` → `SCENARIO` |
 | An AutoTrader session | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `PROFILE` → `RESOLVED` |
 | A broker's entry, in both pipelines | `CODE_DEFAULT` → `MARKET_CONFIG` → `MARKET_CONFIG_WORKSPACE` |
 
 `VARIANT` stands only under the blocks a variant kind may change: a sweep's grid changes
-`strategy_config`, a stress variant `stress_test_config`. `RESOLVED` is what the AutoTrader
-loader works out at the start, such as the account currency, rather than reads from one place.
+`strategy_config`, a stress variant `stress_test_config`. `RESOLVED` is what a loader works out
+at the start rather than reads from one place: the AutoTrader loader's account currency, or the
+balance in the quote currency that a Profile Run gives a generated window whose configuration
+names none.
 
 The workspace layer is read in one place, `read_with_workspace_twin`
 (`python/configuration/workspace_twin_reader.py`). It is left out while the configuration is
 isolated, which is how the test session keeps the operator's workspace from deciding a test's
 outcome.
 
-Every merge step names the layer it lays — `merge_layer(base, override, ConfigLayer.SCENARIO)`, or
-`fill_layer` for defaults filled in underneath — instead of calling `deep_merge` itself.
-`tests/framework/config/test_config_layers.py` reads the code and fails on a merge step that names
-no layer, on a layer no step lays, and on a cascade method that lays its layers out of its block's
-order.
+Every merge step names the layer it lays instead of calling `deep_merge` itself: `base_layer` for
+the bottom layer of a block, `merge_layer(base, override, ConfigLayer.SCENARIO)` for one laid over
+it, `fill_layer` for defaults filled in underneath, and `record_layer` for a value written outside
+a merge, such as a sweep's grid value. `tests/framework/config/test_config_layers.py` reads the code
+and fails on a merge step that names no layer, on a layer no step lays, and on a cascade method
+that lays its layers out of its block's order.
+
+### Which layer set each value
+
+The backtest cascade records, for every value of the five blocks above, the layer that set it. A
+loaded scenario carries the record as `value_layers`, keyed by the block's name, and within a block
+by the value's path:
+
+```python
+scenario.value_layers['execution_config'] == {
+    ('parallel_workers',): ConfigLayer.APP_CONFIG,
+    ('heartbeat_interval_ms',): ConfigLayer.SCENARIO_SET_GLOBAL,
+    ('tick_processing_budget_ms',): ConfigLayer.SCENARIO,
+}
+```
+
+One value is anything that is not a dict, a list, an empty dict, or the whole value of an atomic
+key such as `balances`. In a list a twin merges entry by entry — the brokers of
+`market_config.json` — each field of an entry is one value, addressed by the entry's identifier
+(`('brokers', 'kraken_spot', 'market_type')`). An empty block holds no value. A path is a tuple rather than
+a dotted string, because a key may itself contain a dot.
+
+The record is only as fine as the layers: it says that a value came from the scenario set's
+`global` block, not from which line of it. Which file stood behind each layer is what the run's own
+record keeps.
+
+`merge_layer` and the plain `deep_merge` run the same walk, so recording the layers never changes a
+value. The `app_config.json` defaults enter through `trace_layers`, which takes each value's layer
+from the twin read of the file and marks a value the file does not set as `CODE_DEFAULT`. The
+AutoTrader pipeline does not record its layers yet.
 
 ---
 
