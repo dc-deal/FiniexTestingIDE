@@ -3,13 +3,13 @@ Market Configuration File Loader
 Singleton pattern for loading market_config.json
 """
 
-import json
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Optional, Tuple
 
 from python.configuration.data_home import workspace_path
-from python.framework.utils.config_merge_utils import deep_merge, is_config_isolation_active
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
+from python.framework.types.config_types.config_layer_types import ConfigLayer, WorkspaceTwinRead
 
 
 class MarketConfigFileLoader:
@@ -77,47 +77,19 @@ class MarketConfigFileLoader:
         """
         config_path = Path(MarketConfigFileLoader._config_path)
 
-        # Load base configuration
-        if not config_path.exists():
+        # Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the
+        # user workspace must never bleed into the test suite (non-determinism).
+        read = MarketConfigFileLoader._read()
+        if read.shipped is None:
             raise FileNotFoundError(
                 f'❌ Market config not found: {config_path}\n'
                 f'   Please create {config_path} with broker and market type mappings.'
             )
 
-        with open(config_path, 'r', encoding='utf-8') as f:
-            base_config = json.load(f)
-
         print(f'📋 Loaded market config: {config_path}')
-
-        # Try to load user override configuration.
-        # Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the
-        # user workspace must never bleed into the test suite (non-determinism).
-        user_config_path = MarketConfigFileLoader._workspace_override_path()
-        if user_config_path is not None:
-            try:
-                with open(user_config_path, 'r', encoding='utf-8') as f:
-                    user_override = json.load(f)
-
-                # Merge user overrides into base config
-                merged_config = MarketConfigFileLoader._deep_merge(
-                    base_config, user_override)
-                print(f'✅ Merged {user_config_path}')
-                return merged_config
-
-            except json.JSONDecodeError as e:
-                raise RuntimeError(
-                    f'Invalid JSON in user market config: {user_config_path}\n'
-                    f'Error: {e}\n'
-                    f'Please fix the JSON syntax or remove the file.'
-                )
-            except Exception as e:
-                raise RuntimeError(
-                    f'Failed to load user market config: {user_config_path}\n'
-                    f'Error: {e}'
-                )
-
-        # No user config - return base config
-        return base_config
+        if read.twin_path is not None:
+            print(f'✅ Merged {read.twin_path}')
+        return read.merged
 
     @staticmethod
     def get_layers() -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -128,43 +100,24 @@ class MarketConfigFileLoader:
         Returns:
             (shipped, override); the override is empty when there is none to merge
         """
-        with open(MarketConfigFileLoader._config_path, 'r', encoding='utf-8') as f:
-            shipped = json.load(f)
-        override_path = MarketConfigFileLoader._workspace_override_path()
-        if override_path is None:
-            return shipped, {}
-        with open(override_path, 'r', encoding='utf-8') as f:
-            return shipped, json.load(f)
+        read = MarketConfigFileLoader._read()
+        if read.shipped is None:
+            raise FileNotFoundError(f'Market config not found: {MarketConfigFileLoader._config_path}')
+        return read.shipped, read.override
 
     @staticmethod
-    def _workspace_override_path() -> Optional[Path]:
+    def _read() -> WorkspaceTwinRead:
         """
-        The workspace override this loader merges, when there is one to merge.
+        The shipped market configuration with its workspace twin laid over it.
 
-        Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the user workspace must
-        never bleed into the test suite (non-determinism).
+        The 'brokers' list is matched per 'broker_type' identifier via the shared list-merge
+        mechanism — base brokers stay intact unless explicitly overridden.
 
         Returns:
-            Its path; None when there is none, or the configuration is isolated
+            The read
         """
-        path = workspace_path(MarketConfigFileLoader._user_config_name)
-        if not path.exists() or is_config_isolation_active():
-            return None
-        return path
-
-    @staticmethod
-    def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Merge user override into base market config.
-
-        The 'brokers' list is matched per 'broker_type' identifier via the shared
-        list-merge mechanism — base brokers stay intact unless explicitly overridden.
-
-        Args:
-            base: Base market config dict
-            override: User override dict from user_configs/
-
-        Returns:
-            New merged config dict
-        """
-        return deep_merge(base, override, list_merge_keys={'brokers': 'broker_type'})
+        return read_with_workspace_twin(
+            Path(MarketConfigFileLoader._config_path),
+            layers=(ConfigLayer.MARKET_CONFIG, ConfigLayer.MARKET_CONFIG_WORKSPACE),
+            twin_path=workspace_path(MarketConfigFileLoader._user_config_name),
+            list_merge_keys={'brokers': 'broker_type'})

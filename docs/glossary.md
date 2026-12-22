@@ -242,10 +242,11 @@ bot, overwritten, and never kept per run. A document written under another profi
 this bot's, except for a *declared continuation*. The baseline and the curve follow the kind of
 run: a rehearsal's never reach real money. See [Data Storage Layout](architecture/data_storage_layout.md).
 
-**cascade** — How a configuration value is layered. For a scenario: application defaults, then the
-set's `global` block, then the scenario. For an AutoTrader profile: `app_config.autotrader`
-defaults under the profile. The `user_configs/` override is a separate mechanism, not a level.
-See [Config Cascade](config_cascade_guide.md).
+**cascade** — How a configuration value is layered: the *configuration layers* a pipeline's merge
+steps lay over one another. For a scenario: application defaults, then the set's `global` block,
+then the scenario. For an AutoTrader profile: `app_config.autotrader` defaults under the profile.
+The workspace copy of a shipped file is a configuration layer too, but the file's reader lays it
+before the cascade starts; no cascade step does. See [Config Cascade](config_cascade_guide.md).
 
 **catalog production** — One run of the fixture catalog's `produce` for one entry: the runs it
 made and whether they carried every property the entry asserts. The newest one that passed is the
@@ -361,6 +362,13 @@ combinations all name the base set; what each changed is on its ledger row (`par
 header (`config_snapshot`). The full strategy configuration a ledger row carries is a different
 field, `strategy_config_json`; the copy served at `/reports/runs/{run_id}/config` is the *frozen*
 configuration the run was given (`config_id`). See [Data Storage Layout](architecture/data_storage_layout.md).
+
+**configuration layer** (`ConfigLayer`) — Any source a configuration value can come from: a model's
+default (`code_default`), a shipped file, the operator's workspace copy of it, a scenario set's
+`global` block, a scenario, a variant, a profile, or what the start works out itself (`resolved`).
+Each pipeline declares the order it lays them in, and every merge step names the one it lays; a
+carry-over check names the layer a changed value came from. The *cascade* is the part its merge
+steps lay. See [The layers, named in the code](config_cascade_guide.md#the-layers-named-in-the-code).
 
 **continuous** — Never used alone. *Continuous mode*: a generator strategy that makes one window
 per continuous data region. *Continuous data region*: a stretch of ticks with no interrupting gap.
@@ -733,7 +741,8 @@ no signal asked for, a strategy's own end, keeps to the same time with no kill c
 signalled`. See
 [Unattended operation](autotrader/unattended_operation.md#a-stop--what-it-waits-for-and-the-kill-it-has-to-fit-under).
 
-**layer** — Never used alone. A configuration value is *layered* by its cascade (see *cascade*);
+**layer** — Never used alone. A *configuration layer* is one source a configuration value comes
+from (see *configuration layer* and *cascade*);
 the *execution layer* is the code that turns an order into a fill — the executors, the portfolio and
 the pending orders; and a *drawing layer* is one switchable set of drawings on a run's chart — the
 framework's, the algo's (its decision logic's own drawings) or one worker instance's (#379) — the

@@ -3,14 +3,13 @@ Generator Configuration Loader
 Loader for generator_config.json (strategy configurations for scenario generation).
 """
 
-import json
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from python.configuration.data_home import workspace_path
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.types.scenario_types.scenario_generator_types import GeneratorConfig
-from python.framework.utils.config_merge_utils import deep_merge, is_config_isolation_active
 
 vLog = get_global_logger()
 
@@ -56,43 +55,14 @@ class GeneratorConfigLoader:
         Returns:
             Merged config dict
         """
-        if not self._config_path.exists():
+        # Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the
+        # user workspace must never bleed into the test suite (non-determinism).
+        read = read_with_workspace_twin(self._config_path, twin_path=self._user_config_path)
+        if read.shipped is None:
             raise FileNotFoundError(
                 f'Generator config not found: {self._config_path}\n'
                 f'Expected at configs/generator/generator_config.json'
             )
-
-        try:
-            with open(self._config_path, 'r') as f:
-                base_config = json.load(f)
-        except json.JSONDecodeError as e:
-            raise RuntimeError(
-                f'Invalid JSON in generator config: {self._config_path}\n'
-                f'Error: {e}'
-            )
-
-        # Try to load user override configuration.
-        # Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the
-        # user workspace must never bleed into the test suite (non-determinism).
-        if self._user_config_path.exists() and not is_config_isolation_active():
-            try:
-                with open(self._user_config_path, 'r') as f:
-                    user_override = json.load(f)
-
-                merged_config = self._deep_merge(base_config, user_override)
-                vLog.debug(
-                    f'Merged user generator config from {self._user_config_path}'
-                )
-                return merged_config
-
-            except json.JSONDecodeError as e:
-                raise RuntimeError(
-                    f'Invalid JSON in user generator config: {self._user_config_path}\n'
-                    f'Error: {e}\n'
-                    f'Please fix the JSON syntax or remove the file.'
-                )
-
-        return base_config
-
-    def _deep_merge(self, base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
-        return deep_merge(base, override)
+        if read.twin_path is not None:
+            vLog.debug(f'Merged user generator config from {read.twin_path}')
+        return read.merged

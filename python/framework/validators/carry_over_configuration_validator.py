@@ -32,8 +32,8 @@ from python.framework.types.composite_types import (
     ConfigChange,
     RunAxes,
     TwinPairingState,
-    ValueOrigin,
 )
+from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
 from python.framework.types.persistence_types import ColdStartPayload, ConfigurationCarryOver
 from python.framework.types.validation_types import (
@@ -62,15 +62,16 @@ _TWO_SERIES = ('From here the deployment is two series: figures that need one lo
                '— Sharpe, profit factor, the drawdown of one composite, a backtest of the same '
                'period — start over, or have to be rebuilt piece by piece.')
 
-# How each origin reads beside a changed value
-_ORIGIN_WORDS = {
-    ValueOrigin.PROFILE: 'your profile',
-    ValueOrigin.APP_CONFIG: 'app_config.json as shipped',
-    ValueOrigin.APP_CONFIG_WORKSPACE: 'app_config.json in your workspace',
-    ValueOrigin.MARKET_CONFIG: 'market_config.json as shipped',
-    ValueOrigin.MARKET_CONFIG_WORKSPACE: 'market_config.json in your workspace',
-    ValueOrigin.CODE_DEFAULT: 'code default — set in no file',
-    ValueOrigin.RESOLVED: 'resolved at the start',
+# How each origin reads beside a changed value — every layer a session's value can come from
+# (AUTOTRADER_LAYERS and BROKER_LAYERS), held by tests/framework/config/test_config_layers.py
+ORIGIN_WORDS = {
+    ConfigLayer.PROFILE: 'your profile',
+    ConfigLayer.APP_CONFIG: 'app_config.json as shipped',
+    ConfigLayer.APP_CONFIG_WORKSPACE: 'app_config.json in your workspace',
+    ConfigLayer.MARKET_CONFIG: 'market_config.json as shipped',
+    ConfigLayer.MARKET_CONFIG_WORKSPACE: 'market_config.json in your workspace',
+    ConfigLayer.CODE_DEFAULT: 'code default — set in no file',
+    ConfigLayer.RESOLVED: 'resolved at the start',
 }
 # The part of the key each fingerprint of a CompositeKey stands for
 _PART_FINGERPRINTS = (
@@ -496,7 +497,7 @@ def _resolved_changes(
             for setting, before, after, part in pairs if before != after]
 
 
-def _origin_words(origin: Optional[ValueOrigin]) -> str:
+def _origin_words(origin: Optional[ConfigLayer]) -> str:
     """
     Where a value comes from, as the message says it.
 
@@ -506,7 +507,7 @@ def _origin_words(origin: Optional[ValueOrigin]) -> str:
     Returns:
         The words
     """
-    return _ORIGIN_WORDS[origin] if origin is not None else 'origin unknown — a layer could not be read'
+    return ORIGIN_WORDS[origin] if origin is not None else 'origin unknown — a layer could not be read'
 
 
 def _run_of(comparison: ConfigurationComparison) -> str:

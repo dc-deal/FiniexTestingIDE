@@ -4,13 +4,12 @@ Import Configuration File Loader.
 Singleton pattern for loading import_config.json with user override support.
 """
 
-import json
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Optional, Tuple
 
 from python.configuration.data_home import workspace_path
-from python.framework.utils.config_merge_utils import deep_merge, is_config_isolation_active
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
 
 
 class ImportConfigFileLoader:
@@ -78,48 +77,17 @@ class ImportConfigFileLoader:
         """
         config_path = Path(ImportConfigFileLoader._config_path)
 
-        # Load base configuration
-        if not config_path.exists():
+        # Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the
+        # user workspace must never bleed into the test suite (non-determinism).
+        read = read_with_workspace_twin(
+            config_path, twin_path=workspace_path(ImportConfigFileLoader._user_config_name))
+        if read.shipped is None:
             raise FileNotFoundError(
                 f'❌ Import config not found: {config_path}\n'
                 f'   Please create {config_path} with import pipeline settings.'
             )
 
-        with open(config_path, 'r', encoding='utf-8') as f:
-            base_config = json.load(f)
-
         print(f'📋 Loaded import config: {config_path}')
-
-        # Try to load user override configuration.
-        # Tests run with FINIEX_CONFIG_ISOLATION=1 (see tests/conftest.py) — the
-        # user workspace must never bleed into the test suite (non-determinism).
-        user_config_path = workspace_path(ImportConfigFileLoader._user_config_name)
-        if user_config_path.exists() and not is_config_isolation_active():
-            try:
-                with open(user_config_path, 'r', encoding='utf-8') as f:
-                    user_override = json.load(f)
-
-                # Merge user overrides into base config
-                merged_config = ImportConfigFileLoader._deep_merge(
-                    base_config, user_override)
-                print(f'✅ Merged {user_config_path}')
-                return merged_config
-
-            except json.JSONDecodeError as e:
-                raise RuntimeError(
-                    f'Invalid JSON in user import config: {user_config_path}\n'
-                    f'Error: {e}\n'
-                    f'Please fix the JSON syntax or remove the file.'
-                )
-            except Exception as e:
-                raise RuntimeError(
-                    f'Failed to load user import config: {user_config_path}\n'
-                    f'Error: {e}'
-                )
-
-        # No user config - return base config
-        return base_config
-
-    @staticmethod
-    def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
-        return deep_merge(base, override)
+        if read.twin_path is not None:
+            print(f'✅ Merged {read.twin_path}')
+        return read.merged

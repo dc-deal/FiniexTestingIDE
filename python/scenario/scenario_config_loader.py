@@ -473,7 +473,7 @@ class ScenarioConfigLoader:
         loaded = self.load_config(str(base_path))
         frozen = freeze_named_set(loaded)
         for scenario in loaded.scenarios:
-            scenario.stress_test_config = ScenarioCascade.merge_stress_test_config(
+            scenario.stress_test_config = ScenarioCascade.apply_variant(
                 scenario.stress_test_config or {}, spec.stress_test_config) or None
         loaded.variant = VariantBase(
             variant_kind=kind, base_scenario_set=base_path.name, base_config_id=frozen.config_id,

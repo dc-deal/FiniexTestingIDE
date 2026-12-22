@@ -29,6 +29,7 @@ from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
     TradeSimulatorDefaults,
 )
+from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
 from python.framework.types.run_config_types import RunConfigKind
@@ -37,7 +38,7 @@ from python.framework.types.scenario_types.scenario_set_types import SingleScena
 from python.framework.types.trading_env_types.order_types import OrderFeature
 from python.framework.types.trading_env_types.stress_test_types import StressTestConfig
 from python.framework.utils.config_fingerprint_utils import to_plain
-from python.framework.utils.config_merge_utils import deep_merge
+from python.framework.utils.config_merge_utils import fill_layer
 
 
 def render_scenario_set(
@@ -139,4 +140,4 @@ def _over_defaults(defaults: Any, block: Dict[str, Any]) -> Dict[str, Any]:
     Returns:
         The complete block, JSON-serialisable
     """
-    return to_plain(deep_merge(to_plain(defaults), block))
+    return to_plain(fill_layer(block, to_plain(defaults), ConfigLayer.CODE_DEFAULT))

@@ -34,6 +34,7 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     StorageDefaults,
     TickSourceConfig,
 )
+from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.config_types.operator_alerts_config_types import OperatorAlertsConfig
 from python.framework.types.config_types.performance_tracking_config_types import (
     AutoTraderPerformanceTrackingConfig,
@@ -44,7 +45,7 @@ from python.framework.types.config_types.scenario_settings_config_types import (
 from python.framework.utils.config_merge_utils import (
     allowlist_from,
     check_unknown_keys,
-    deep_merge,
+    merge_layer,
     without_meta_keys,
 )
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
@@ -132,7 +133,7 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
         raw_profile_only = json.load(f)
 
     # Capture pre-merge provenance signals — needed by the mock auto-disable
-    # logic below. After deep_merge() injects app_config defaults, the merged
+    # logic below. After merge_layer() injects app_config defaults, the merged
     # `raw` can no longer distinguish between "profile explicitly set X" and
     # "X came from app_config defaults". Resolve those checks here against
     # the untouched profile dict.
@@ -152,7 +153,7 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     # Cascade: app_config.autotrader defaults → profile (profile wins)
     app_defaults = AppConfigManager().get_autotrader_defaults()
     if app_defaults:
-        raw = deep_merge(app_defaults, raw_profile_only, atomic_keys={'balances'})
+        raw = merge_layer(app_defaults, raw_profile_only, ConfigLayer.PROFILE, atomic_keys={'balances'})
     else:
         raw = raw_profile_only
 

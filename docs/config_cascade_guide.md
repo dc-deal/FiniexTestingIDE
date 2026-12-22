@@ -303,6 +303,37 @@ This system enables:
 └──────────────────────────────────────────────────────────┘
 ```
 
+### The layers, named in the code
+
+A merged value can come from more places than the three levels above: a model's default under
+everything, the operator's workspace copy of `app_config.json` over the shipped one, a variant file
+over a whole set. Each of them is a member of `ConfigLayer`
+(`python/framework/types/config_types/config_layer_types.py`), and each pipeline lays them in a
+declared order, from the bottom up — a later layer wins:
+
+| Where | Layers, from the bottom up |
+|---|---|
+| `execution_config`, `trade_simulator_config` | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `SCENARIO_SET_GLOBAL` → `SCENARIO` |
+| `strategy_config`, `stress_test_config` | `CODE_DEFAULT` → `SCENARIO_SET_GLOBAL` → `SCENARIO` → `VARIANT` |
+| `order_guard_config` | `CODE_DEFAULT` → `SCENARIO_SET_GLOBAL` → `SCENARIO` |
+| An AutoTrader session | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `PROFILE` → `RESOLVED` |
+| A broker's entry, in both pipelines | `CODE_DEFAULT` → `MARKET_CONFIG` → `MARKET_CONFIG_WORKSPACE` |
+
+`VARIANT` stands only under the blocks a variant kind may change: a sweep's grid changes
+`strategy_config`, a stress variant `stress_test_config`. `RESOLVED` is what the AutoTrader
+loader works out at the start, such as the account currency, rather than reads from one place.
+
+The workspace layer is read in one place, `read_with_workspace_twin`
+(`python/configuration/workspace_twin_reader.py`). It is left out while the configuration is
+isolated, which is how the test session keeps the operator's workspace from deciding a test's
+outcome.
+
+Every merge step names the layer it lays — `merge_layer(base, override, ConfigLayer.SCENARIO)`, or
+`fill_layer` for defaults filled in underneath — instead of calling `deep_merge` itself.
+`tests/framework/config/test_config_layers.py` reads the code and fails on a merge step that names
+no layer, on a layer no step lays, and on a cascade method that lays its layers out of its block's
+order.
+
 ---
 
 ## ✅ Cascading Parameters

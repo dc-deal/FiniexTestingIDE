@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-import python.configuration.composite_definition_manager as definition_module
 from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.framework.constants.composite_constants import FLOOR_DOCUMENT_PATHS
 from python.framework.types.composite_types import CompositeDocument
@@ -81,7 +80,8 @@ class TestTheFloorStaysInCode:
 class TestTheOverrideAndTheFingerprint:
 
     def test_the_workspace_override_changes_one_rule_and_keeps_the_rest(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(definition_module, 'is_config_isolation_active', lambda: False)
+        monkeypatch.setattr(
+            'python.configuration.workspace_twin_reader.is_config_isolation_active', lambda: False)
         user = _write(tmp_path / 'composite_definition.json', {'session': {'capital': 'defining'}})
         manager = CompositeDefinitionManager(config_path=_SHIPPED, user_config_path=user)
         rules = manager.get_rules(CompositeDocument.SESSION)
@@ -89,7 +89,8 @@ class TestTheOverrideAndTheFingerprint:
         assert rules['safety'] is CompositeTier.DEFINING
 
     def test_an_override_that_loosens_the_floor_is_refused(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(definition_module, 'is_config_isolation_active', lambda: False)
+        monkeypatch.setattr(
+            'python.configuration.workspace_twin_reader.is_config_isolation_active', lambda: False)
         user = _write(tmp_path / 'composite_definition.json',
                       {'scenario': {'strategy_config.decision_logic_type': 'neutral'}})
         with pytest.raises(ValueError, match='belongs to the floor'):

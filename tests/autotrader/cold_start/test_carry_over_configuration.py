@@ -41,8 +41,8 @@ from python.framework.types.composite_types import (
     RunAxes,
     TwinPairing,
     TwinPairingState,
-    ValueOrigin,
 )
+from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.config_types.autotrader_defaults_config_types import ColdStartDefaults
 from python.framework.types.persistence_types import (
     ColdStartPayload,
@@ -150,7 +150,7 @@ class TestTheComparison:
         [change] = comparison.changes
         assert (change.setting, change.before, change.after) == (
             'strategy_config.decision_logic_config.rsi_oversold', 30, 35)
-        assert comparison.origins[change.setting] is ValueOrigin.PROFILE
+        assert comparison.origins[change.setting] is ConfigLayer.PROFILE
 
     def test_a_safety_limit_changes_the_conditions_part(self, rendered):
         after = _changed(rendered, 'blocks.safety.max_drawdown_pct', 12.0)
@@ -161,7 +161,7 @@ class TestTheComparison:
         assert comparison.changed_parts == [CompositePart.CONDITIONS]
         assert comparison.changes[0].setting == 'safety.max_drawdown_pct'
         # The mock profile sets no safety block: the value is the shipped base layer's
-        assert comparison.origins['safety.max_drawdown_pct'] is ValueOrigin.APP_CONFIG
+        assert comparison.origins['safety.max_drawdown_pct'] is ConfigLayer.APP_CONFIG
 
     def test_a_neutral_value_is_no_change(self, rendered):
         after = _changed(rendered, 'blocks.display.enabled', not rendered['blocks']['display']['enabled'])
@@ -179,7 +179,7 @@ class TestTheComparison:
         assert comparison.changed_parts == [CompositePart.ACCOUNT]
         [change] = comparison.changes
         assert (change.setting, change.before, change.after) == ('account_currency', 'USD', 'EUR')
-        assert comparison.origins['account_currency'] is ValueOrigin.RESOLVED
+        assert comparison.origins['account_currency'] is ConfigLayer.RESOLVED
 
     def test_a_declared_partner_is_exempt(self, rendered):
         after = _changed(rendered, 'blocks.safety.max_drawdown_pct', 12.0)
@@ -267,16 +267,16 @@ class TestWhereAValueComesFrom:
         return str(profile)
 
     @pytest.mark.parametrize('setting, origin', [
-        ('safety.max_drawdown_pct', ValueOrigin.PROFILE),
-        ('strategy_config.decision_logic_config.rsi_oversold', ValueOrigin.PROFILE),
-        ('strategy_config.decision_logic_config.rsi_overbought', ValueOrigin.CODE_DEFAULT),
-        ('session_end.orders', ValueOrigin.APP_CONFIG_WORKSPACE),
-        ('execution.heartbeat_interval_ms', ValueOrigin.APP_CONFIG),
-        ('execution.market_data_stale_after_s', ValueOrigin.CODE_DEFAULT),
-        ('market_entry.market_type', ValueOrigin.MARKET_CONFIG_WORKSPACE),
-        ('market_entry.price_formation', ValueOrigin.MARKET_CONFIG),
-        ('market_entry.server_clock', ValueOrigin.CODE_DEFAULT),
-        ('account_currency', ValueOrigin.RESOLVED),
+        ('safety.max_drawdown_pct', ConfigLayer.PROFILE),
+        ('strategy_config.decision_logic_config.rsi_oversold', ConfigLayer.PROFILE),
+        ('strategy_config.decision_logic_config.rsi_overbought', ConfigLayer.CODE_DEFAULT),
+        ('session_end.orders', ConfigLayer.APP_CONFIG_WORKSPACE),
+        ('execution.heartbeat_interval_ms', ConfigLayer.APP_CONFIG),
+        ('execution.market_data_stale_after_s', ConfigLayer.CODE_DEFAULT),
+        ('market_entry.market_type', ConfigLayer.MARKET_CONFIG_WORKSPACE),
+        ('market_entry.price_formation', ConfigLayer.MARKET_CONFIG),
+        ('market_entry.server_clock', ConfigLayer.CODE_DEFAULT),
+        ('account_currency', ConfigLayer.RESOLVED),
     ])
     def test_the_layer_that_wins_the_merge_is_named(self, layers, setting, origin):
         assert value_origins([setting], layers, 'kraken_spot')[setting] is origin

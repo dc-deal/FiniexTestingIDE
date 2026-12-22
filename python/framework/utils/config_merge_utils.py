@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional, Set, Type
 
 from pydantic import BaseModel, ValidationError
 
+from python.framework.types.config_types.config_layer_types import ConfigLayer
+
 _CONFIG_ISOLATION_ENV: str = 'FINIEX_CONFIG_ISOLATION'
 
 
@@ -78,6 +80,47 @@ def deep_merge(
             result[key] = copy.deepcopy(override_value)
 
     return result
+
+
+def merge_layer(
+    base: Dict[str, Any],
+    override: Dict[str, Any],
+    layer: ConfigLayer,
+    atomic_keys: Optional[Set[str]] = None,
+    list_merge_keys: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """
+    Lay one configuration layer over the ones below it — the merge step every loader takes.
+
+    The layer is named so that each merge step says which source it lays; the order of the
+    layers per pipeline is declared beside `ConfigLayer`.
+
+    Args:
+        base: What the layers below hold, merged
+        override: The layer laid on top — it wins
+        layer: Which layer `override` is
+        atomic_keys: Keys replaced entirely, never deep-merged
+        list_merge_keys: Maps list-field name → identifier key for element-wise merge
+
+    Returns:
+        New merged dict — inputs are not mutated
+    """
+    return deep_merge(base, override, atomic_keys=atomic_keys, list_merge_keys=list_merge_keys)
+
+
+def fill_layer(values: Dict[str, Any], defaults: Dict[str, Any], layer: ConfigLayer) -> Dict[str, Any]:
+    """
+    Fill a layer in UNDER values already merged — the defaults where no file sets a value.
+
+    Args:
+        values: The merged values; they win
+        defaults: The layer filled in underneath
+        layer: Which layer `defaults` is
+
+    Returns:
+        New merged dict — inputs are not mutated
+    """
+    return deep_merge(defaults, values)
 
 
 def _merge_lists_by_key(

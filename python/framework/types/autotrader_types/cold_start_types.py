@@ -21,8 +21,8 @@ from python.framework.types.composite_types import (
     ConfigChange,
     RunAxes,
     TwinPairing,
-    ValueOrigin,
 )
+from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.persistence_types import ConfigurationCarryOver, PositionCarryOver
 from python.framework.types.trading_env_types.order_types import OrderDirection, OrderType
 
@@ -499,7 +499,7 @@ class ConfigurationComparison:
     carried: Optional[ConfigurationCarryOver] = None
     changes: List[ConfigChange] = field(default_factory=list)
     changed_parts: List[CompositePart] = field(default_factory=list)
-    origins: Dict[str, ValueOrigin] = field(default_factory=dict)
+    origins: Dict[str, ConfigLayer] = field(default_factory=dict)
     one_sided: List[str] = field(default_factory=list)
     current_key: str = ''
     reason: str = ''

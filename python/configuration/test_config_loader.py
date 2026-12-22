@@ -3,14 +3,13 @@ Test Configuration Loader
 Simple loader for test_config.json
 """
 
-import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.configuration.data_home import workspace_path
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.types.config_types.suite_runner_config_types import SuiteRunnerConfig
-from python.framework.utils.config_merge_utils import deep_merge
 
 vLog = get_global_logger()
 
@@ -95,39 +94,13 @@ class TestConfigLoader:
         Returns:
             Merged config dict, or empty dict if base config not found
         """
-        # Load base configuration
-        if not self.config_path.exists():
+        # The workspace copy is read whether or not the configuration is isolated, as this loader
+        # always has: the suites the runner starts run isolated, its own settings are the operator's.
+        read = read_with_workspace_twin(self.config_path, twin_path=self.user_config_path,
+                                        honours_isolation=False)
+        if read.shipped is None:
             return {}
-
-        try:
-            with open(self.config_path, 'r') as f:
-                base_config = json.load(f)
-        except Exception as e:
-            vLog.error(f'Failed to load test_config: {e}')
-            raise e
-
-        # Try to load user override configuration
-        if self.user_config_path.exists():
-            try:
-                with open(self.user_config_path, 'r') as f:
-                    user_override = json.load(f)
-
-                # Merge user overrides into base config
-                merged_config = deep_merge(base_config, user_override)
-                vLog.debug(
-                    f'Merged user test config from {self.user_config_path}')
-                return merged_config
-
-            except json.JSONDecodeError as e:
-                raise RuntimeError(
-                    f'Invalid JSON in user test config: {self.user_config_path}\n'
-                    f'Error: {e}\n'
-                    f'Please fix the JSON syntax or remove the file.'
-                )
-            except Exception as e:
-                vLog.error(f'Failed to load user test config: {e}')
-                raise e
-
-        # No user config - return base config
-        return base_config
+        if read.twin_path is not None:
+            vLog.debug(f'Merged user test config from {read.twin_path}')
+        return read.merged
 

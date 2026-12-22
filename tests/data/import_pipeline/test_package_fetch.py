@@ -628,7 +628,7 @@ class TestTheConfiguration:
         override.write_text(json.dumps({'packages': {'enabled': True, 'endpoints': {'production': {
             'base_url': 'https://collector.example.test/'}}}}), encoding='utf-8')
         monkeypatch.setattr(
-            'python.configuration.data_collector_config_manager.is_config_isolation_active',
+            'python.configuration.workspace_twin_reader.is_config_isolation_active',
             lambda: False)
 
         source = DataCollectorConfigManager(
@@ -642,7 +642,7 @@ class TestTheConfiguration:
         override = tmp_path / 'data_collector_config.json'
         override.write_text(json.dumps({'packages': {'enabled': True}}), encoding='utf-8')
         monkeypatch.setattr(
-            'python.configuration.data_collector_config_manager.is_config_isolation_active',
+            'python.configuration.workspace_twin_reader.is_config_isolation_active',
             lambda: False)
 
         resolution = DataCollectorConfigManager(

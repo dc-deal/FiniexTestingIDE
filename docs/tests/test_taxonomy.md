@@ -106,7 +106,8 @@ tests/
 │   ├── batch_validations/ unit — ScenarioValidator, BrokerDataPreparator, PostRunValidator, market-fit advisory (Phase 0 batch pipeline)
 │   ├── config/            unit — execution_config 3-level cascade (#137) · deep_merge list-merge ·
 │   │                      AutoTrader loader field coverage (every block field reachable from JSON) ·
-│   │                      configuration variants: a stress variant laid over its base, the refusals (#674)
+│   │                      configuration variants: a stress variant laid over its base, the refusals (#674) ·
+│   │                      every merge step names its configuration layer · the workspace twin reader (#674)
 │   ├── connection_ladder/ unit — shared retry decision for every external connection: classification, backoff, jitter, budget, give-up (#473)
 │   ├── config_directory/  unit — every configuration that can start a run: what a file declares, unreadable files as rows, precedence, the per-file cache, run figures from the run index, and the console views over it (#554)
 │   ├── fixture_catalog/   unit + one real production — the runs a consumer pins: the catalog's completeness, the production record and the current fixture, a session sequence's profiles, the report-coverage run carrying every asserted property (#576)

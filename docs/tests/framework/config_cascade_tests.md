@@ -30,6 +30,10 @@ The `tests/framework/config/` suite holds complementary test files:
   nothing to reach, and the scenario-set case skips saying so.
 - **`test_config_variants.py`** — a file derived from a scenario set (#674). See
   [Configuration variants](#test_config_variantspy--a-file-derived-from-a-scenario-set) below.
+- **`test_config_layers.py`** — every merge step names the configuration layer it lays (#674). See
+  [Configuration layers](#test_config_layerspy--every-merge-step-names-its-layer) below.
+- **`test_workspace_twin_reader.py`** — a shipped file and the operator's workspace copy, read in one
+  place (#674). See [The workspace twin reader](#test_workspace_twin_readerpy--a-shipped-file-and-its-workspace-copy) below.
 
 | Item | Value |
 |---|---|
@@ -348,3 +352,35 @@ test.
 | `TestAStressVariantRun` | the scenario-set runner runs a variant file as it runs a set; the base and its variant run as short backtests: the base trades and has nothing rejected, the variant executes nothing and has its opens rejected; the variant's header names the variant file, and its `config_id` is the variant and its base together, frozen as one document; its row in the run-config store carries the base's `param_hash` and `scope_hash`; its frozen `variant` block names exactly the ids the base's own run recorded |
 | `TestTheResolverWalksToAVariantWithoutRegisteringIt` | a set the resolver finds by walking an algo folder is registered, a variant it finds is not — a variant enters the store's history only with its base, when a run registers the two |
 
+## `test_config_layers.py` — every merge step names its layer
+
+Each pipeline lays the members of `ConfigLayer` in a declared order, and a merged value is only
+explainable while every merge step says which layer it lays (#674). The danger is a step that merges
+past the declaration — a direct `deep_merge`, a layer named out of order, a new layer nobody lays.
+The test reads the source of `python/` with `ast` and holds it to the lists; it runs no loader. Two
+lists in the test name the exceptions with their reasons, and both may only shrink: the steps that
+lay a layer without `deep_merge` (a sweep's grid, a component's parameter defaults, the AutoTrader
+loader's blocks), and the twin reads of files that are no layer of a run's configuration.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheWalk` | the walk found merge steps, twin reads with and without layers, and the declared writers, so no check passes on nothing |
+| `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge utilities and once by the twin reader; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
+| `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; the carry-over check has words for every layer a session's value can come from |
+| `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader loader in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
+| `TestTheWorkspaceLayers` | `is_workspace()` holds exactly the layers a twin read lays, and no shipped file reads as one |
+
+## `test_workspace_twin_reader.py` — a shipped file and its workspace copy
+
+A configuration file the application ships may have a twin of the same name in the operator's
+workspace, and `read_with_workspace_twin` reads both for every loader (#674). The danger is a twin
+that decides a test's outcome, a broken file reported without its path, or a loader that hands on a
+merge where a reader needs the two files apart. The files are written into `tmp_path`; the session's
+isolation is lifted for the reader alone where a test needs the twin read.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheRead` | without a twin the shipped file stands alone, as a copy; a twin is laid over it key by key, with or without layers; the default twin is the workspace copy of the same name; lists named by a key merge element by element |
+| `TestIsolation` | an isolated configuration leaves the twin out; a loader that does not honour isolation reads it anyway |
+| `TestAMissingOrBrokenFile` | a missing shipped file reads nothing further, or reads as empty under its twin where the loader says so; broken JSON in either file is refused with that file's path, as an error a `ValueError` handler still catches |
+| `TestTheLoadersHandBothFilesOn` | `get_layers()` of the app and the market configuration returns the shipped file and the twin unmerged, an empty override without a twin, and refuses a missing shipped file |

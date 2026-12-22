@@ -64,7 +64,7 @@ def _sentiment(tmp_path, monkeypatch, override: dict) -> PackageServiceResolutio
     copy = tmp_path / 'sentiment_config.json'
     copy.write_text(json.dumps(override), encoding='utf-8')
     monkeypatch.setattr(
-        'python.configuration.sentiment_config_manager.is_config_isolation_active', lambda: False)
+        'python.configuration.workspace_twin_reader.is_config_isolation_active', lambda: False)
     return SentimentConfigManager(user_config_path=str(copy)).resolve_package_source()
 
 
