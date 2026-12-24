@@ -22,7 +22,7 @@ from python.framework.types.composite_types import (
     RunAxes,
     TwinPairing,
 )
-from python.framework.types.config_types.config_layer_types import ConfigLayer
+from python.framework.types.config_types.config_layer_types import ConfigLayer, ValueLayers
 from python.framework.types.persistence_types import ConfigurationCarryOver, PositionCarryOver
 from python.framework.types.trading_env_types.order_types import OrderDirection, OrderType
 
@@ -459,8 +459,9 @@ class CurrentConfiguration:
         rendered_profile: What it runs with (#547); None when it could not be rendered
         account_currency: The account currency the start resolved
         run_axes: The resolved axes of its kind of run
-        profile_path: The profile file, read for where a changed value comes from
-        broker_type: The broker whose entry in `market_config.json` the session uses
+        value_layers: Which configuration layer set each value of `rendered_profile`, by its path in
+            the document (#674) — where a changed value comes from; None when it was not rendered,
+            or the map could not be built
         twin_pairing: What the start found when it held its strategy against the backtest its
             profile names (#628) — an accepted change says whether its composite has a twin; None
             where the start made no comparison
@@ -471,8 +472,7 @@ class CurrentConfiguration:
     rendered_profile: Optional[Dict[str, Any]]
     account_currency: str
     run_axes: RunAxes
-    profile_path: str
-    broker_type: str
+    value_layers: Optional[ValueLayers]
     twin_pairing: Optional[TwinPairing] = None
 
 
@@ -487,7 +487,9 @@ class ConfigurationComparison:
         carried: The side the carry-over recorded; None when it recorded none
         changes: Every changed value that feeds the composite key, in path order
         changed_parts: The parts of the key that differ
-        origins: Where each changed value comes from now, by setting
+        origins: Where each changed value comes from now, by setting — None where the starting
+            session holds no value there; a setting missing from it was not looked up, because the
+            layer map could not be built, and then only what the start resolved is named
         one_sided: The changed settings only one of the two documents holds — a field the code
             added or dropped between the two sessions, which no file can undo
         current_key: The starting session's composite key — what `--accept-composite-change`
@@ -499,7 +501,7 @@ class ConfigurationComparison:
     carried: Optional[ConfigurationCarryOver] = None
     changes: List[ConfigChange] = field(default_factory=list)
     changed_parts: List[CompositePart] = field(default_factory=list)
-    origins: Dict[str, ConfigLayer] = field(default_factory=dict)
+    origins: Dict[str, Optional[ConfigLayer]] = field(default_factory=dict)
     one_sided: List[str] = field(default_factory=list)
     current_key: str = ''
     reason: str = ''

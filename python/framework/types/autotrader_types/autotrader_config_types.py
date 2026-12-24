@@ -6,7 +6,7 @@ Typed configuration for live AutoTrader sessions.
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict, FrozenSet, Optional
 
 from python.framework.types.config_types.autotrader_defaults_config_types import (
     ApiMonitorConfig,
@@ -27,6 +27,7 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     StorageDefaults,
     TickSourceConfig,
 )
+from python.framework.types.config_types.config_layer_types import ValueLayers
 from python.framework.types.config_types.operator_alerts_config_types import OperatorAlertsConfig
 from python.framework.types.config_types.scenario_settings_config_types import (
     ScenarioSettingsConfig,
@@ -134,7 +135,15 @@ class AutoTraderConfig:
             over a live broker default, while False against a dry-run broker default
             is refused at startup (DryRunConflictError). Enabling real orders stays a
             deliberate change to market_config.json, not something a copied profile does.
+        value_layers: Which configuration layer set each value, by its path in the merged profile
+            (#674) — filled by the loader and the start's flags. Where the values came from, not a
+            value itself: no profile sets it, and no fingerprint or rendered block holds it
     """
+    # The fields that say where the configuration came from rather than what it is: where the profile
+    # sits on disk and which layer set each value. No profile may set them, and neither the rendered
+    # document nor the operational fingerprint holds them.
+    SOURCE_PROVENANCE: ClassVar[FrozenSet[str]] = frozenset({'config_path', 'value_layers'})
+
     profile_name: str = ''
     bot_id: str = ''
     run_purpose: RunPurpose = RunPurpose.REGULAR
@@ -168,6 +177,7 @@ class AutoTraderConfig:
     operator_alerts: OperatorAlertsConfig = field(default_factory=OperatorAlertsConfig)
     config_path: Optional[Path] = None
     dry_run: Optional[bool] = None
+    value_layers: ValueLayers = field(default_factory=dict, compare=False, repr=False)
 
     def get_unit_name(self) -> str:
         """

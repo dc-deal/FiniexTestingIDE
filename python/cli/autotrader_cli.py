@@ -10,7 +10,10 @@ import argparse
 import sys
 import traceback
 
-from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.autotrader.autotrader_config_loader import (
+    apply_command_line_overrides,
+    load_autotrader_config,
+)
 from python.framework.autotrader.autotrader_main import AutotraderMain
 from python.framework.exceptions.data_home_errors import DirectoryCreationDeniedError
 from python.framework.exceptions.host_identity_errors import HostIdentityError
@@ -138,10 +141,7 @@ def main():
             print('=' * 60 + '\n')
 
             config = load_autotrader_config(args.config)
-            if args.display:
-                config.display.enabled = True
-            if args.delay is not None:
-                config.tick_source.tick_delay_ms = args.delay
+            apply_command_line_overrides(config, display=args.display, tick_delay_ms=args.delay)
             trader = AutotraderMain(
                 config, attended=args.attended,
                 one_off=args.one_off, new_deployment=args.new_deployment,

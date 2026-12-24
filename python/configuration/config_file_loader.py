@@ -93,20 +93,6 @@ class ConfigFileLoader:
         return ConfigFileLoader._value_layers
 
     @staticmethod
-    def get_layers() -> Tuple[Dict[str, Any], Dict[str, Any]]:
-        """
-        The shipped configuration and the workspace override as each file holds them, unmerged —
-        for a reader that has to say which of the two a value came from (#626).
-
-        Returns:
-            (shipped, override); the override is empty when there is none to merge
-        """
-        read = ConfigFileLoader._read()
-        if read.shipped is None:
-            raise FileNotFoundError(f'Config file not found: {ConfigFileLoader._config_path}')
-        return read.shipped, read.override
-
-    @staticmethod
     def _read() -> WorkspaceTwinRead:
         """
         The shipped configuration with its workspace twin laid over it.

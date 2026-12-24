@@ -318,14 +318,18 @@ declared order, from the bottom up — a later layer wins:
 | `trade_simulator_config` | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `SCENARIO_SET_GLOBAL` → `SCENARIO` → `RESOLVED` |
 | `strategy_config`, `stress_test_config` | `CODE_DEFAULT` → `SCENARIO_SET_GLOBAL` → `SCENARIO` → `VARIANT` |
 | `order_guard_config` | `CODE_DEFAULT` → `SCENARIO_SET_GLOBAL` → `SCENARIO` |
-| An AutoTrader session | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `PROFILE` → `RESOLVED` |
+| An AutoTrader session | `CODE_DEFAULT` → `APP_CONFIG` → `APP_CONFIG_WORKSPACE` → `PROFILE` → `RESOLVED` → `COMMAND_LINE` |
 | A broker's entry, in both pipelines | `CODE_DEFAULT` → `MARKET_CONFIG` → `MARKET_CONFIG_WORKSPACE` |
 
 `VARIANT` stands only under the blocks a variant kind may change: a sweep's grid changes
 `strategy_config`, a stress variant `stress_test_config`. `RESOLVED` is what a loader works out
-at the start rather than reads from one place: the AutoTrader loader's account currency, or the
+at the start rather than reads from one place: the AutoTrader loader's account currency and the
+checks it switches off for a mock adapter (the drift audit, reconciliation, the API monitor, state
+persistence, the Telegram alerts and the liveness ping, each unless the profile sets it), or the
 balance in the quote currency that a Profile Run gives a generated window whose configuration
-names none.
+names none. `COMMAND_LINE` is a flag a session was started with that sets a value — `--display` and
+`--delay` of `autotrader_cli.py run`; they are applied to the loaded configuration, after the
+loader decided, so they stand last.
 
 The workspace layer is read in one place, `read_with_workspace_twin`
 (`python/configuration/workspace_twin_reader.py`). It is left out while the configuration is
@@ -353,8 +357,8 @@ scenario.value_layers['execution_config'] == {
 }
 ```
 
-One value is anything that is not a dict, a list, an empty dict, or the whole value of an atomic
-key such as `balances`. In a list a twin merges entry by entry — the brokers of
+One value is anything but a dict that holds values: a scalar, a list, an empty dict, or the whole
+value of an atomic key such as `balances`. In a list a twin merges entry by entry — the brokers of
 `market_config.json` — each field of an entry is one value, addressed by the entry's identifier
 (`('brokers', 'kraken_spot', 'market_type')`). An empty block holds no value. A path is a tuple rather than
 a dotted string, because a key may itself contain a dot.
@@ -365,8 +369,35 @@ record keeps.
 
 `merge_layer` and the plain `deep_merge` run the same walk, so recording the layers never changes a
 value. The `app_config.json` defaults enter through `trace_layers`, which takes each value's layer
-from the twin read of the file and marks a value the file does not set as `CODE_DEFAULT`. The
-AutoTrader pipeline does not record its layers yet.
+from the twin read of the file and marks a value the file does not set as `CODE_DEFAULT`. An empty
+dict the file sets above values the model fills in claims none of them: the file set nothing there.
+
+An AutoTrader session records its layers the same way. The loaded configuration carries
+`value_layers`, keyed by the value's path in the profile; the rendered profile has a map beside it,
+built by `render_profile_layers`, keyed by the value's path in the rendered document, the broker's
+entry included:
+
+```python
+render_profile_layers(config, rendered) == {
+    ('blocks', 'safety', 'max_drawdown_pct'): ConfigLayer.PROFILE,
+    ('blocks', 'drift_audit', 'enabled'): ConfigLayer.RESOLVED,
+    ('blocks', 'display', 'enabled'): ConfigLayer.COMMAND_LINE,
+    ('strategy_config', 'decision_logic_config', 'rsi_overbought'): ConfigLayer.CODE_DEFAULT,
+    ('market_entry', 'market_type'): ConfigLayer.MARKET_CONFIG_WORKSPACE,
+    ...
+}
+```
+
+Each section is traced with the atomic keys of the merge that produced it: the profile cascade's
+(`balances`) for the blocks and the strategy, none for the broker's entry, which the market twin read
+merges value by value.
+
+Neither map is part of the rendered profile or of `profile_hash`: which layer set a value is no
+setting, and two sessions that run the same values are the same configuration. A carry-over
+check reads the map to say where each changed value comes from now — what the operator edits to
+undo the change. A value the starting session holds no value for has no origin. A map that
+could not be built leaves the origin unknown, and the check says so rather than "no origin": the
+session still runs and records what it runs with, because the map only labels.
 
 ---
 

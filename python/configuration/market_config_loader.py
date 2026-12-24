@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from python.configuration.data_home import workspace_path
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
-from python.framework.types.config_types.config_layer_types import ConfigLayer, WorkspaceTwinRead
+from python.framework.types.config_types.config_layer_types import ConfigLayer, ValueLayers, WorkspaceTwinRead
 
 
 class MarketConfigFileLoader:
@@ -21,6 +21,7 @@ class MarketConfigFileLoader:
     """
 
     _config: Optional[Dict[str, Any]] = None
+    _value_layers: ValueLayers = {}
     _config_path: str = 'configs/market_config.json'
     _user_config_name: str = 'market_config.json'
     _lock = Lock()
@@ -89,21 +90,22 @@ class MarketConfigFileLoader:
         print(f'📋 Loaded market config: {config_path}')
         if read.twin_path is not None:
             print(f'✅ Merged {read.twin_path}')
+        # Kept from the same read as the configuration, so the two never describe different files
+        MarketConfigFileLoader._value_layers = read.value_layers or {}
         return read.merged
 
     @staticmethod
-    def get_layers() -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    def get_value_layers() -> ValueLayers:
         """
-        The shipped market configuration and the workspace override as each file holds them,
-        unmerged — for a reader that has to say which of the two a value came from (#626).
+        Which file set each value of the loaded market configuration — the shipped one or the
+        workspace twin — from the read the configuration was loaded from. A broker's entry is
+        addressed by its `broker_type`: `('brokers', 'kraken_spot', 'market_type')`.
 
         Returns:
-            (shipped, override); the override is empty when there is none to merge
+            The layer of each value, by its path in the file
         """
-        read = MarketConfigFileLoader._read()
-        if read.shipped is None:
-            raise FileNotFoundError(f'Market config not found: {MarketConfigFileLoader._config_path}')
-        return read.shipped, read.override
+        MarketConfigFileLoader.get_config()
+        return MarketConfigFileLoader._value_layers
 
     @staticmethod
     def _read() -> WorkspaceTwinRead:

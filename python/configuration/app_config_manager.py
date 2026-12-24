@@ -10,7 +10,7 @@ from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.data_home import get_data_home, resolve_in_data_home, workspace_path
 from python.framework.types.config_types.app_config_types import AppConfig
 from python.framework.types.config_types.backtesting_config_types import DataValidationConfig
-from python.framework.types.config_types.config_layer_types import BACKTEST_BLOCK_LAYERS, LayeredValues
+from python.framework.types.config_types.config_layer_types import AUTOTRADER_LAYERS, BACKTEST_BLOCK_LAYERS, LayeredValues
 from python.framework.types.config_types.console_logging_config_types import ConsoleLoggingConfig
 from python.framework.types.config_types.data_origin_config_types import OriginClass
 from python.framework.types.config_types.file_logging_config_types import FileLoggingConfig
@@ -539,6 +539,20 @@ class AppConfigManager:
             autotrader section dict, empty dict if section absent
         """
         return self._app_config.autotrader.model_dump()
+
+    def get_autotrader_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
+        """
+        The AutoTrader-wide defaults, with the layer each value came from: the shipped
+        app_config.json, its workspace twin, or the model's default where neither sets it.
+
+        Args:
+            atomic_keys: Keys the profile cascade replaces entirely — each is one value
+
+        Returns:
+            The values of get_autotrader_defaults() and their layers
+        """
+        return trace_layers(self.get_autotrader_defaults(), ConfigFileLoader.get_value_layers(), ('autotrader',),
+                            AUTOTRADER_LAYERS, atomic_keys)
 
     def get_generator_output_path(self) -> str:
         """

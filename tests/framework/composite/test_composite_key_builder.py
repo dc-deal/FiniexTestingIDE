@@ -22,6 +22,7 @@ from python.framework.utils.composite_key_builder import (
     build_composite_key,
     composite_groups,
     config_changes,
+    session_document_path,
 )
 
 _BACKTEST = RunAxes('simulation', TicksFrom.ARCHIVE, OrdersTo.SIMULATED)
@@ -228,6 +229,20 @@ class TestASessionDocument:
         assert key(renamed).composite_key == key(document).composite_key
         (change,) = config_changes(document, tightened, CompositeDocument.SESSION, session_rules)
         assert change.setting == 'safety.max_drawdown_pct'
+
+    @pytest.mark.parametrize('setting, path', [
+        ('safety.max_drawdown_pct', ('blocks', 'safety', 'max_drawdown_pct')),
+        ('strategy_config.decision_logic_type', ('strategy_config', 'decision_logic_type')),
+        ('market_entry.trading_model', ('market_entry', 'trading_model')),
+        # The signal source is read by its one name in both documents
+        ('data_sentiment_type', ('blocks', 'scenario_settings', 'data_sentiment_type')),
+        # The document's own metadata is no setting: a name like it is a block's value
+        ('kind', ('blocks', 'kind')),
+    ])
+    def test_a_setting_leads_back_to_its_path_in_the_document(self, setting, path):
+        document = {'kind': 'autotrader_rendered', 'blocks': {}, 'strategy_config': {},
+                    'market_entry': {}}
+        assert session_document_path(setting, document) == path
 
     def test_the_settings_of_its_stop_move_no_part_of_the_key(self):
         CompositeDefinitionManager.reload()

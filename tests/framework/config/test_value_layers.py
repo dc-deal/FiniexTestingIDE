@@ -17,6 +17,7 @@ import pytest
 from python.framework.constants.scenario_set_constants import VARIANT_MARKER
 from python.framework.optimization.parameter_override import apply_overrides
 from python.framework.types.config_types.config_layer_types import (
+    AUTOTRADER_LAYERS,
     BACKTEST_BLOCK_LAYERS,
     ConfigLayer,
     LayeredValues,
@@ -227,6 +228,13 @@ class TestTheLayersOfAModelsBlock:
         layered = trace_layers({'balances': {}}, {('block', 'balances'): ConfigLayer.APP_CONFIG}, ('block',),
                                BACKTEST_BLOCK_LAYERS['trade_simulator_config'], _ATOMIC)
         assert layered.value_layers == {('balances',): ConfigLayer.APP_CONFIG}
+
+    def test_an_empty_dict_the_file_sets_claims_none_of_the_defaults_under_it(self):
+        # A profile writing `decision_logic_config: {}` sets no parameter — each is its default
+        layered = trace_layers({'params': {'period': 14, 'level': 30}}, {('block', 'params'): ConfigLayer.PROFILE},
+                               ('block',), AUTOTRADER_LAYERS)
+        assert layered.value_layers == {('params', 'period'): ConfigLayer.CODE_DEFAULT,
+                                        ('params', 'level'): ConfigLayer.CODE_DEFAULT}
 
 
 class TestTheTwinReadNamesEachValuesFile:

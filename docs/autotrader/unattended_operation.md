@@ -588,9 +588,14 @@ Ways on:
 
 Each changed value names the part of the key it feeds and where it comes from now — your profile,
 `app_config.json` as shipped or in your workspace, the broker's entry in `market_config.json` as
-shipped or in your workspace, a code default no file sets, or a value the start resolves itself
-(the account currency, the kind of run). Only the value the session runs with now can be placed:
-the files an earlier session read are not kept, only what it ran with. Which values define the
+shipped or in your workspace, a code default no file sets, a flag the session was started with
+(`--display`, `--delay`), or a value the start resolves itself (the account currency, the kind of
+run, a check a mock adapter switches off). The session records where each value came from while it
+loads its configuration, so the comparison reads no file again. A value the session no longer holds
+— a field an update dropped — has no origin, and its line says so. Where the session could not
+record its origins at the start — its log says so — a changed value reads *origin unknown*, which is
+not the same as having none; what the start resolves is named either way. Only the value the session runs
+with now can be placed: the files an earlier session read are not kept, only what it ran with. Which values define the
 composite is the `session` section of `configs/composite_definition.json`.
 
 ### When the flag becomes necessary

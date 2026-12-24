@@ -140,30 +140,39 @@ class TestAMissingOrBrokenFile:
         assert isinstance(raised.value, ValueError)
 
 
-class TestTheLoadersHandBothFilesOn:
+class TestTheLoadersKeepTheLayersOfTheirRead:
 
-    @pytest.mark.parametrize('loader, name', [
-        (ConfigFileLoader, 'config_file_loader'),
-        (MarketConfigFileLoader, 'market_config_loader'),
+    @pytest.mark.parametrize('loader, name, layers', [
+        (ConfigFileLoader, 'config_file_loader', (ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE)),
+        (MarketConfigFileLoader, 'market_config_loader',
+         (ConfigLayer.MARKET_CONFIG, ConfigLayer.MARKET_CONFIG_WORKSPACE)),
     ])
-    def test_get_layers_returns_the_shipped_file_and_the_twin_unmerged(self, tmp_path, monkeypatch,
-                                                                      workspace_read, loader, name):
+    def test_get_value_layers_names_the_file_each_loaded_value_came_from(self, tmp_path, monkeypatch,
+                                                                        workspace_read, loader, name, layers):
         workspace = tmp_path / 'workspace'
         monkeypatch.setattr(f'python.configuration.{name}.workspace_path', lambda file: workspace / file)
         shipped = _write(tmp_path / 'shipped.json', {'a': 1, 'b': 2})
         _write(workspace / loader._user_config_name, {'b': 20})
         monkeypatch.setattr(loader, '_config_path', str(shipped))
-        assert loader.get_layers() == ({'a': 1, 'b': 2}, {'b': 20})
+        monkeypatch.setattr(loader, '_config', None)
+        monkeypatch.setattr(loader, '_value_layers', {})
+        assert loader.get_value_layers() == {('a',): layers[0], ('b',): layers[1]}
+        # The map and the configuration come from one read
+        assert loader.get_config()[0] == {'a': 1, 'b': 20}
 
     @pytest.mark.parametrize('loader', [ConfigFileLoader, MarketConfigFileLoader])
-    def test_get_layers_without_a_twin_gives_an_empty_override(self, tmp_path, monkeypatch, loader):
+    def test_get_value_layers_without_a_twin_names_the_shipped_file(self, tmp_path, monkeypatch, loader):
         monkeypatch.setattr(_ISOLATION, lambda: True)
         shipped = _write(tmp_path / 'shipped.json', {'a': 1})
         monkeypatch.setattr(loader, '_config_path', str(shipped))
-        assert loader.get_layers() == ({'a': 1}, {})
+        monkeypatch.setattr(loader, '_config', None)
+        monkeypatch.setattr(loader, '_value_layers', {})
+        assert set(loader.get_value_layers()) == {('a',)}
 
     @pytest.mark.parametrize('loader', [ConfigFileLoader, MarketConfigFileLoader])
-    def test_get_layers_refuses_a_missing_shipped_file(self, tmp_path, monkeypatch, loader):
+    def test_get_value_layers_refuses_a_missing_shipped_file(self, tmp_path, monkeypatch, loader):
         monkeypatch.setattr(loader, '_config_path', str(tmp_path / 'missing.json'))
+        monkeypatch.setattr(loader, '_config', None)
+        monkeypatch.setattr(loader, '_value_layers', {})
         with pytest.raises(FileNotFoundError, match='missing.json'):
-            loader.get_layers()
+            loader.get_value_layers()

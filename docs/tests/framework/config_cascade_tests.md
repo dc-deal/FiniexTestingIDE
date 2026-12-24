@@ -385,7 +385,7 @@ isolation is lifted for the reader alone where a test needs the twin read.
 | `TestTheRead` | without a twin the shipped file stands alone, as a copy; a twin is laid over it key by key, with or without layers; the default twin is the workspace copy of the same name; lists named by a key merge element by element |
 | `TestIsolation` | an isolated configuration leaves the twin out; a loader that does not honour isolation reads it anyway |
 | `TestAMissingOrBrokenFile` | a missing shipped file reads nothing further, or reads as empty under its twin where the loader says so; broken JSON in either file is refused with that file's path, as an error a `ValueError` handler still catches |
-| `TestTheLoadersHandBothFilesOn` | `get_layers()` of the app and the market configuration returns the shipped file and the twin unmerged, an empty override without a twin, and refuses a missing shipped file |
+| `TestTheLoadersKeepTheLayersOfTheirRead` | `get_value_layers()` of the app and the market configuration names the file each loaded value came from, out of the same read as the configuration; without a twin it names the shipped file; a missing shipped file is refused |
 
 ## `test_value_layers.py` — the layer that set each value
 
@@ -399,6 +399,6 @@ every shipped scenario set and variant file through the real loader.
 |------|-------------|
 | `TestTheWalk` | a merge that records gives exactly the values of one that does not — nested, atomic, a dict replaced by a scalar and back, an empty dict, a list merged by its identifier; a value the override sets takes its layer and the rest keep theirs; an atomic key, a replaced subtree, an empty dict that gets values and an empty override each leave the record they should; a list entry is addressed by its identifier; neither input changes; an empty block holds no value |
 | `TestAValueWrittenOutsideAMerge` | `record_layer` replaces what stood at and under its path, and a value that stood on the way |
-| `TestTheLayersOfAModelsBlock` | `trace_layers` takes a value's layer from the file's record and calls a value no file sets `CODE_DEFAULT`; an atomic key takes the highest layer at or under it; an empty dict the file sets is the file's |
+| `TestTheLayersOfAModelsBlock` | `trace_layers` takes a value's layer from the file's record and calls a value no file sets `CODE_DEFAULT`; an atomic key takes the highest layer at or under it; an empty dict the file sets is the file's, and claims none of the values the model fills in under it |
 | `TestTheTwinReadNamesEachValuesFile` | a twin read names the twin for what it holds and the shipped file for the rest; an isolated read names only the shipped file; a read without layers names none |
 | `TestEveryLoadedScenarioCarriesItsLayers` | every scenario of every shipped set and variant file, and of a Profile Run, carries a record for each block, with exactly its values and only layers its block's order lists; a balance the Profile Run seeds makes `balances` `RESOLVED`; a scenario value, a `global` value and an app default are told apart; a stress variant lays `VARIANT` over its block and changes no other block's record; a sweep combination's grid value is `VARIANT`; the cascade hands back a block its caller owns |

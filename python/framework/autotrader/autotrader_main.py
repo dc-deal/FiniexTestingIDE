@@ -64,6 +64,7 @@ from python.framework.autotrader.run_record.order_event_stream_setup import (
 from python.framework.autotrader.run_record.rendered_profile_builder import (
     assert_rendered_parameters_match,
     render_autotrader_profile,
+    render_profile_layers,
 )
 from python.framework.autotrader.run_record.sealed_period_booker import SealedPeriodBooker
 from python.framework.autotrader.run_record.session_records import (
@@ -145,6 +146,7 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     BaselineMode,
     SessionEndDefaults,
 )
+from python.framework.types.config_types.config_layer_types import ValueLayers
 from python.framework.types.decision_event_types import SessionEndSeverity
 from python.framework.types.live_types.broker_truth_types import BrokerTruthReadReason
 from python.framework.types.persistence_types import (
@@ -274,6 +276,8 @@ class AutotraderMain:
         # What the session runs with, rendered before the header (#547); None until then, and when
         # it could not be rendered.
         self._rendered_profile: Optional[Dict[str, Any]] = None
+        # Which configuration layer set each of its values (#674); None when it could not be rendered
+        self._rendered_profile_layers: Optional[ValueLayers] = None
         # The start's comparison with the backtest its profile names (#628), made before the header
         self._twin_pairing: Optional[TwinPairing] = None
         # The startup guard's verdict: True once `--allow-dirty` has let real orders through from
@@ -509,6 +513,9 @@ class AutotraderMain:
         # identity — the header names it and has no update path. A failure is held, never
         # raised: the session can still trade, and its log says the record is incomplete.
         render_failure = self._render_profile()
+        # Which layer set each value labels a carry-over refusal and decides nothing (#674), so a
+        # failure to record it is held apart: it must not cost the record above it.
+        layer_failure = self._trace_profile_layers()
 
         # === THE BACKTEST THAT TESTED IT (#628) ===
         # Before the loggers, because the header records the result and has no update path. It
@@ -569,6 +576,12 @@ class AutotraderMain:
                 f'⚠️  The configuration this session runs with could not be rendered '
                 f'({type(render_failure).__name__}: {render_failure}) — the run header names '
                 f'its profile but not what it ran with (#547).')
+        if layer_failure is not None:
+            self._session_logger.warning(
+                f'⚠️  Which file set each value of this session could not be recorded '
+                f'({type(layer_failure).__name__}: {layer_failure}) — the session runs and records '
+                f'what it runs with, but a carry-over refusal names each changed value with '
+                f'"origin unknown" (#674).')
 
         # What the twin pairing found, as soon as the session log exists; its verdict is held as a
         # finding until the result can record it, like the market-fit advisory below
@@ -740,8 +753,7 @@ class AutotraderMain:
                     rendered_profile=self._rendered_profile,
                     account_currency=self._executor.portfolio.account_currency,
                     run_axes=run_axes,
-                    profile_path=self._config.config_path,
-                    broker_type=self._config.broker_type,
+                    value_layers=self._rendered_profile_layers,
                     twin_pairing=self._twin_pairing),
                 accept_composite_change=self._accept_composite_change,
                 book_closed_externally=self._book_closed_externally,
@@ -1262,6 +1274,27 @@ class AutotraderMain:
             self._rendered_profile = render_autotrader_profile(self._config)
         except Exception as error:
             self._rendered_profile = None
+            return error
+        return None
+
+    def _trace_profile_layers(self) -> Optional[Exception]:
+        """
+        Record which layer set each value of the rendered profile, and hold a failure apart (#674).
+
+        The map only labels where a changed value comes from in a carry-over refusal. Built in a
+        guard of its own, a failure costs the labels and never the rendered profile, the twin
+        pairing or the carry-over comparison that read it.
+
+        Returns:
+            None when the map was built, or there is no rendered profile to map; otherwise the
+            exception, logged once the session log exists
+        """
+        if self._rendered_profile is None:
+            return None
+        try:
+            self._rendered_profile_layers = render_profile_layers(self._config, self._rendered_profile)
+        except Exception as error:
+            self._rendered_profile_layers = None
             return error
         return None
 

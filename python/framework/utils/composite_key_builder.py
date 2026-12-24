@@ -78,6 +78,26 @@ def document_leaves(document: Dict[str, Any], document_kind: CompositeDocument) 
     return leaves
 
 
+def session_document_path(setting: str, document: Dict[str, Any]) -> Tuple[str, ...]:
+    """
+    Where a value the key reads by `setting` stands in a rendered AutoTrader profile — the inverse
+    of the view `document_leaves` reads: the name a value reads by in both documents goes back to
+    the session's own path, and a block's value goes back under `blocks`.
+
+    Args:
+        setting: A path the key reads, dot-separated
+        document: The rendered profile
+
+    Returns:
+        The keys from the document's top down to the value
+    """
+    paths = {name: path for path, name in CompositeDocument.SESSION.same_value_paths().items()}
+    keys = tuple(paths.get(setting, setting).split('.'))
+    if keys[0] != 'blocks' and keys[0] in document and keys[0] not in _SESSION_DOCUMENT_METADATA:
+        return keys
+    return ('blocks',) + keys
+
+
 def tier_of(path: str, rules: Dict[str, CompositeTier]) -> CompositeTier:
     """
     The composite tier of one value.

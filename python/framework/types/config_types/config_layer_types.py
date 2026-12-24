@@ -34,6 +34,7 @@ class ConfigLayer(StrEnum):
     VARIANT = 'variant'                                  # a sweep's grid or a stress variant's block
     PROFILE = 'profile'                                  # an AutoTrader profile file
     RESOLVED = 'resolved'                                # worked out at the start, read from no one place
+    COMMAND_LINE = 'command_line'                        # set by a flag the session was started with
 
     def is_workspace(self) -> bool:
         """
@@ -69,14 +70,22 @@ BACKTEST_BLOCK_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
     'order_guard_config': (ConfigLayer.CODE_DEFAULT, ConfigLayer.SCENARIO_SET_GLOBAL, ConfigLayer.SCENARIO),
 }
 
-# An AutoTrader session: the app's defaults under the profile, and what the loader resolves on top.
+# An AutoTrader session: the app's defaults under the profile, what the loader resolves on top, and
+# the start's flags last — they are applied to the loaded configuration, after the loader decided.
 AUTOTRADER_LAYERS: Tuple[ConfigLayer, ...] = (
     ConfigLayer.CODE_DEFAULT, ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE, ConfigLayer.PROFILE,
-    ConfigLayer.RESOLVED)
+    ConfigLayer.RESOLVED, ConfigLayer.COMMAND_LINE)
 
 # A broker's entry, which both pipelines read from market_config.json.
 BROKER_LAYERS: Tuple[ConfigLayer, ...] = (
     ConfigLayer.CODE_DEFAULT, ConfigLayer.MARKET_CONFIG, ConfigLayer.MARKET_CONFIG_WORKSPACE)
+
+# The layers each section of an AutoTrader session's rendered profile takes its values from, in order.
+SESSION_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
+    'blocks': AUTOTRADER_LAYERS,
+    'strategy_config': AUTOTRADER_LAYERS,
+    'market_entry': BROKER_LAYERS,
+}
 
 
 # Where a value stands in its block: the keys from the block's top down to it. An entry of a list

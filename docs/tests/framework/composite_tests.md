@@ -59,7 +59,8 @@ backtest and `tests/autotrader/integration/test_autotrader_mock_session.py` for 
   composite
 - **The changed values:** every differing value is named in path order with its tier and part, a
   neutral one with no part; a value only one side holds is a change
-- **A session document:** its blocks are lifted, and its kind is no value
+- **A session document:** its blocks are lifted, and its kind is no value; a setting leads back to
+  its path in the document — a block's value under `blocks`, the signal source by its one name
 - **A stop's settings:** the `shutdown` block moves no part of the key, so a changed timeout is no
   changed composite
 - **One signal source in both documents:** a backtest scenario without a source, a live session

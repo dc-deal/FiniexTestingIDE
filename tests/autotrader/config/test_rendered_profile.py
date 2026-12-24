@@ -4,8 +4,9 @@ An AutoTrader session records what it RAN with, not only what it was given (#547
 The profile file is the input to a cascade: the `app_config.autotrader` defaults lie under it, and
 every parameter it leaves unset gets its schema default only when the factory builds the
 component. The rendered document is the result, frozen before the header names it. These tests
-hold it to three things: it carries every layer, its strategy is exactly what the factories
-build, and the operational hash the ledger records can be recomputed from it.
+hold it to what a record must be: it carries every layer, its strategy is exactly what the
+factories build, the operational hash the ledger records can be recomputed from it, and the map
+beside it names the layer that set each of its values.
 """
 
 import dataclasses
@@ -14,25 +15,36 @@ from pathlib import Path
 
 import pytest
 
-from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.autotrader.autotrader_config_loader import (
+    apply_command_line_overrides,
+    load_autotrader_config,
+)
 from python.configuration.market_config_manager import MarketConfigManager
+from python.framework.autotrader import autotrader_main as autotrader_main_module
+from python.framework.autotrader.autotrader_main import AutotraderMain
 from python.framework.autotrader.run_record.rendered_profile_builder import (
+    SECTION_ATOMIC_KEYS,
     assert_rendered_parameters_match,
     render_autotrader_profile,
+    render_profile_layers,
 )
 from python.framework.decision_logic.core.simple_consensus import SimpleConsensus
 from python.framework.exceptions.rendered_config_errors import RenderedConfigMismatchError
 from python.framework.factory.decision_logic_factory import DecisionLogicFactory
+from python.framework.factory.strategy_config_renderer import LOGIC_TYPE_KEY, WORKER_TYPE_KEY
 from python.framework.factory.worker_factory import WorkerFactory
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.reporting.store.run_provenance_builder import (
     _profile_fingerprint,
     operational_blocks,
 )
+from python.framework.types.config_types.config_layer_types import SESSION_SECTION_LAYERS, ConfigLayer
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint, to_plain
 
 _PROFILE = 'configs/autotrader_profiles/mock/minimal_warmup_test.json'
 _MOCK_PROFILES = sorted(Path('configs/autotrader_profiles/mock').glob('*.json'))
+# Every shipped AutoTrader profile, in every purpose folder
+_ALL_PROFILES = sorted(Path('configs/autotrader_profiles').rglob('*.json'))
 
 
 def _built_components(config):
@@ -155,3 +167,105 @@ class TestTheRecordIsWhatWasBuilt:
 
         with pytest.raises(RenderedConfigMismatchError, match='worker set'):
             assert_rendered_parameters_match(rendered, logic, workers)
+
+
+def _leaves(node, path, atomic_keys):
+    """
+    The values of a rendered section, each by its path — the paths the layer map must name.
+
+    A mapping is opened, except an empty one and one the section's merge replaces whole; a list
+    and a comment are one value each.
+
+    Args:
+        node: The section or a value inside it
+        path: Its path in the rendered document
+        atomic_keys: The keys the section's merge replaces whole
+
+    Returns:
+        The paths of its values
+    """
+    if not isinstance(node, dict) or not node or path[-1] in atomic_keys:
+        return {path}
+    return {leaf for key, value in node.items() for leaf in _leaves(value, path + (key,), atomic_keys)}
+
+
+class TestTheLayerOfEveryValueIsRecorded:
+    """The map beside the rendered profile: which layer set each of its values (#674)."""
+
+    @pytest.mark.parametrize('profile', _ALL_PROFILES, ids=lambda path: f'{path.parent.name}/{path.stem}')
+    def test_the_map_names_every_value_of_the_document_and_nothing_else(self, profile):
+        config = load_autotrader_config(str(profile))
+        document = render_autotrader_profile(config)
+        layers = render_profile_layers(config, document)
+
+        values = set()
+        for section in SESSION_SECTION_LAYERS:
+            values |= _leaves(document[section], (section,), SECTION_ATOMIC_KEYS[section])
+        assert set(layers) == values
+        for path, layer in layers.items():
+            assert layer in SESSION_SECTION_LAYERS[path[0]], f'{".".join(path)}: {layer}'
+
+    @pytest.mark.parametrize('profile', _ALL_PROFILES, ids=lambda path: f'{path.parent.name}/{path.stem}')
+    def test_an_injected_type_takes_the_layer_of_the_type_it_copies(self, profile):
+        """The renderer copies each component's configured type into its parameters; so does the map."""
+        config = load_autotrader_config(str(profile))
+        document = render_autotrader_profile(config)
+        layers = render_profile_layers(config, document)
+        strategy = document['strategy_config']
+
+        copies = {('workers', name, WORKER_TYPE_KEY): ('worker_instances', name) for name in strategy['workers']}
+        if 'decision_logic_config' in strategy:
+            copies[('decision_logic_config', LOGIC_TYPE_KEY)] = (LOGIC_TYPE_KEY,)
+        for copy_path, source in copies.items():
+            assert ('strategy_config',) + source in layers, f'{".".join(source)} is not in the map'
+            assert layers[('strategy_config',) + copy_path] is layers[('strategy_config',) + source]
+
+    def test_a_map_that_cannot_be_built_leaves_the_rendered_profile_standing(self, monkeypatch):
+        """The labels fail on their own: the record, the twin pairing and the comparison keep it."""
+        def _fails(config, rendered):
+            raise KeyError('a section the map does not know')
+
+        monkeypatch.setattr(autotrader_main_module, 'render_profile_layers', _fails)
+        session = AutotraderMain.__new__(AutotraderMain)
+        session._config = load_autotrader_config(_PROFILE)
+
+        assert session._render_profile() is None
+        failure = session._trace_profile_layers()
+
+        assert isinstance(failure, KeyError)
+        assert session._rendered_profile == render_autotrader_profile(session._config)
+        assert session._rendered_profile_layers is None
+
+    def test_the_map_is_no_part_of_the_document_or_the_operational_hash(self):
+        config = load_autotrader_config(_PROFILE)
+        document = render_autotrader_profile(config)
+        emptied = dataclasses.replace(config, value_layers={})
+
+        assert config.value_layers
+        assert 'value_layers' not in document['blocks']
+        assert render_autotrader_profile(emptied) == document
+        assert _profile_fingerprint(emptied) == _profile_fingerprint(config)
+
+    def test_a_flag_the_session_was_started_with_is_its_own_layer(self):
+        config = load_autotrader_config(_PROFILE)
+        apply_command_line_overrides(config, display=True, tick_delay_ms=250)
+        layers = render_profile_layers(config, render_autotrader_profile(config))
+
+        assert layers[('blocks', 'display', 'enabled')] is ConfigLayer.COMMAND_LINE
+        assert layers[('blocks', 'tick_source', 'tick_delay_ms')] is ConfigLayer.COMMAND_LINE
+
+    def test_a_flag_not_given_leaves_the_layer_alone(self):
+        config = load_autotrader_config(_PROFILE)
+        before = dict(config.value_layers)
+        apply_command_line_overrides(config, display=False, tick_delay_ms=None)
+
+        assert config.value_layers == before
+
+    def test_a_profile_cannot_set_the_map(self, tmp_path):
+        raw = json.loads(Path(_PROFILE).read_text())
+        raw['value_layers'] = {}
+        profile = tmp_path / 'my_bot.json'
+        profile.write_text(json.dumps(raw))
+
+        with pytest.raises(ValueError, match='value_layers'):
+            load_autotrader_config(str(profile))

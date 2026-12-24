@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.autotrader.profile_value_origin import value_origins
 from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.autotrader_types.cold_start_types import (
@@ -33,7 +32,11 @@ from python.framework.types.composite_types import (
     RunAxes,
     TwinPairingState,
 )
-from python.framework.types.config_types.config_layer_types import ConfigLayer
+from python.framework.types.config_types.config_layer_types import (
+    SESSION_SECTION_LAYERS,
+    ConfigLayer,
+    ValueLayers,
+)
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
 from python.framework.types.persistence_types import ColdStartPayload, ConfigurationCarryOver
 from python.framework.types.validation_types import (
@@ -45,6 +48,7 @@ from python.framework.utils.composite_key_builder import (
     build_composite_key,
     config_changes,
     document_leaves,
+    session_document_path,
 )
 
 # Stable ids of the two findings a start can leave on its record
@@ -72,6 +76,7 @@ ORIGIN_WORDS = {
     ConfigLayer.MARKET_CONFIG_WORKSPACE: 'market_config.json in your workspace',
     ConfigLayer.CODE_DEFAULT: 'code default — set in no file',
     ConfigLayer.RESOLVED: 'resolved at the start',
+    ConfigLayer.COMMAND_LINE: 'a flag the session was started with',
 }
 # The part of the key each fingerprint of a CompositeKey stands for
 _PART_FINGERPRINTS = (
@@ -143,17 +148,48 @@ def compare_carried_configuration(
     after_paths = set(document_leaves(current.rendered_profile, CompositeDocument.SESSION))
     one_sided = [change.setting for change in changes
                  if (change.setting in before_paths) != (change.setting in after_paths)]
-    changes += _resolved_changes(carried, current)
-    try:
-        origins = value_origins([change.setting for change in changes],
-                                current.profile_path, current.broker_type)
-    except (OSError, ValueError, TypeError):
-        # Where a value comes from labels the message and decides nothing — a layer that cannot
-        # be read leaves the label unknown rather than the start undone
-        origins = {}
+    # Where a value comes from labels the message and decides nothing: the layers were recorded
+    # while the configuration was loaded, so nothing is read here. What the start resolves stands
+    # in no file. Without a map the other values are left out: their origin is unknown, which is
+    # not the same as having none.
+    origins: Dict[str, Optional[ConfigLayer]] = {}
+    if current.value_layers is not None:
+        origins = {change.setting: origin_of(change.setting, current.rendered_profile, current.value_layers)
+                   for change in changes}
+    resolved = _resolved_changes(carried, current)
+    origins.update({change.setting: ConfigLayer.RESOLVED for change in resolved})
+    changes += resolved
     return ConfigurationComparison(
         ConfigurationVerdict.CHANGED, current, carried, changes, parts, origins, one_sided,
         current_key=after_key.composite_key)
+
+
+def origin_of(setting: str, document: Dict[str, Any], layers: ValueLayers) -> Optional[ConfigLayer]:
+    """
+    The layer that set one changed value of a session's rendered profile.
+
+    The map names every leaf of the document. A value the key reads below a leaf — one currency of
+    the atomic `balances` — takes the layer of the leaf above it. A value the key reads where the
+    document holds only values under it — a component whose one parameter was its injected type,
+    which the key leaves out — takes the highest of theirs, in the order of the layers its section
+    takes its values from.
+
+    Args:
+        setting: A path the composite key reads, dot-separated
+        document: The session's rendered profile
+        layers: Which layer set each of its values, by its path in the document
+
+    Returns:
+        The layer; None when the session holds no value there — a field an update dropped
+    """
+    path = session_document_path(setting, document)
+    for depth in range(len(path), 0, -1):
+        if path[:depth] in layers:
+            return layers[path[:depth]]
+    under = [layer for leaf, layer in layers.items() if leaf[:len(path)] == path]
+    if not under:
+        return None
+    return max(under, key=SESSION_SECTION_LAYERS[path[0]].index)
 
 
 def accepts_composite(offered: Optional[str], comparison: ConfigurationComparison) -> bool:
@@ -264,7 +300,7 @@ def _describe_changes(comparison: ConfigurationComparison) -> List[str]:
     rows = [(change.setting,
              f'{shown_value(change.before)} → {shown_value(change.after)}',
              change.composite_part.value.replace('_', ' ') if change.composite_part else '',
-             _origin_words(comparison.origins.get(change.setting)))
+             _origin_words(change.setting, comparison.origins))
             for change in comparison.changes]
     if not rows:
         return ['  (the composite key differs, but no single value could be named)']
@@ -497,17 +533,22 @@ def _resolved_changes(
             for setting, before, after, part in pairs if before != after]
 
 
-def _origin_words(origin: Optional[ConfigLayer]) -> str:
+def _origin_words(setting: str, origins: Dict[str, Optional[ConfigLayer]]) -> str:
     """
-    Where a value comes from, as the message says it.
+    Where a changed value comes from, as the message says it.
 
     Args:
-        origin: The layer that sets it; None when the layers could not be read
+        setting: The changed value
+        origins: The comparison's origins — None where the session holds no value there; a setting
+            missing from them was not looked up, because the layer map could not be built
 
     Returns:
         The words
     """
-    return ORIGIN_WORDS[origin] if origin is not None else 'origin unknown — a layer could not be read'
+    if setting not in origins:
+        return 'origin unknown — the layer map could not be built'
+    origin = origins[setting]
+    return ORIGIN_WORDS[origin] if origin is not None else 'no origin — the session holds no value there'
 
 
 def _run_of(comparison: ConfigurationComparison) -> str:

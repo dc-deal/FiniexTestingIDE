@@ -36,8 +36,6 @@ _TWIN_READER = 'configuration/workspace_twin_reader.py'
 _WRITERS_WITHOUT_DEEP_MERGE: Dict[Tuple[str, str], ConfigLayer] = {
     # A worker's or a decision logic's parameter schema fills what its configuration leaves out
     ('framework/validators/parameter_validator.py', 'apply_defaults'): ConfigLayer.CODE_DEFAULT,
-    # The AutoTrader loader builds each block from its merged section, naming what it resolves
-    ('configuration/autotrader/autotrader_config_loader.py', '_block'): ConfigLayer.RESOLVED,
 }
 
 # The twin reads of files that are no layer of a run's configuration: they read without layers.
@@ -63,7 +61,7 @@ _CASCADE_MODULE = 'scenario/scenario_cascade.py'
 _CASCADE_CLASS = 'ScenarioCascade'
 _AUTOTRADER_LOADER = ('configuration/autotrader/autotrader_config_loader.py', 'load_autotrader_config')
 
-# The values ConfigLayer took over from the carry-over check's origins: stored, so they never move
+# The values a carry-over check's origins can hold: stored, so they never move
 _STORED_VALUES = {
     ConfigLayer.PROFILE: 'profile',
     ConfigLayer.APP_CONFIG: 'app_config',
@@ -72,6 +70,7 @@ _STORED_VALUES = {
     ConfigLayer.MARKET_CONFIG_WORKSPACE: 'market_config_workspace',
     ConfigLayer.CODE_DEFAULT: 'code_default',
     ConfigLayer.RESOLVED: 'resolved',
+    ConfigLayer.COMMAND_LINE: 'command_line',
 }
 
 
@@ -250,7 +249,7 @@ def _declared_writer_calls() -> List[Tuple[_Call, ConfigLayer]]:
     for call in _CALLS:
         if call.name not in by_name:
             continue
-        # `_block` is a common name: only the AutoTrader loader's own counts
+        # A private name is a common name: only the declaring module's own call counts
         if call.name.startswith('_') and call.module not in writer_modules:
             continue
         found.append((call, by_name[call.name]))

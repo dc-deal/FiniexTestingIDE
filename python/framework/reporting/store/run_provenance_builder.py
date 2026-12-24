@@ -281,8 +281,9 @@ def _profile_fingerprint(config: AutoTraderConfig) -> str:
     and a reader asking "why did the breaker not fire on day 19" is asking about exactly them.
 
     Derived from the loaded config rather than the file, so a value the loader resolved is
-    fingerprinted as resolved. `config_path` is excluded: where the profile sits on disk is
-    not a property of the run.
+    fingerprinted as resolved. Where the configuration came from is excluded before anything is
+    projected (`AutoTraderConfig.SOURCE_PROVENANCE`): where the profile sits on disk, or which
+    layer set a value, is not a property of the run.
 
     Args:
         config: The loaded profile
@@ -290,7 +291,8 @@ def _profile_fingerprint(config: AutoTraderConfig) -> str:
     Returns:
         SHA256 hex digest over the operational sections
     """
-    blocks = {field.name: to_plain(getattr(config, field.name)) for field in fields(config)}
+    blocks = {field.name: to_plain(getattr(config, field.name)) for field in fields(config)
+              if field.name not in AutoTraderConfig.SOURCE_PROVENANCE}
     return generate_config_fingerprint(operational_blocks(blocks))
 
 
@@ -320,8 +322,8 @@ def operational_blocks(blocks: Dict[str, Any]) -> Dict[str, Any]:
 # an operational change, and neither is what the session is for (#576) or whose carry-over it
 # continues (#358) — declaring either would otherwise mark a deployment's next session
 # `operation_changed`.
-_NON_OPERATIONAL_FIELDS = frozenset({
-    'strategy_config', 'config_path', 'profile_name', 'symbol', 'broker_type', 'scenario_settings',
+_NON_OPERATIONAL_FIELDS = AutoTraderConfig.SOURCE_PROVENANCE | frozenset({
+    'strategy_config', 'profile_name', 'symbol', 'broker_type', 'scenario_settings',
     'run_purpose', 'carry_over_from',
 })
 

@@ -140,6 +140,12 @@ anything, and these tests hold it to what construction then produces.
 | `test_the_same_profile_renders_the_same_document` | Rendering is deterministic and JSON-serialisable — the precondition for a content id |
 | `test_the_rendered_strategy_matches_the_constructed_components` | Over EVERY shipped mock profile: what the renderer records equals what `create_logic` / `create_workers_from_config` build — both go through the factories' one helper, and this is what notices a drift |
 | `test_a_parameter_that_moved_after_rendering_refuses_the_session` · `test_a_worker_the_record_does_not_name_refuses_the_session` | The startup check refuses, naming the parameter or the worker set — a record that misstates a real-money session is worse than none |
+| `test_the_map_names_every_value_of_the_document_and_nothing_else` | Over EVERY shipped AutoTrader profile, in every purpose folder: the layer map beside the rendered profile (#674) names exactly the document's values, each with a layer its pipeline lists — the AutoTrader's for the blocks and the strategy, the broker's for its entry |
+| `test_the_map_is_no_part_of_the_document_or_the_operational_hash` | A configuration whose map is emptied renders the same document and the same `profile_hash` |
+| `test_an_injected_type_takes_the_layer_of_the_type_it_copies` | Over every shipped profile: each type the renderer copies into a component's parameters carries the layer of the type it copies — and that type is in the map, so a renamed source fails here instead of leaving the copy a code default |
+| `test_a_map_that_cannot_be_built_leaves_the_rendered_profile_standing` | A map that raises costs only the map: the session keeps its rendered profile, and the failure is returned to be logged |
+| `test_a_flag_the_session_was_started_with_is_its_own_layer` · `test_a_flag_not_given_leaves_the_layer_alone` | `--display` and `--delay` record `COMMAND_LINE` for the value they set; without them the map does not move |
+| `test_a_profile_cannot_set_the_map` | A profile that names `value_layers` is refused by the loader's key check |
 
 ### `test_config_registration_warning.py`
 

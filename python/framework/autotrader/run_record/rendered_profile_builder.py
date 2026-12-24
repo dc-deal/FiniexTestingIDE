@@ -19,8 +19,10 @@ window (#512), where it is the strategy the session ran.
 """
 
 from dataclasses import fields
-from typing import Any, Dict, List
+from typing import Any, Dict, FrozenSet, List
 
+from python.configuration.autotrader.autotrader_config_loader import PROFILE_ATOMIC_KEYS
+from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.decision_logic.abstract_decision_logic import AbstractDecisionLogic
 from python.framework.exceptions.rendered_config_errors import RenderedConfigMismatchError
@@ -31,15 +33,18 @@ from python.framework.factory.strategy_config_renderer import (
     with_configured_type,
 )
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
+from python.framework.types.config_types.config_layer_types import SESSION_SECTION_LAYERS, ValueLayers
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.utils.config_fingerprint_utils import to_plain
+from python.framework.utils.config_merge_utils import trace_layers
 from python.framework.workers.abstract_worker import AbstractWorker
 
-# Fields the document carries elsewhere or not at all: where the profile sits on disk is the
-# SOURCE's provenance, kept in the store index under `config_id`; the strategy is rendered on its
-# own, with its defaults filled in. What the session is FOR (#576) is not what it ran with: the
+# Fields the document carries elsewhere or not at all: where the profile sits on disk and which
+# layer set each value are the SOURCE's provenance — the first kept in the store index under
+# `config_id`, the second beside the document (`render_profile_layers`); the strategy is rendered on
+# its own, with its defaults filled in. What the session is FOR (#576) is not what it ran with: the
 # header carries it. Neither is whose carry-over it continues (#358) — where its state came from.
-NOT_A_BLOCK = frozenset({'config_path', 'strategy_config', 'run_purpose', 'carry_over_from'})
+NOT_A_BLOCK = AutoTraderConfig.SOURCE_PROVENANCE | frozenset({'strategy_config', 'run_purpose', 'carry_over_from'})
 
 
 def render_autotrader_profile(config: AutoTraderConfig) -> Dict[str, Any]:
@@ -66,6 +71,62 @@ def render_autotrader_profile(config: AutoTraderConfig) -> Dict[str, Any]:
         # decides things like `dry_run` for a real account, and nothing else records them.
         'market_entry': to_plain(MarketConfigManager().get_broker_entry(config.broker_type)),
     }
+
+# The keys each section's merge replaced whole, so its map names each as one value: the profile
+# cascade's for the two sections it merges; none for the broker's entry, which the market twin read
+# merges value by value.
+SECTION_ATOMIC_KEYS: Dict[str, FrozenSet[str]] = {
+    'blocks': PROFILE_ATOMIC_KEYS,
+    'strategy_config': PROFILE_ATOMIC_KEYS,
+    'market_entry': frozenset(),
+}
+
+
+def render_profile_layers(config: AutoTraderConfig, rendered: Dict[str, Any]) -> ValueLayers:
+    """
+    Which configuration layer set each value of a rendered profile — the map beside the document.
+
+    Every leaf of the blocks, the strategy and the broker's entry is named by its path in the
+    document: a block or strategy value by the layer the loader and the start's flags recorded, the
+    broker's entry by the market configuration's own read, and a value no file sets as the model's
+    or the parameter's default. The type a factory injects into a component's parameters takes the
+    layer of the configured type it copies.
+
+    Args:
+        config: The loaded profile the document was rendered from
+        rendered: The document `render_autotrader_profile` produced for it
+
+    Returns:
+        The layer of each value, by its path in the document
+    """
+    sections = (
+        ('blocks', config.value_layers, ()),
+        ('strategy_config', config.value_layers, ('strategy_config',)),
+        ('market_entry', MarketConfigFileLoader.get_value_layers(), ('brokers', config.broker_type)),
+    )
+    layers: ValueLayers = {}
+    for section, file_layers, prefix in sections:
+        traced = trace_layers(rendered[section], file_layers, prefix, SESSION_SECTION_LAYERS[section],
+                              SECTION_ATOMIC_KEYS[section])
+        layers.update({(section,) + path: layer for path, layer in traced.value_layers.items()})
+    _name_injected_types(layers, rendered['strategy_config'])
+    return layers
+
+
+def _name_injected_types(layers: ValueLayers, strategy: Dict[str, Any]) -> None:
+    """
+    Give each injected copy of a component's type the layer of the configured type it copies.
+
+    Args:
+        layers: The rendered document's layers, changed in place
+        strategy: The rendered strategy section
+    """
+    copies = [(('strategy_config', 'decision_logic_config', LOGIC_TYPE_KEY), ('strategy_config', LOGIC_TYPE_KEY))]
+    copies += [(('strategy_config', 'workers', name, WORKER_TYPE_KEY), ('strategy_config', 'worker_instances', name))
+               for name in strategy.get('workers', {})]
+    for copy_path, source in copies:
+        if copy_path in layers and source in layers:
+            layers[copy_path] = layers[source]
 
 
 def assert_rendered_parameters_match(

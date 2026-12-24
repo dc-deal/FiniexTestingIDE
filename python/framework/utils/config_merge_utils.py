@@ -178,7 +178,8 @@ def trace_layers(
 
     The model holds a value for every field; a value the file sets under `prefix` takes the file's
     layer, one the file does not set takes the bottom layer of `order` — the model's default. An
-    atomic key takes the highest layer of anything the file sets under it.
+    atomic key takes the highest layer of anything the file sets under it. An empty dict the file
+    sets above a value the model fills in claims none of it: the file set nothing there.
 
     Args:
         values: The block as the model dumps it
@@ -196,8 +197,7 @@ def trace_layers(
     _record_leaves(leaves, (), values, order[0], atomic_keys or set(), {})
     layers: ValueLayers = {}
     for path in leaves:
-        found = [layer for file_path, layer in in_block.items()
-                 if file_path[:len(path)] == path or path[:len(file_path)] == file_path]
+        found = [layer for file_path, layer in in_block.items() if file_path[:len(path)] == path]
         layers[path] = max(found, key=order.index) if found else order[0]
     return LayeredValues(values=copy.deepcopy(values), value_layers=layers)
 
