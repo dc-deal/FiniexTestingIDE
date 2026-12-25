@@ -29,6 +29,7 @@ class ConfigLayer(StrEnum):
     APP_CONFIG_WORKSPACE = 'app_config_workspace'        # the workspace override of app_config.json
     MARKET_CONFIG = 'market_config'                      # the broker's entry in market_config.json
     MARKET_CONFIG_WORKSPACE = 'market_config_workspace'  # its workspace override
+    SCENARIO_SET = 'scenario_set'                        # a scenario set's own top level — a set-wide declaration
     SCENARIO_SET_GLOBAL = 'scenario_set_global'          # a scenario set's `global` block
     SCENARIO = 'scenario'                                # one scenario's own block
     VARIANT = 'variant'                                  # a sweep's grid or a stress variant's block
@@ -85,6 +86,18 @@ SESSION_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
     'blocks': AUTOTRADER_LAYERS,
     'strategy_config': AUTOTRADER_LAYERS,
     'market_entry': BROKER_LAYERS,
+}
+
+# The layers each section of a backtest's rendered scenario set takes its values from, in order — the
+# sections beside the cascaded blocks of BACKTEST_BLOCK_LAYERS: the set's own declarations, the app's
+# backtesting settings, each scenario's own fields (a generated window's are worked out by the generator)
+# and its broker's entry and market rules.
+RENDERED_SET_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
+    'set_declarations': (ConfigLayer.CODE_DEFAULT, ConfigLayer.SCENARIO_SET),
+    'backtesting': (ConfigLayer.CODE_DEFAULT, ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE),
+    'scenario_fields': (ConfigLayer.CODE_DEFAULT, ConfigLayer.SCENARIO, ConfigLayer.RESOLVED),
+    'market_entry': BROKER_LAYERS,
+    'market_rules': BROKER_LAYERS,
 }
 
 

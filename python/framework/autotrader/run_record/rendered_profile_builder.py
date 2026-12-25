@@ -29,6 +29,7 @@ from python.framework.exceptions.rendered_config_errors import RenderedConfigMis
 from python.framework.factory.strategy_config_renderer import (
     LOGIC_TYPE_KEY,
     WORKER_TYPE_KEY,
+    name_injected_types,
     render_strategy_config,
     with_configured_type,
 )
@@ -109,24 +110,8 @@ def render_profile_layers(config: AutoTraderConfig, rendered: Dict[str, Any]) ->
         traced = trace_layers(rendered[section], file_layers, prefix, SESSION_SECTION_LAYERS[section],
                               SECTION_ATOMIC_KEYS[section])
         layers.update({(section,) + path: layer for path, layer in traced.value_layers.items()})
-    _name_injected_types(layers, rendered['strategy_config'])
+    name_injected_types(layers, rendered['strategy_config'], ('strategy_config',))
     return layers
-
-
-def _name_injected_types(layers: ValueLayers, strategy: Dict[str, Any]) -> None:
-    """
-    Give each injected copy of a component's type the layer of the configured type it copies.
-
-    Args:
-        layers: The rendered document's layers, changed in place
-        strategy: The rendered strategy section
-    """
-    copies = [(('strategy_config', 'decision_logic_config', LOGIC_TYPE_KEY), ('strategy_config', LOGIC_TYPE_KEY))]
-    copies += [(('strategy_config', 'workers', name, WORKER_TYPE_KEY), ('strategy_config', 'worker_instances', name))
-               for name in strategy.get('workers', {})]
-    for copy_path, source in copies:
-        if copy_path in layers and source in layers:
-            layers[copy_path] = layers[source]
 
 
 def assert_rendered_parameters_match(

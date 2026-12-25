@@ -12,6 +12,7 @@ from python.framework.bars.warmup_record_reader import read_warmup_record
 from python.framework.config_directory.config_directory_discovery import is_user_owned
 from python.framework.constants.scenario_set_constants import (
     SCENARIO_SET_GLOBAL_SECTIONS,
+    SET_DECLARATIONS,
     VARIANT_KIND_KEY,
     VARIANT_MARKER,
 )
@@ -25,7 +26,11 @@ from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
     TradeSimulatorDefaults,
 )
-from python.framework.types.config_types.config_layer_types import LayeredValues
+from python.framework.types.config_types.config_layer_types import (
+    ConfigLayer,
+    LayeredValues,
+    ValueLayers,
+)
 from python.framework.types.config_types.config_variant_types import (
     StressVariantSpec,
     VariantBase,
@@ -47,6 +52,7 @@ from python.framework.types.trading_env_types.stress_test_types import StressTes
 from python.framework.utils.config_merge_utils import (
     allowlist_from,
     check_unknown_keys,
+    record_layer,
     validate_merged_config,
 )
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
@@ -91,6 +97,9 @@ _KNOWN_GLOBAL_KEYS: frozenset = SCENARIO_SET_GLOBAL_SECTIONS
 # A stress variant's top level (#674): the model's fields, checked before the model so a misspelt
 # key is refused in the words every other unknown key is
 _KNOWN_STRESS_VARIANT_KEYS: frozenset = frozenset(StressVariantSpec.model_fields)
+# The fields a rendered scenario names beside its blocks that a scenario's own entry may set (#674)
+_SCENARIO_ENTRY_FIELDS = ('symbol', 'data_broker_type', 'data_sentiment_type', 'start_date', 'end_date',
+                          'max_ticks', 'role')
 
 
 def _declared_purpose(config: Dict[str, Any], config_path: Path) -> RunPurpose:
@@ -130,6 +139,40 @@ def _declared_features_beyond_venue(config: Dict[str, Any], config_path: Path) -
             f'{config_path.name}: features_beyond_venue names {unknown}, which is not one of: '
             f'{allowed}')
     return [OrderFeature(name) for name in declared]
+
+
+def _entry_field_layers(scenario_data: Dict[str, Any]) -> ValueLayers:
+    """
+    Which of a scenario's own fields its entry sets (#674).
+
+    Args:
+        scenario_data: The scenario's entry in the set's file
+
+    Returns:
+        The layer of each field the entry sets
+    """
+    layers: ValueLayers = {}
+    for key in _SCENARIO_ENTRY_FIELDS:
+        if key in scenario_data:
+            record_layer(layers, (key,), scenario_data[key], ConfigLayer.SCENARIO)
+    return layers
+
+
+def _declaration_layers(config: Dict[str, Any]) -> ValueLayers:
+    """
+    Which set-wide declarations a scenario set's file sets (#674).
+
+    Args:
+        config: The set's file as read
+
+    Returns:
+        The layer of each value the declarations set
+    """
+    layers: ValueLayers = {}
+    for key in SET_DECLARATIONS:
+        if key in config:
+            record_layer(layers, (key,), config[key], ConfigLayer.SCENARIO_SET)
+    return layers
 
 
 def _recorded_warmup(scenario_data: Dict[str, Any],
@@ -397,6 +440,7 @@ class ScenarioConfigLoader:
                     'stress_test_config': scenario_stress_test.value_layers,
                     'order_guard_config': scenario_order_guard.value_layers,
                 },
+                field_layers=_entry_field_layers(scenario_data),
                 # Per-window IS/OOS label (#367); Pydantic-style enum validation on the value.
                 role=RobustnessRole(scenario_data.get('role', RobustnessRole.UNASSIGNED.value)),
                 # What a backtest of a session's window reads instead of the archive's warmup
@@ -430,6 +474,7 @@ class ScenarioConfigLoader:
             disabled_count=disabled_count,
             run_purpose=run_purpose,
             features_beyond_venue=features_beyond_venue,
+            declaration_layers=_declaration_layers(config),
         )
 
     def find_variant_base(self, file_name: str, base_name: str) -> Path:
@@ -623,4 +668,5 @@ class ScenarioConfigLoader:
             robustness=robustness,
             run_purpose=run_purpose,
             features_beyond_venue=features_beyond_venue,
+            declaration_layers=_declaration_layers(config),
         )

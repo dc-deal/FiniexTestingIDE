@@ -33,6 +33,22 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 75 — 2026-12-24 (#674)
+
+A run records, beside the configuration it ran with, which configuration layer set each value of
+it — a model's default, a shipped file, the operator's own copy of it, a scenario set, a scenario,
+a profile, or what the start worked out itself.
+
+- [Run header](/api/v1/docs/run-header): **`rendered_config_layers_id`** (new) — the identity of a
+  frozen document with the shape of the run's rendered configuration and a layer at each of its
+  values; the document names the `rendered_config_id` it describes. Its content is not served yet.
+
+**A run recorded before this contract** carries it as null; so does a run whose configuration could
+not be rendered or frozen, and one whose layers could not be traced or frozen — the run's log then
+says why. The rendered configuration itself and its id do not move.
+
+One field added; nothing changed or removed.
+
 ## Version 74 — 2026-12-20
 
 The server carries the Finiex marks — the FINIEX wordmark, the F signet and the mascot Pip's profile
@@ -100,32 +116,13 @@ record stays true when the backtest's file changes later.
 
 One block and three checks added; nothing changed or removed.
 
-## Version 70 — 2026-11-30 (#615)
-
-A run names the rules its results are grouped under: which of its settings must agree with another
-run's before their accounts add up to one result. They are frozen when the run starts, so editing
-them changes the next run and never a recorded one.
-
-- [Run header](/api/v1/docs/run-header): **`composite_definition_id`** (new) — the content identity of
-  the frozen composite definition the run started under.
-- [Run header](/api/v1/docs/run-header): **`composite_definition_fingerprint`** (new) — the
-  fingerprint of the one section of that definition that applies to the run's kind; two runs whose
-  fingerprints agree group their results by the same rules.
-- [Run header](/api/v1/docs/run-header): **`composite_key_version`** (new) — the version of the
-  projection from a run's settings to its composite key.
-
-**A run recorded before this contract** carries all three as null; so does a run whose definition
-could not be loaded, and a run whose definition could not be frozen names no id but keeps the
-fingerprint and the version.
-
-Three fields added; nothing changed or removed.
-
-## Versions 69 and earlier
+## Versions 70 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 70** — 2026-11-30 (#615): A run names the rules its results are grouped under, frozen when it starts — `composite_definition_id`, `composite_definition_fingerprint` (the section for the run's kind) and `composite_key_version` (new) on the [run header](/api/v1/docs/run-header); a run recorded before this contract carries all three as null.
 - **Version 69** — 2026-11-26 (#652): A session also holds its entries when its start finds a fill of its own its record does not hold, or cannot finish reading the venue's closed orders — `rejection_reason: entries_held` (a broadened meaning, a third cause) on [order history](/api/v1/docs/order-history); the hold lasts until an operator lifts it at a start they watch.
 - **Version 68** — 2026-11-24 (#605): A broker row says how its venue decides a resting order — `stop_trigger_basis` (new: `last` or `bid_ask`, the price that fires a stop) and `limit_fill_evidence` (new: `public_trade` or `quote`, what proves a resting limit filled) on [broker](/api/v1/docs/broker); a row recorded before this contract carries neither.
 - **Version 67** — 2026-11-23 (#529): How long each of the five deepest drawdown periods took, the five over a deployment, and the account's drawdown on every state frame — `to_trough_s` and `duration_s` (new) on each entry of `account_drawdown_periods` in [portfolio](/api/v1/docs/portfolio), `account_drawdown_periods` and `drawdown_started_at` (new) on a row of [deployments](/api/v1/docs/deployments), and `account_drawdown_pct` (new) on [state frames](/api/v1/docs/state-frames) and the [recorded streams](/api/v1/docs/recorded-streams); a row with `logic_version` 23 or older carries no drawdown periods.

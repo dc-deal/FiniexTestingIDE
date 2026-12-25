@@ -13,6 +13,10 @@ SCENARIO_SET_GLOBAL_SECTIONS = frozenset({
     'order_guard',
 })
 
+# The set-wide declarations at a scenario set's top level, which its rendered document names at its
+# top and whose layer the loader records (#674)
+SET_DECLARATIONS = ('run_purpose', 'features_beyond_venue', 'robustness')
+
 # The key that makes a JSON file a variant: it names the scenario set it derives from. A sweep spec
 # has always carried it.
 VARIANT_MARKER = 'base_scenario_set'

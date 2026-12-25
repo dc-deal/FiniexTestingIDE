@@ -49,6 +49,7 @@ from python.framework.store.composite_definition_freeze import freeze_composite_
 from python.framework.store.entry_members.run_entry_members import run_member_folder
 from python.framework.store.entry_members.run_entry_writer import RunEntryWriter
 from python.framework.store.entry_members.strategy_file_writer import StrategyFileWriter
+from python.framework.store.rendered_config_layers_freeze import freeze_rendered_config_layers
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.stress_test.stale_data_stress_driver import (
     StaleDataStressDriver,
@@ -62,6 +63,7 @@ from python.framework.types.api.report_types import DataWindow, ParentKind, RunH
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.autotrader_types.display_label_cache import DisplayLabelCache
 from python.framework.types.composite_types import CompositeDocument, RunAxes
+from python.framework.types.config_types.config_layer_types import ValueLayers
 from python.framework.types.config_types.connection_policy_config_types import ConnectionPolicy
 from python.framework.types.live_types.live_execution_types import TimeoutConfig
 from python.framework.types.market_types.market_data_types import Bar
@@ -210,6 +212,7 @@ def create_autotrader_loggers(
     code_identity: Optional[CodeIdentity],
     deployment_id: str = '',
     rendered_profile: Optional[Dict[str, Any]] = None,
+    rendered_profile_layers: Optional[ValueLayers] = None,
     twin_pairing: Optional[TwinPairingRecord] = None,
 ) -> AutotraderLoggerBundle:
     """
@@ -239,6 +242,9 @@ def create_autotrader_loggers(
         deployment_id: The continuous deployment this session joins; empty for a one-off
         rendered_profile: What the session runs with, rendered before this call (#547) — frozen
             here and named by the header; None when it could not be rendered
+        rendered_profile_layers: Which layer set each value of the rendered profile (#674), traced
+            before this call — frozen beside it and named by the header; None when it could not be
+            traced
         twin_pairing: What the start found when it held its strategy against the backtest its
             profile names (#628), made before this call; written on the header
 
@@ -304,6 +310,11 @@ def create_autotrader_loggers(
     # arrives with the code identity, which the caller has already paid for (#551).
     if run_dir:
         rendered_config_id = _register_rendered_profile(rendered_profile, session_logger)
+        # Which layer set each of its values (#674), frozen beside it: a document of its own, so the
+        # rendered profile's id stays what the session ran with
+        rendered_config_layers_id = freeze_rendered_config_layers(
+            rendered_profile_layers, rendered_config_id, session_logger,
+            index_lock_wait_s=SESSION_INDEX_LOCK_WAIT_S)
         # Which rules its composite keys are made under (#615), frozen beside what it runs with
         composite = freeze_composite_definition(CompositeDocument.SESSION, session_logger,
                                                 index_lock_wait_s=SESSION_INDEX_LOCK_WAIT_S)
@@ -335,6 +346,7 @@ def create_autotrader_loggers(
             # this header has no update path and a session that dies at its first tick is the
             # one whose configuration somebody will want to read.
             rendered_config_id=rendered_config_id,
+            rendered_config_layers_id=rendered_config_layers_id,
             composite_definition_id=composite.definition_id,
             composite_definition_fingerprint=composite.definition_fingerprint,
             composite_key_version=composite.key_version,

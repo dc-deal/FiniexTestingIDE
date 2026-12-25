@@ -174,7 +174,8 @@ tests/
 │   │                      the rendered configuration, joins and splits, the excluded member, every shipped value classified (#615);
 │   │                      the start's twin pairing and the shipped strategy lifecycle chain (#628)
 │   ├── rendered_config/   unit — what a run records it ran with: the one strategy renderer and its portable type key, every shipped
-│   │                      scenario set's document against what its subprocess reads, the header naming it, never fatal (#547)
+│   │                      scenario set's document against what its subprocess reads, the header naming it, never fatal (#547);
+│   │                      which layer set each value, frozen beside it (#674)
 │   ├── run_entry_census/  integration — real runs held to the run store's declaration: no undeclared file, every member written
 │   │                      somewhere, the stream versions, the run index row; a sweep and mock sessions, one without log files (#621)
 │   └── store/             unit — the store catalog: completeness, what it prints, its two dated-claim advisories, the shared index base (atomic write, delete-and-rebuild, logic version, the lock per index between processes, #650), generic form-A retrieval, carry-over envelope (#486), carry-over identity + declared continuation + boot continuity checks (#358)

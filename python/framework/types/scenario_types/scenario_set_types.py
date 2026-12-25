@@ -99,6 +99,11 @@ class SingleScenario:
     # BACKTEST_BLOCK_LAYERS; filled by the scenario config loader.
     value_layers: Dict[str, ValueLayers] = field(default_factory=dict)
 
+    # Which layer set each of the scenario's own fields a rendered scenario names beside its blocks —
+    # its symbol, its window, its role (#674): the scenario's entry, or the generator for a generated
+    # window. A field nobody set is absent, and reads as the model's default.
+    field_layers: ValueLayers = field(default_factory=dict)
+
     # Order features the set declares its venue need not hold (#625) — set-wide, a recorded
     # exception. Empty for every set that declares none.
     features_beyond_venue: List[OrderFeature] = field(default_factory=list)
@@ -223,6 +228,9 @@ class LoadedScenarioConfig:
     # Where that base was found: the run registers it with the variant file, as one source (#674).
     # Kept apart from `variant`, whose block the rendered document records and which names no path
     variant_base_path: Optional[Path] = None
+    # Which of the set-wide declarations above — `run_purpose`, `features_beyond_venue`,
+    # `robustness` — the set's file sets (#674); one it leaves out is absent, and reads as the default
+    declaration_layers: ValueLayers = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

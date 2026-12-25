@@ -529,6 +529,7 @@ class AutotraderMain:
             code_identity=self._code_identity,
             deployment_id=deployment_id,
             rendered_profile=self._rendered_profile,
+            rendered_profile_layers=self._rendered_profile_layers,
             twin_pairing=TwinPairingRecord.of(self._twin_pairing))
         self._deployment_id = deployment_id
         self._global_logger = loggers.global_logger

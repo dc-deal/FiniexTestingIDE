@@ -39,6 +39,7 @@ FROZEN_SUBDIR: Dict[RunConfigKind, str] = {
     RunConfigKind.SCENARIO_SET_RENDERED: 'scenario_set_rendered',
     RunConfigKind.BROKER_CONFIG: 'broker_configs',
     RunConfigKind.COMPOSITE_DEFINITION: 'composite_definitions',
+    RunConfigKind.RENDERED_CONFIG_LAYERS: 'rendered_config_layers',
 }
 
 

@@ -365,7 +365,8 @@ configuration the run was given (`config_id`). See [Data Storage Layout](archite
 
 **configuration layer** (`ConfigLayer`) — Any source a configuration value can come from: a model's
 default (`code_default`), a shipped file, the operator's workspace copy of it, a scenario set's
-`global` block, a scenario, a variant, a profile, what the start works out itself (`resolved`), or a
+own top level (`scenario_set`, for its declarations such as `run_purpose`), its `global` block, a
+scenario, a variant, a profile, what the start works out itself (`resolved`), or a
 flag an AutoTrader session was started with (`command_line`).
 Each pipeline declares the order it lays them in, and every merge step names the one it lays; a
 carry-over check names the layer a changed value came from. The *cascade* is the part its merge
@@ -1065,6 +1066,12 @@ configuration names it, never by the absolute path a machine resolved. Frozen in
 store at the run's start and named by its header. A record of what ran, not
 a schema — a later algo version may drop a parameter and the document stays true. See
 [Data Storage Layout](architecture/data_storage_layout.md).
+
+**rendered configuration layers** (`rendered_config_layers_id`) — Which *configuration layer* set
+each value of a run's *rendered configuration*: a document of the rendered document's shape with a
+layer at each value, naming the rendered document it describes. Frozen beside it at the run's
+start and named by the header. Not part of the rendered configuration or of its id — which layer
+set a value is no setting. See [Which layer set each value](config_cascade_guide.md#which-layer-set-each-value).
 
 **replay** — Feeding archived data through a pipeline in recorded order: a backtest replays its
 scenarios, a mock session its window. The producer's *replay window* — envelopes re-sent after a

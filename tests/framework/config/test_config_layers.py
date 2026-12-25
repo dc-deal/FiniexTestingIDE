@@ -18,6 +18,7 @@ from python.framework.types.config_types.config_layer_types import (
     AUTOTRADER_LAYERS,
     BACKTEST_BLOCK_LAYERS,
     BROKER_LAYERS,
+    RENDERED_SET_SECTION_LAYERS,
     ConfigLayer,
 )
 from python.framework.types.config_types.config_variant_types import VariantKind
@@ -61,14 +62,19 @@ _CASCADE_MODULE = 'scenario/scenario_cascade.py'
 _CASCADE_CLASS = 'ScenarioCascade'
 _AUTOTRADER_LOADER = ('configuration/autotrader/autotrader_config_loader.py', 'load_autotrader_config')
 
-# The values a carry-over check's origins can hold: stored, so they never move
+# Every layer's value: a run's frozen layers document and a carry-over check's origins store them,
+# so they never move (#674)
 _STORED_VALUES = {
-    ConfigLayer.PROFILE: 'profile',
+    ConfigLayer.CODE_DEFAULT: 'code_default',
     ConfigLayer.APP_CONFIG: 'app_config',
     ConfigLayer.APP_CONFIG_WORKSPACE: 'app_config_workspace',
     ConfigLayer.MARKET_CONFIG: 'market_config',
     ConfigLayer.MARKET_CONFIG_WORKSPACE: 'market_config_workspace',
-    ConfigLayer.CODE_DEFAULT: 'code_default',
+    ConfigLayer.SCENARIO_SET: 'scenario_set',
+    ConfigLayer.SCENARIO_SET_GLOBAL: 'scenario_set_global',
+    ConfigLayer.SCENARIO: 'scenario',
+    ConfigLayer.VARIANT: 'variant',
+    ConfigLayer.PROFILE: 'profile',
     ConfigLayer.RESOLVED: 'resolved',
     ConfigLayer.COMMAND_LINE: 'command_line',
 }
@@ -264,7 +270,7 @@ def _all_listed() -> Set[ConfigLayer]:
         The members
     """
     listed = set(AUTOTRADER_LAYERS) | set(BROKER_LAYERS)
-    for layers in BACKTEST_BLOCK_LAYERS.values():
+    for layers in [*BACKTEST_BLOCK_LAYERS.values(), *RENDERED_SET_SECTION_LAYERS.values()]:
         listed |= set(layers)
     return listed
 
@@ -320,6 +326,7 @@ class TestEveryLayerIsListedAndNamed:
         assert _all_listed() <= named, f'listed but laid by no step: {sorted(_all_listed() - named)}'
 
     def test_the_stored_values_never_move(self):
+        assert set(_STORED_VALUES) == set(ConfigLayer)
         for member, value in _STORED_VALUES.items():
             assert member.value == value
 

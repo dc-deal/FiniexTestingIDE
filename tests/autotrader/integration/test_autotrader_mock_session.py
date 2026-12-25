@@ -260,6 +260,19 @@ class TestTheSessionRecordsWhatItRan:
             config, deployment=dataclasses.replace(config.deployment, tested_by=tested_by)))
         assert rendered == expected
 
+    def test_the_header_names_the_layers_of_its_rendered_profile(self, mock_session):
+        _, run_dir = mock_session
+        header = read_run_header(run_dir / RUN_HEADER_ARTIFACT)
+
+        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+        layers = store.read_frozen(header.rendered_config_layers_id, RunConfigKind.RENDERED_CONFIG_LAYERS)
+        assert layers['describes'] == header.rendered_config_id
+        assert layers['layers']['strategy_config']['decision_logic_type'] == 'profile'
+        # The same paths as the rendered profile it describes
+        rendered = store.read_frozen(header.rendered_config_id, RunConfigKind.AUTOTRADER_RENDERED)
+        assert set(layers['layers']) == {'blocks', 'strategy_config', 'market_entry'}
+        assert set(layers['layers']['blocks']) <= set(rendered['blocks'])
+
     def test_the_header_names_the_frozen_composite_definition(self, mock_session):
         _, run_dir = mock_session
         header = read_run_header(run_dir / RUN_HEADER_ARTIFACT)

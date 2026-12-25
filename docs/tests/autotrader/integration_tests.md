@@ -65,8 +65,9 @@ profile; the broker section's `broker_config_id` names a frozen broker configura
 very `config_hash` the section reports; and `autotrader_session.log` names it too — the one record
 a session killed before its report still keeps. The header's `composite_definition_id` names the
 frozen composite definition, equal to the definition the session read, beside the fingerprint of
-its session section and the key version (#615); and `twin_pairing` records that the test profile
-names no backtest (#628).
+its session section and the key version (#615); `twin_pairing` records that the test profile
+names no backtest (#628); and the header's `rendered_config_layers_id` names the frozen layer map
+of its rendered profile, describing the same `rendered_config_id` (#674).
 
 `TestTheVenuesHalfOfTheStream` proves the broker-truth reads of #362 are wired into a real session:
 the stream's venue lines are exactly `session_start` and `session_end` (a mock session runs no

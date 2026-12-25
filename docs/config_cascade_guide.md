@@ -399,6 +399,17 @@ undo the change. A value the starting session holds no value for has no origin. 
 could not be built leaves the origin unknown, and the check says so rather than "no origin": the
 session still runs and records what it runs with, because the map only labels.
 
+**Every run keeps its map.** At its start, beside the rendered configuration, a run freezes a
+second document of the run-config store, `rendered_config_layers`: the rendered document's shape
+with the layer at each value, and `describes` naming the rendered document's id. The run header
+names it as `rendered_config_layers_id`. A backtest's map covers what its rendered scenario set
+holds: each scenario's fields (`scenario` where the set names them, `resolved` where a generator
+profile made the window, `code_default` otherwise), its five blocks, the strategy, the broker's
+entry and market rules, the run-level `backtesting` settings and the set's own declarations, such
+as `run_purpose`, under the layer `scenario_set`. A leaf no file sets is `code_default`. A map
+that cannot be built or frozen leaves the field null and the log says so; the run goes on, because
+the map only labels what the rendered document already records.
+
 ---
 
 ## ✅ Cascading Parameters

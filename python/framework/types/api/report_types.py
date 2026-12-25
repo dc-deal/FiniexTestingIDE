@@ -1354,6 +1354,11 @@ class RunHeader(BaseModel):
             that dies at its first tick still names it. Empty on a run written before the field
             existed — for a backtest, one recorded before backtests rendered theirs — and on one
             whose configuration could not be rendered or frozen, which its log then says
+        rendered_config_layers_id: Which configuration layer set each value of that rendered
+            configuration (#674): the run-config store's id of a document with the rendered
+            document's shape and a layer at each leaf, frozen beside it and naming it. Null on a run
+            recorded before the field existed, and where the rendered configuration or its layers
+            could not be built or frozen, which its log then says
         composite_definition_id: The run-config store's id of the composite definition the run's
             keys are made under (#615), frozen at the start — the rules for both pipelines, both
             layers merged. Null where the definition could not be loaded or the store not
@@ -1407,6 +1412,7 @@ class RunHeader(BaseModel):
     config_snapshot: str = ''
     config_id: str = ''
     rendered_config_id: str = ''
+    rendered_config_layers_id: Optional[str] = None
     composite_definition_id: Optional[str] = None
     composite_definition_fingerprint: Optional[str] = None
     composite_key_version: Optional[int] = None

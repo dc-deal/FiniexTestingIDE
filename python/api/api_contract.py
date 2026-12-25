@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 74
+API_CONTRACT_VERSION = 75
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,10 +36,9 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    "pictures (new): GET /api/v1/pictures lists the Finiex marks the server carries — the FINIEX "
-    "wordmark, the F signet and the mascot Pip's profile picture — each with its picture_id; "
-    "GET /api/v1/pictures/file?picture_id=<id> serves one as PNG. Both are open, like /timeframes",
-    "caller: profile_picture (new) — the picture_id of the caller's account picture, null while "
-    "gating is off and when the account names none",
+    'run header: rendered_config_layers_id (new) — the identity of a frozen document naming, at '
+    "each value of the run's rendered configuration, the configuration layer that set it; null on "
+    'a run recorded before it, and where the configuration or its layers could not be rendered, '
+    'traced or frozen. Its content is not served yet',
 ]
 

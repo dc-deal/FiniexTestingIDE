@@ -34,8 +34,9 @@ class RunConfigKind(StrEnum):
     set are its result, with the `app_config` layer merged in and every schema default filled, and
     the broker configuration is what the venue's cache, the seed's fees and the detected fee tier
     added up to when the run started, and the composite definition is the validated rules its keys
-    are made under (#615), both layers merged. None has a file of its own to point at, so each is
-    frozen from content. They are records of
+    are made under (#615), both layers merged, and the rendered configuration's layers name the
+    configuration layer that set each value of a rendered document (#674). None has a file of its own
+    to point at, so each is frozen from content. They are records of
     what ran, never schemas: a later version of an algo may rename or drop a parameter, and an old
     rendered document stays exactly as true as it was. It is fed back into a factory in one place
     only: a backtest of the session's own window (#512), where it is the strategy the session ran.
@@ -46,6 +47,7 @@ class RunConfigKind(StrEnum):
     SCENARIO_SET_RENDERED = 'scenario_set_rendered'
     BROKER_CONFIG = 'broker_config'
     COMPOSITE_DEFINITION = 'composite_definition'
+    RENDERED_CONFIG_LAYERS = 'rendered_config_layers'
 
     def has_source_file(self) -> bool:
         """

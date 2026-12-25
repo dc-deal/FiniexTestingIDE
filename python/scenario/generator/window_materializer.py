@@ -29,6 +29,10 @@ from python.scenario.generator.balance_defaults import ensure_quote_balance, res
 from python.scenario.generator.role_assignment import assign_roles_time_ordered
 from python.scenario.scenario_cascade import ScenarioCascade
 
+# The fields of a scenario the generator works out for each window (#674); it leaves the sentiment
+# source and the tick limit at their defaults, and the role where the set assigns none
+_GENERATED_FIELDS = ('symbol', 'data_broker_type', 'start_date', 'end_date', 'regime', 'session')
+
 
 class WindowMaterializer:
     """Materializes a WindowSet into scenario dicts or SingleScenario objects."""
@@ -196,6 +200,8 @@ class WindowMaterializer:
                 regime=window.regime.value,
                 session=window.session.value,
             )
+            for key in _GENERATED_FIELDS + (('role',) if roles else ()):
+                record_layer(scenario.field_layers, (key,), getattr(scenario, key), ConfigLayer.RESOLVED)
             scenarios.append(scenario)
 
         return scenarios
