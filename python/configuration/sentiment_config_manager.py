@@ -15,13 +15,16 @@ from typing import Any, Dict, Optional
 
 from python.configuration.credentials_cascade import resolve_credentials_file
 from python.configuration.data_home import workspace_path
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
+from python.configuration.package_service_resolution import resolve_package_service
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.types.config_types.sentiment_config_types import (
     ActiveProducer,
     ResolvedCredential,
     SentimentConfig,
 )
-from python.framework.utils.config_merge_utils import deep_merge, is_config_isolation_active
+from python.framework.types.import_types.import_progress_types import ImportSection
+from python.framework.types.import_types.package_types import PackageServiceResolution
 
 vLog = get_global_logger()
 
@@ -32,6 +35,9 @@ class SentimentConfigManager:
 
     Globally available (§28): instantiate where needed, no injection.
     """
+
+    # The RAG engine's name among the package services
+    PACKAGE_SERVICE = 'rag'
 
     def __init__(
         self,
@@ -72,6 +78,25 @@ class SentimentConfigManager:
             name=self._config.producer.active,
             base_url=endpoint.base_url,
             credential=self.resolve_api_credential(endpoint.credentials_file))
+
+    def resolve_package_source(self) -> PackageServiceResolution:
+        """
+        The producer's package service: its signal packages, fetched from the active producer
+        endpoint — the address and the credential file's name, never the token, which the
+        package client reads at each request.
+
+        Returns:
+            The resolution — on, switched off, or without an address
+        """
+        producer = self._config.producer
+        endpoint = producer.get_active_endpoint()
+        return resolve_package_service(
+            package_service=self.PACKAGE_SERVICE,
+            delivers=ImportSection.SIGNALS,
+            config=self._config.packages,
+            endpoint_name=producer.active,
+            base_url=endpoint.base_url,
+            credentials_file=endpoint.credentials_file)
 
     def resolve_api_credential(self, credentials_filename: str) -> ResolvedCredential:
         """
@@ -117,26 +142,11 @@ class SentimentConfigManager:
         Returns:
             The merged raw configuration
         """
-        if not self._config_path.exists():
+        read = read_with_workspace_twin(self._config_path, twin_path=self._user_config_path)
+        if read.shipped is None:
             vLog.warning(
                 f'No {self._config_path} — sentiment sources unregistered, transports off')
             return {}
-
-        with open(self._config_path, 'r') as handle:
-            base = json.load(handle)
-
-        if not self._user_config_path.exists() or is_config_isolation_active():
-            return base
-
-        try:
-            with open(self._user_config_path, 'r') as handle:
-                override = json.load(handle)
-        except json.JSONDecodeError as error:
-            raise RuntimeError(
-                f'Invalid JSON in user sentiment config: {self._user_config_path}\n'
-                f'Error: {error}\n'
-                f'Fix the syntax or remove the file.'
-            )
-
-        vLog.debug(f'Merged user sentiment config from {self._user_config_path}')
-        return deep_merge(base, override)
+        if read.twin_path is not None:
+            vLog.debug(f'Merged user sentiment config from {read.twin_path}')
+        return read.merged

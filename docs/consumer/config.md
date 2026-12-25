@@ -34,7 +34,8 @@ because a consumer comparing two runs wants the difference in the **values**, no
 whitespace.
 
 Its shape is the shape of whatever started the run: a scenario set for a backtest, a profile for
-an AutoTrader session. [Run kinds](/api/v1/docs/run-kinds) says which of the two you are holding.
+an AutoTrader session. [Run kinds](/api/v1/docs/run-kinds) says which of the two you are holding. A
+backtest given a stress variant is served the variant with its base, described below.
 
 On a scenario set, `config.scenarios` is the **declared** list — every scenario the configuration
 names, the ones carrying `enabled: false` included. It is not the list that ran. A disabled
@@ -54,10 +55,29 @@ sweep. What sets a combination apart is on its row in [sweeps](/api/v1/docs/swee
 `sweep_params`, the parameters that make it the combination it is, and `strategy_config_json`, the
 strategy configuration it ran.
 
+## A stress variant is served with its base
+
+A backtest can be given a **stress variant** instead of a scenario set: a small file that names a
+scenario set as its base and lays a stress test over every scenario of it. Such a run's source is
+the two together, so `config` is the variant file with the base's whole content under
+`base_scenario_set_content` — its `scenarios` are there, not at the top. `config_snapshot` names
+the variant file, and `config_id` is the id of the pair: it moves when the base changes, even where
+the variant file did not.
+
+```json
+{
+  "base_scenario_set": "my_eurusd_set.json",
+  "variant_kind": "stress_variant",
+  "stress_test_config": { "reject_open_order": { "enabled": true, "probability": 0.33 } },
+  "base_scenario_set_content": { "global": { "…": "…" }, "scenarios": [ "…" ] }
+}
+```
+
 ## `config_id` is an identity, not a handle
 
-It is a SHA256 over the file's normalised content. Two runs naming the same id were given the same
-file, and a changed file mints a new one.
+It is a SHA256 over the file's normalised content — for a stress variant, over the variant and its
+embedded base together. Two runs naming the same id were given the same file, and a changed file
+mints a new one; a changed base mints one for its variant too.
 
 It names the **input**: what the run was given, before any layer was merged into it. A run
 resolves a rendered form from that input — the layers merged, every default filled, the broker's

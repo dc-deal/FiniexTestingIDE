@@ -19,6 +19,7 @@ import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.autotrader.run_record.rendered_profile_builder import (
     assert_rendered_parameters_match,
@@ -31,6 +32,7 @@ from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.api.report_types import RunHeader, RunReporting
+from python.framework.types.composite_types import CompositeDocument, RunAxes
 from python.framework.types.config_directory_types import ConfigKind
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
 from python.framework.types.process_data_types import ProcessScenarioConfig
@@ -40,6 +42,7 @@ from python.framework.types.scenario_types.scenario_set_types import (
     SingleScenario,
 )
 from python.framework.types.trading_env_types.broker_types import BrokerType
+from python.framework.utils.composite_key_builder import KEY_VERSION, build_composite_key
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint, to_plain
 from python.scenario.rendered_scenario_set_builder import render_scenario, render_scenario_set
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
@@ -324,6 +327,38 @@ class TestTheRunNeverFailsForIt:
         assert header.rendered_config_id == ''
 
 
+class TestTheHeaderNamesTheCompositeDefinition:
+    """
+    The rules a backtest's composite keys are made under are frozen with the run and named by its
+    header (#615) — beside the axes its keys take, from the one place they are taken from.
+    """
+
+    def test_a_run_freezes_its_definition_and_names_it(self):
+        header = _header(ScenarioSet(_load(_CENSUS_SET), AppConfigManager(),
+                                     reporting=RunReporting.NONE))
+
+        manager = CompositeDefinitionManager()
+        assert _frozen(header.composite_definition_id) == (
+            manager.get_definition().model_dump(mode='json'))
+        assert header.composite_definition_fingerprint == (
+            manager.get_fingerprint(CompositeDocument.SCENARIO))
+        assert header.composite_key_version == KEY_VERSION
+        assert (header.ticks_from, header.orders_to) == (
+            RunAxes.of_backtest().ticks_from, RunAxes.of_backtest().orders_to)
+
+    def test_a_store_that_cannot_be_written_leaves_only_the_id_empty(self, monkeypatch):
+        def refuse(*args):
+            raise OSError('read-only volume')
+        monkeypatch.setattr(RunConfigStore, 'register_document', refuse)
+
+        header = _header(ScenarioSet(_load(_CENSUS_SET), AppConfigManager(),
+                                     reporting=RunReporting.NONE))
+
+        assert header.composite_definition_id is None
+        assert header.composite_definition_fingerprint
+        assert header.composite_key_version == KEY_VERSION
+
+
 class TestOneStrategyReadsAlikeInBothPipelines:
     """
     The precondition for matching a live session with its backtest: given the same strategy, the
@@ -331,7 +366,17 @@ class TestOneStrategyReadsAlikeInBothPipelines:
     section, field by field.
     """
 
-    def test_a_session_and_a_backtest_record_one_strategy_section(self, tmp_path):
+    @staticmethod
+    def _pair(tmp_path) -> tuple:
+        """
+        One mock profile's strategy, rendered as its session and as a backtest of one window.
+
+        Args:
+            tmp_path: Where the scenario set is written
+
+        Returns:
+            (the backtest's scenario section, the session's rendered profile)
+        """
         profile = load_autotrader_config(_PROFILE)
         set_file = tmp_path / 'one_strategy_set.json'
         set_file.write_text(json.dumps({
@@ -351,6 +396,24 @@ class TestOneStrategyReadsAlikeInBothPipelines:
         }))
 
         backtest = next(iter(_render(_load(str(set_file)))['scenarios'].values()))
-        session = render_autotrader_profile(profile)
+        return backtest, render_autotrader_profile(profile)
+
+    def test_a_session_and_a_backtest_record_one_strategy_section(self, tmp_path):
+        backtest, session = self._pair(tmp_path)
 
         assert backtest['strategy_config'] == session['strategy_config']
+
+    def test_a_session_and_its_backtest_have_one_strategy_part(self, tmp_path):
+        """
+        Their composite keys share the strategy part (#615) — the session writes its empty signal
+        source under its scenario settings, the backtest at its top level, and both read as none.
+        """
+        backtest, session = self._pair(tmp_path)
+        manager = CompositeDefinitionManager()
+
+        def strategy_part(document, kind):
+            return build_composite_key(document, kind, manager.get_rules(kind),
+                                       manager.get_fingerprint(kind), 'USD',
+                                       RunAxes.of_backtest()).composite_strategy
+        assert strategy_part(backtest, CompositeDocument.SCENARIO) == (
+            strategy_part(session, CompositeDocument.SESSION))

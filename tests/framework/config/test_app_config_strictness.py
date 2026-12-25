@@ -106,6 +106,15 @@ class TestEveryAppConfigModelRefusesAnUnknownKey:
         with pytest.raises(ValidationError, match='admitted_origin_classe'):
             AppConfig(**raw)
 
+    def test_the_retired_override_flag_is_refused(self):
+        # The display at a run's start replaced the flag (#674); a workspace copy that still names it
+        # is migrated by python/experiments/retire_warn_on_parameter_override.py
+        raw = dict(_real_config())
+        raw['console_logging'] = {**raw['console_logging'], 'warn_on_parameter_override': True}
+
+        with pytest.raises(ValidationError, match='warn_on_parameter_override'):
+            AppConfig(**raw)
+
 
 class TestAConfigFileMayStillExplainItself:
     """§28 makes `_comment` how a config file documents itself — strictness must not break it."""

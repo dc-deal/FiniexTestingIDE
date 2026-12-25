@@ -4,8 +4,9 @@ Typed configuration for live AutoTrader sessions.
 """
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, ClassVar, Dict, FrozenSet, Optional
 
 from python.framework.types.config_types.autotrader_defaults_config_types import (
     ApiMonitorConfig,
@@ -15,6 +16,7 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     ColdStartDefaults,
     DisplayDefaults,
     DriftAuditConfig,
+    IndicatorSeriesDefaults,
     OrderGuardDefaults,
     ReconciliationDefaults,
     SafetyConfig,
@@ -22,13 +24,26 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     ShutdownDefaults,
     StateFramesDefaults,
     StatePersistenceDefaults,
+    StorageDefaults,
     TickSourceConfig,
 )
+from python.framework.types.config_types.config_layer_types import ReplacedValues, ValueLayers
 from python.framework.types.config_types.operator_alerts_config_types import OperatorAlertsConfig
 from python.framework.types.config_types.scenario_settings_config_types import (
     ScenarioSettingsConfig,
 )
 from python.framework.types.run_purpose_types import RunPurpose
+
+
+class AdapterType(StrEnum):
+    """
+    What an AutoTrader session trades against.
+
+    MOCK: a replay of recorded data against a simulated venue
+    LIVE: a venue's real API — with real money, or placing nothing where `dry_run` resolves true
+    """
+    MOCK = 'mock'
+    LIVE = 'live'
 
 
 @dataclass
@@ -57,8 +72,13 @@ class DeploymentConfig:
             is deliberately impossible, because an unattended restart re-executes a command
             nobody typed and the deployment would fragment at exactly the restarts it exists
             to span
+        tested_by: The scenario set whose backtest tested this profile's strategy, named the way
+            a sweep names its base set (#628) — after a sweep, the confirmation backtest of its
+            chosen combination, never the sweep. The start holds the session's strategy against
+            it and says what it found; it never refuses a start. None = no backtest named
     """
     continuous: bool
+    tested_by: Optional[str] = None
 
 
 @dataclass
@@ -104,6 +124,7 @@ class AutoTraderConfig:
             ends (#492). Two axes; `orders: 'leave'` is the loosening one and needs the
             broker's posture behind it, the same way `dry_run` does
         shutdown: The waits of the session's stop and the kill they have to fit under (#630)
+        storage: The free disk the start requires and the watch while the session runs (#632)
         operator_alerts: The out-of-band channels to the operator (#235) — Telegram alerts and
             the liveness ping, both off by default
         deployment: Whether this profile's sessions form one continuous deployment (#497).
@@ -114,14 +135,25 @@ class AutoTraderConfig:
             over a live broker default, while False against a dry-run broker default
             is refused at startup (DryRunConflictError). Enabling real orders stays a
             deliberate change to market_config.json, not something a copied profile does.
+        value_layers: Which configuration layer set each value, by its path in the merged profile
+            (#674) — filled by the loader and the start's flags. Where the values came from, not a
+            value itself: no profile sets it, and no fingerprint or rendered block holds it
+        replaced_values: What each merge step wrote over, by the same path — the value and layer
+            directly below the one that won, shown at the session's start (#674); provenance like
+            `value_layers`
     """
+    # The fields that say where the configuration came from rather than what it is: where the profile
+    # sits on disk and which layer set each value. No profile may set them, and neither the rendered
+    # document nor the operational fingerprint holds them.
+    SOURCE_PROVENANCE: ClassVar[FrozenSet[str]] = frozenset({'config_path', 'value_layers', 'replaced_values'})
+
     profile_name: str = ''
     bot_id: str = ''
     run_purpose: RunPurpose = RunPurpose.REGULAR
     carry_over_from: str = ''
     symbol: str = ''
     broker_type: str = ''
-    adapter_type: str = 'mock'
+    adapter_type: AdapterType = AdapterType.MOCK
     strategy_config: Dict[str, Any] = field(default_factory=dict)
     scenario_settings: Optional[ScenarioSettingsConfig] = None
     tick_source: TickSourceConfig = field(default_factory=TickSourceConfig)
@@ -139,13 +171,17 @@ class AutoTraderConfig:
     api_monitor: ApiMonitorConfig = field(default_factory=ApiMonitorConfig)
     state_persistence: StatePersistenceDefaults = field(default_factory=StatePersistenceDefaults)
     state_frames: StateFramesDefaults = field(default_factory=StateFramesDefaults)
+    indicator_series: IndicatorSeriesDefaults = field(default_factory=IndicatorSeriesDefaults)
     cold_start: ColdStartDefaults = field(default_factory=ColdStartDefaults)
     session_end: SessionEndDefaults = field(default_factory=SessionEndDefaults)
     shutdown: ShutdownDefaults = field(default_factory=ShutdownDefaults)
+    storage: StorageDefaults = field(default_factory=StorageDefaults)
     capital: CapitalDefaults = field(default_factory=CapitalDefaults)
     operator_alerts: OperatorAlertsConfig = field(default_factory=OperatorAlertsConfig)
     config_path: Optional[Path] = None
     dry_run: Optional[bool] = None
+    value_layers: ValueLayers = field(default_factory=dict, compare=False, repr=False)
+    replaced_values: ReplacedValues = field(default_factory=dict, compare=False, repr=False)
 
     def get_unit_name(self) -> str:
         """

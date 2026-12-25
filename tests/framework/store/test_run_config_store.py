@@ -25,6 +25,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.factory.broker_config_factory import BrokerConfigFactory
 from python.framework.store.broker_config_freeze import freeze_broker_config
 from python.framework.store.run_config_store import RunConfigStore
@@ -167,6 +168,31 @@ class TestTheThreeHashesSeparateFourKindsOfChange:
         assert tuned[1] != base[1], 'the decisions did not move'
         assert tuned[2] == base[2], 'a parameter changed the scope'
 
+    def test_a_scenario_s_partial_strategy_is_hashed_as_the_strategy_it_runs(self, store, source):
+        """A scenario that overrides one parameter decides like a global block holding it (#615)."""
+        overridden = self._register(store, source, lambda p: p['scenarios'][0].__setitem__(
+            'strategy_config', {'workers': {'rsi': {'period': 21}}}))
+        global_21 = self._register(
+            store, source,
+            lambda p: p['global']['strategy_config']['workers']['rsi'].__setitem__('period', 21))
+
+        assert overridden[1] == global_21[1]
+
+    def test_the_order_of_the_scenarios_and_a_disabled_one_move_no_decision(self, store, source):
+        """The ledger folds the scenarios it ran in sorted order — the index folds the same way."""
+        def two(p, enabled=True):
+            p['scenarios'].append({'scenario_name': 'b', 'symbol': 'ETHUSD', 'enabled': enabled,
+                                   'start_date': '2026-02-01',
+                                   'strategy_config': {'workers': {'rsi': {'period': 9}}}})
+        base = self._register(store, source, lambda p: two(p))
+        reversed_order = self._register(store, source,
+                                        lambda p: (two(p), p['scenarios'].reverse()))
+        alone = self._register(store, source, lambda p: None)
+        disabled = self._register(store, source, lambda p: two(p, enabled=False))
+
+        assert reversed_order[1] == base[1]
+        assert disabled[1] == alone[1] != base[1]
+
     def test_a_profile_has_no_scope_hash(self, store, tmp_path):
         """It holds one symbol and no scenario list — a scope hash over nothing would be a lie."""
         profile = _write(tmp_path / 'p.json', {'profile_name': 'bot', 'symbol': 'BTCUSD'})
@@ -237,6 +263,48 @@ class TestTheIndexDescribesItsStore:
         assert all(e.source_name == '' for e in rebuilt)
 
 
+class TestAVariantIsRegisteredWithItsBase:
+    """
+    A variant run's source is the variant file and its base together (#674): one id names both and
+    moves when either changes, and the hashes say what the base decides and which data it runs.
+    """
+
+    _VARIANT = {'base_scenario_set': 'my_set.json', 'variant_kind': 'stress_variant',
+                'stress_test_config': {'reject_open_order': {'enabled': True, 'probability': 1.0}}}
+
+    @pytest.fixture
+    def variant(self, source) -> Path:
+        """A stress variant of the source set, beside it."""
+        return _write(source.parent / 'my_set_rejecting.json', self._VARIANT)
+
+    def test_its_frozen_source_holds_the_variant_and_its_base(self, store, source, variant):
+        entry = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+
+        assert store.read_frozen(entry.config_id, RunConfigKind.SCENARIO_SET) == {
+            **self._VARIANT, VARIANT_BASE_CONTENT_KEY: _BASE}
+        assert entry.source_name == 'my_set_rejecting.json'
+
+    def test_its_id_moves_when_only_the_base_changes(self, store, source, variant):
+        before = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+        changed = json.loads(json.dumps(_BASE))
+        changed['global']['strategy_config']['workers']['rsi']['period'] = 21
+        _write(source, changed)
+        after = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+
+        assert after.config_id != before.config_id
+        assert after.param_hash != before.param_hash
+        assert [v.config_id for v in store.history('my_set_rejecting.json').versions] == [
+            before.config_id, after.config_id]
+
+    def test_its_hashes_are_its_bases(self, store, source, variant):
+        as_variant = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+        as_base = store.register(source, RunConfigKind.SCENARIO_SET)
+
+        assert as_variant.config_id != as_base.config_id
+        assert (as_variant.param_hash, as_variant.scope_hash) == (
+            as_base.param_hash, as_base.scope_hash)
+
+
 class TestARunIsCountedAgainstItsConfiguration:
 
     def test_note_run_increments_and_registration_preserves_the_count(self, store, source):
@@ -291,6 +359,14 @@ class TestADocumentWithoutAFileIsFrozenByContent:
     def test_a_source_kind_is_refused_from_content(self, store):
         with pytest.raises(ValueError, match='registered from its file'):
             store.register_document(self._DOC, RunConfigKind.AUTOTRADER_PROFILE)
+
+    def test_a_document_reads_back_by_its_id_and_kind(self, store):
+        rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)
+        assert store.read_frozen(rendered.config_id, RunConfigKind.AUTOTRADER_RENDERED) == self._DOC
+        with pytest.raises(ValueError, match='not a broker_config one'):
+            store.read_frozen(rendered.config_id, RunConfigKind.BROKER_CONFIG)
+        with pytest.raises(FileNotFoundError, match='holds no document'):
+            store.read_frozen('0' * 16, RunConfigKind.AUTOTRADER_RENDERED)
 
     def test_a_rebuild_finds_the_documents_by_their_directory(self, store):
         rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)

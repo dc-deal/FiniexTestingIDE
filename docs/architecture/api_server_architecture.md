@@ -112,10 +112,11 @@ unlisted until contract 22, which made them unreadable by the one consumer that 
 
 ## Authentication
 
-Every route but the deliberately open ones — `/api/v1/health`, `/api/v1/contract`,
-`/api/v1/timeframes` and `/api/v1/validation-checks`, each a decision the server's own document
-(`docs/consumer/server.md`) explains — requires a bearer token, and
-holding a token is not the same as being entitled to what it asks for.
+Every route but the deliberately open ones — the routes that only state the server's own
+declarations, such as `/api/v1/health` and `/api/v1/timeframes`, each a decision the server's own
+document (`docs/consumer/server.md`) explains and `TestTheAppLevelRoutesAreADecision`
+(`tests/framework/api/test_api_auth.py`) pins — requires a bearer token, and holding a token is not
+the same as being entitled to what it asks for.
 
 `/api/v1/health` also says which installation answers: `host_id` from the identity file, read without
 minting, so the open route writes nothing and a broken file costs a null rather than the answer, and
@@ -189,8 +190,12 @@ needs its own test or nothing looks at it.
 `include_router` never reaches them. Each state is chosen rather than inherited:
 `/api/v1/timeframes` is **open** beside `/health` — the app's own static configuration, none of the
 surfaces a grant can name, and gating it would make a market-data grant the precondition for a list
-that reveals nothing about market data. `/api/v1/caller` is token-only: it is about the caller, and
-a grant needed to ask what one holds would be circular. Since contract 35 nothing else stands on
+that reveals nothing about market data. `/api/v1/pictures` and `/api/v1/pictures/file` are open
+for the same reason — the pictures are the app's own marks, shipped in `docs/assets/mascot/` — and
+because a browser loads a picture through an image element, which sends no token. The file route
+takes the id as a query parameter: a path parameter is how a route names something the installation
+holds, and the suite's walk holds every such route to a grant. `/api/v1/caller` is token-only: it is
+about the caller, and a grant needed to ask what one holds would be circular. Since contract 35 nothing else stands on
 the app: `/api/v1/brokers` moved onto the `brokers` surface — which venues this installation holds
 data for is something it holds — and `/api/v1/machine-resources` onto the `machine` surface with
 `/api/v1/activities`, because a machine's load and the work on it say what the installation does.
@@ -275,13 +280,15 @@ account. The two rules differ in reach:
 - **Only a LIVE token's account must exist and be active.** A switched-off example in the tracked
   placeholder may therefore name an account the accounts file does not hold.
 
-`operator` is reserved for the console and can never be an account. After the boot,
+`operator` is reserved for the console and can never be an account. An account may name a
+`profile_picture` — the id of a picture in `docs/assets/mascot/index.json` — and the account loader
+refuses an id the server does not carry, at boot rather than as an empty circle in a client. After the boot,
 `ApiAuthBundle.identities` maps each live consumer to its account and its grants as a list.
 
 Both commands print a block to paste and write nothing:
 
 ```
-python python/cli/api_token_cli.py account --id <id> --kind person|service --display-name '<name>'
+python python/cli/api_token_cli.py account --id <id> --kind person|service --display-name '<name>' [--profile-picture <picture_id>]
 python python/cli/api_token_cli.py mint --consumer <name> --account <id> --grants 'bars:*'
 ```
 

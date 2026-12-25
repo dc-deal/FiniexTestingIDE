@@ -12,21 +12,25 @@ text, and the decision in the boot step itself, in both account models.
 """
 
 import copy
+import dataclasses
 import json
 from functools import partial
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
-from python.configuration.autotrader.profile_value_origin import value_origins
+from python.configuration.autotrader.autotrader_config_loader import (
+    apply_command_line_overrides,
+    load_autotrader_config,
+)
 from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.framework.autotrader.cold_start.cold_start_adopter import ColdStartAdopter
 from python.framework.autotrader.run_record.rendered_profile_builder import (
+    render_profile_layers,
     render_autotrader_profile,
 )
 from python.framework.constants.run_layout_constants import RUN_TYPE_AUTOTRADER
@@ -35,7 +39,13 @@ from python.framework.types.autotrader_types.cold_start_types import (
     ConfigurationVerdict,
     CurrentConfiguration,
 )
-from python.framework.types.composite_types import CompositePart, RunAxes, ValueOrigin
+from python.framework.types.composite_types import (
+    CompositePart,
+    RunAxes,
+    TwinPairing,
+    TwinPairingState,
+)
+from python.framework.types.config_types.config_layer_types import ConfigLayer, ValueLayers
 from python.framework.types.config_types.autotrader_defaults_config_types import ColdStartDefaults
 from python.framework.types.persistence_types import (
     ColdStartPayload,
@@ -49,6 +59,7 @@ from python.framework.validators import carry_over_configuration_validator
 from python.framework.validators.carry_over_configuration_validator import (
     compare_carried_configuration,
     composite_change_refusal,
+    origin_of,
 )
 from tests.autotrader.cold_start.conftest import PREVIOUS_SESSION_KEY, make_broker_order
 
@@ -61,6 +72,12 @@ _DEPLOYMENT = 'deploy_20261103_090000_1a2b'
 def rendered() -> Dict[str, Any]:
     """What the mock profile runs with — the document both sides are rendered as."""
     return render_autotrader_profile(load_autotrader_config(PROFILE))
+
+
+@pytest.fixture(scope='module')
+def layers(rendered) -> ValueLayers:
+    """The layer each value of the mock profile's rendered document comes from."""
+    return render_profile_layers(load_autotrader_config(PROFILE), rendered)
 
 
 def _register(document: Dict[str, Any]) -> str:
@@ -99,14 +116,14 @@ def _changed(document: Dict[str, Any], path: str, value: Any) -> Dict[str, Any]:
 
 
 def _current(document: Optional[Dict[str, Any]], account_currency: str = 'USD',
-             carry_over_from: str = '') -> CurrentConfiguration:
-    """What a starting session of the mock profile runs with."""
+             carry_over_from: str = '', layers: Optional[ValueLayers] = None) -> CurrentConfiguration:
+    """What a starting session of the mock profile runs with — `layers` where a test reads origins."""
     return CurrentConfiguration(
         profile_name='btcusd_test', carry_over_from=carry_over_from, deployment_id=_DEPLOYMENT,
         rendered_profile=document, account_currency=account_currency,
         run_axes=RunAxes(run_type=RUN_TYPE_AUTOTRADER, ticks_from=TicksFrom.VENUE,
                          orders_to=OrdersTo.VENUE),
-        profile_path=PROFILE, broker_type='kraken_spot')
+        value_layers=layers)
 
 
 def _carried(config_id: str, account_currency: str = 'USD',
@@ -132,29 +149,29 @@ class TestTheComparison:
 
         assert comparison.verdict is ConfigurationVerdict.SAME
 
-    def test_a_strategy_parameter_changes_the_strategy_part(self, rendered):
+    def test_a_strategy_parameter_changes_the_strategy_part(self, rendered, layers):
         after = _changed(rendered, 'strategy_config.decision_logic_config.rsi_oversold', 35)
 
         comparison = compare_carried_configuration(
-            _payload(_carried(_register(rendered))), _current(after))
+            _payload(_carried(_register(rendered))), _current(after, layers=layers))
 
         assert comparison.verdict is ConfigurationVerdict.CHANGED
         assert comparison.changed_parts == [CompositePart.STRATEGY]
         [change] = comparison.changes
         assert (change.setting, change.before, change.after) == (
             'strategy_config.decision_logic_config.rsi_oversold', 30, 35)
-        assert comparison.origins[change.setting] is ValueOrigin.PROFILE
+        assert comparison.origins[change.setting] is ConfigLayer.PROFILE
 
-    def test_a_safety_limit_changes_the_conditions_part(self, rendered):
+    def test_a_safety_limit_changes_the_conditions_part(self, rendered, layers):
         after = _changed(rendered, 'blocks.safety.max_drawdown_pct', 12.0)
 
         comparison = compare_carried_configuration(
-            _payload(_carried(_register(rendered))), _current(after))
+            _payload(_carried(_register(rendered))), _current(after, layers=layers))
 
         assert comparison.changed_parts == [CompositePart.CONDITIONS]
         assert comparison.changes[0].setting == 'safety.max_drawdown_pct'
         # The mock profile sets no safety block: the value is the shipped base layer's
-        assert comparison.origins['safety.max_drawdown_pct'] is ValueOrigin.APP_CONFIG
+        assert comparison.origins['safety.max_drawdown_pct'] is ConfigLayer.APP_CONFIG
 
     def test_a_neutral_value_is_no_change(self, rendered):
         after = _changed(rendered, 'blocks.display.enabled', not rendered['blocks']['display']['enabled'])
@@ -172,7 +189,21 @@ class TestTheComparison:
         assert comparison.changed_parts == [CompositePart.ACCOUNT]
         [change] = comparison.changes
         assert (change.setting, change.before, change.after) == ('account_currency', 'USD', 'EUR')
-        assert comparison.origins['account_currency'] is ValueOrigin.RESOLVED
+        assert comparison.origins['account_currency'] is ConfigLayer.RESOLVED
+
+    def test_what_the_start_resolves_comes_from_the_start(self, rendered, layers):
+        current = dataclasses.replace(
+            _current(rendered, account_currency='EUR', layers=layers),
+            run_axes=RunAxes(run_type=RUN_TYPE_AUTOTRADER, ticks_from=TicksFrom.ARCHIVE,
+                             orders_to=OrdersTo.SIMULATED))
+
+        comparison = compare_carried_configuration(
+            _payload(_carried(_register(rendered))), current)
+
+        resolved = ('account_currency', 'ticks_from', 'orders_to')
+        assert {change.setting for change in comparison.changes} == set(resolved)
+        assert {setting: comparison.origins[setting] for setting in resolved} == dict.fromkeys(
+            resolved, ConfigLayer.RESOLVED)
 
     def test_a_declared_partner_is_exempt(self, rendered):
         after = _changed(rendered, 'blocks.safety.max_drawdown_pct', 12.0)
@@ -240,64 +271,145 @@ class TestTheComparison:
 
 
 class TestWhereAValueComesFrom:
-    """The layer that sets a value now — what the operator edits to undo a change."""
+    """
+    The layer that sets a value now — what the operator edits to undo a change. It is the map the
+    loader recorded while it merged, read for the composite key's setting names.
+    """
 
     @pytest.fixture
-    def layers(self, monkeypatch, tmp_path):
-        profile = tmp_path / 'my_bot.json'
-        profile.write_text(json.dumps({
-            'safety': {'max_drawdown_pct': 25.0},
-            'strategy_config': {'decision_logic_config': {'rsi_oversold': 35}},
-        }))
-        monkeypatch.setattr(ConfigFileLoader, 'get_layers', staticmethod(lambda: (
-            {'autotrader': {'execution': {'heartbeat_interval_ms': 500},
-                            'session_end': {'orders': 'cancel'}}},
-            {'autotrader': {'session_end': {'orders': 'leave'}}})))
-        monkeypatch.setattr(MarketConfigFileLoader, 'get_layers', staticmethod(lambda: (
-            {'brokers': [{'broker_type': 'kraken_spot', 'price_formation': 'order_book',
-                          'market_type': 'crypto'}]},
-            {'brokers': [{'broker_type': 'kraken_spot', 'market_type': 'crypto_spot'}]})))
-        return str(profile)
+    def session(self, monkeypatch, tmp_path):
+        """
+        A session loaded through the real loaders over files of the test's own: the shipped
+        app_config.json without one value, a workspace twin over another, the same for the market
+        configuration, and a profile that sets a few values and drops a strategy parameter.
+
+        Returns:
+            A loader of (setting → layer) for the loaded session, `--display` given or not
+        """
+        workspace = tmp_path / 'workspace'
+        workspace.mkdir()
+        for module in ('config_file_loader', 'market_config_loader'):
+            monkeypatch.setattr(f'python.configuration.{module}.workspace_path',
+                                lambda file: workspace / file)
+        monkeypatch.setattr('python.configuration.workspace_twin_reader.is_config_isolation_active',
+                            lambda: False)
+
+        app = json.loads(Path(ConfigFileLoader._config_path).read_text())
+        del app['autotrader']['execution']['market_data_stale_after_s']
+        (tmp_path / 'app_config.json').write_text(json.dumps(app))
+        (workspace / 'app_config.json').write_text(json.dumps(
+            {'autotrader': {'session_end': {'orders': 'leave'}}}))
+        market = json.loads(Path(MarketConfigFileLoader._config_path).read_text())
+        [kraken] = [broker for broker in market['brokers'] if broker['broker_type'] == 'kraken_spot']
+        del kraken['auto_detect_fee_tier']
+        (tmp_path / 'market_config.json').write_text(json.dumps(market))
+        (workspace / 'market_config.json').write_text(json.dumps(
+            {'brokers': [{'broker_type': 'kraken_spot', 'market_type': kraken['market_type']}]}))
+        for loader, name in ((ConfigFileLoader, 'app_config.json'),
+                             (MarketConfigFileLoader, 'market_config.json')):
+            monkeypatch.setattr(loader, '_config_path', str(tmp_path / name))
+            monkeypatch.setattr(loader, '_config', None)
+            monkeypatch.setattr(loader, '_value_layers', {})
+
+        profile = json.loads(Path(PROFILE).read_text())
+        del profile['strategy_config']['decision_logic_config']['rsi_overbought']
+        profile['safety'] = {'max_drawdown_pct': 25.0}
+        profile['reconciliation'] = {'enabled': False}
+        (tmp_path / 'my_bot.json').write_text(json.dumps(profile))
+
+        def origins(display: bool = False) -> Callable[[str], Optional[ConfigLayer]]:
+            config = load_autotrader_config(str(tmp_path / 'my_bot.json'))
+            apply_command_line_overrides(config, display=display, tick_delay_ms=None)
+            document = render_autotrader_profile(config)
+            value_layers = render_profile_layers(config, document)
+            return partial(origin_of, document=document, layers=value_layers)
+        return origins
 
     @pytest.mark.parametrize('setting, origin', [
-        ('safety.max_drawdown_pct', ValueOrigin.PROFILE),
-        ('strategy_config.decision_logic_config.rsi_oversold', ValueOrigin.PROFILE),
-        ('strategy_config.decision_logic_config.rsi_overbought', ValueOrigin.CODE_DEFAULT),
-        ('session_end.orders', ValueOrigin.APP_CONFIG_WORKSPACE),
-        ('execution.heartbeat_interval_ms', ValueOrigin.APP_CONFIG),
-        ('execution.market_data_stale_after_s', ValueOrigin.CODE_DEFAULT),
-        ('market_entry.market_type', ValueOrigin.MARKET_CONFIG_WORKSPACE),
-        ('market_entry.price_formation', ValueOrigin.MARKET_CONFIG),
-        ('market_entry.server_clock', ValueOrigin.CODE_DEFAULT),
-        ('account_currency', ValueOrigin.RESOLVED),
+        ('safety.max_drawdown_pct', ConfigLayer.PROFILE),
+        ('strategy_config.decision_logic_config.rsi_oversold', ConfigLayer.PROFILE),
+        ('strategy_config.decision_logic_config.rsi_overbought', ConfigLayer.CODE_DEFAULT),
+        ('session_end.orders', ConfigLayer.APP_CONFIG_WORKSPACE),
+        ('execution.heartbeat_interval_ms', ConfigLayer.APP_CONFIG),
+        ('execution.market_data_stale_after_s', ConfigLayer.CODE_DEFAULT),
+        ('market_entry.market_type', ConfigLayer.MARKET_CONFIG_WORKSPACE),
+        ('market_entry.price_formation', ConfigLayer.MARKET_CONFIG),
+        ('market_entry.auto_detect_fee_tier', ConfigLayer.CODE_DEFAULT),
+        # A mock adapter switches these off; one the profile sets itself stays the profile's
+        ('drift_audit.enabled', ConfigLayer.RESOLVED),
+        ('reconciliation.enabled', ConfigLayer.PROFILE),
+        # One value per currency in the key; the cascade replaces the balances whole
+        ('scenario_settings.balances.USD', ConfigLayer.PROFILE),
+        ('display.enabled', ConfigLayer.PROFILE),
     ])
-    def test_the_layer_that_wins_the_merge_is_named(self, layers, setting, origin):
-        assert value_origins([setting], layers, 'kraken_spot')[setting] is origin
+    def test_the_layer_that_wins_the_merge_is_named(self, session, setting, origin):
+        assert session()(setting) is origin
 
+    def test_a_flag_the_session_was_started_with_is_named(self, session):
+        assert session(display=True)('display.enabled') is ConfigLayer.COMMAND_LINE
 
-    def test_a_layer_that_cannot_be_read_leaves_the_origin_unknown(self, rendered, monkeypatch):
-        """The origin labels the message; failing to read a layer must not undo the start."""
-        def unreadable():
-            raise OSError('app_config.json is gone')
-        monkeypatch.setattr(ConfigFileLoader, 'get_layers', staticmethod(unreadable))
-        after = _changed(rendered, 'strategy_config.decision_logic_config.rsi_oversold', 35)
+    def test_a_setting_over_several_values_takes_the_highest_layer_among_them(self):
+        document = {'kind': 'autotrader_rendered', 'strategy_config': {},
+                    'blocks': {'safety': {'max_drawdown_pct': 25.0, 'baseline_mode': 'fixed'}},
+                    'market_entry': {'server_clock': {'timezone': 'UTC', 'hours_ahead': 0}}}
+        layers = {('blocks', 'safety', 'max_drawdown_pct'): ConfigLayer.PROFILE,
+                  ('blocks', 'safety', 'baseline_mode'): ConfigLayer.APP_CONFIG,
+                  ('market_entry', 'server_clock', 'timezone'): ConfigLayer.MARKET_CONFIG_WORKSPACE,
+                  ('market_entry', 'server_clock', 'hours_ahead'): ConfigLayer.MARKET_CONFIG}
+
+        assert origin_of('safety', document, layers) is ConfigLayer.PROFILE
+        assert origin_of('market_entry.server_clock', document, layers) is (
+            ConfigLayer.MARKET_CONFIG_WORKSPACE)
+
+    def test_a_value_the_session_does_not_hold_has_no_origin(self, session):
+        """A field an update dropped: the carried side holds it, the starting one does not."""
+        assert session()('safety.a_limit_an_update_dropped') is None
+
+    def test_the_refusal_says_where_no_origin_exists(self, rendered, layers):
+        before = copy.deepcopy(rendered)
+        before['blocks']['safety']['a_limit_an_update_dropped'] = 5.0
 
         comparison = compare_carried_configuration(
-            _payload(_carried(_register(rendered))), _current(after))
+            _payload(_carried(_register(before))), _current(rendered, layers=layers))
 
-        assert comparison.verdict is ConfigurationVerdict.CHANGED
-        assert comparison.origins == {}
-        assert 'origin unknown' in composite_change_refusal(comparison, ['a long position'])
+        assert comparison.one_sided == ['safety.a_limit_an_update_dropped']
+        assert comparison.origins['safety.a_limit_an_update_dropped'] is None
+        assert 'no origin — the session holds no value there' in composite_change_refusal(
+            comparison, ['a long position'])
+
+    def test_every_changed_value_has_an_entry(self, rendered, layers):
+        """None where the session holds no value — never left out, so no path can forget one."""
+        before = _changed(rendered, 'blocks.safety.max_drawdown_pct', 12.0)
+        before['blocks']['safety']['a_limit_an_update_dropped'] = 5.0
+
+        comparison = compare_carried_configuration(
+            _payload(_carried(_register(before), account_currency='EUR')), _current(rendered, layers=layers))
+
+        assert len(comparison.changes) == 3
+        assert set(comparison.origins) == {change.setting for change in comparison.changes}
+
+    def test_without_a_map_the_origin_is_unknown_not_absent(self, rendered):
+        """A map that could not be built leaves every value out but what the start resolved."""
+        after = _changed(rendered, 'blocks.safety.max_drawdown_pct', 12.0)
+
+        comparison = compare_carried_configuration(
+            _payload(_carried(_register(rendered), account_currency='EUR')), _current(after))
+
+        assert comparison.origins == {'account_currency': ConfigLayer.RESOLVED}
+        text = composite_change_refusal(comparison, ['a long position'])
+        assert 'origin unknown — the layer map could not be built' in text
+        assert 'resolved at the start' in text
+        assert 'no origin' not in text
 
 
 class TestTheRefusalSaysEverythingNeededToDecide:
 
     @pytest.fixture
-    def text(self, rendered) -> str:
+    def text(self, rendered, layers) -> str:
         after = _changed(_changed(rendered, 'strategy_config.decision_logic_config.rsi_oversold', 35),
                          'blocks.safety.max_drawdown_pct', 12.0)
         comparison = compare_carried_configuration(
-            _payload(_carried(_register(rendered))), _current(after))
+            _payload(_carried(_register(rendered))), _current(after, layers=layers))
         return composite_change_refusal(comparison, [
             "a long position of 0.004 BTC (pos_btcusd_47, this bot's position book)",
             '1 resting order(s) of ours — a sell limit of 0.004 at 71200.0'])
@@ -521,3 +633,35 @@ class TestTheNextStartNeedsNothing:
             _payload(_carried(_register(after))), _current(after))
 
         assert comparison.verdict is ConfigurationVerdict.SAME
+
+
+class TestAnAcceptedChangeSaysWhetherItHasATwin:
+    """
+    A start that accepts a changed composite says, in its notice and its finding, when that
+    composite has no backtest twin (#628) — and says nothing about twins where it has one.
+    """
+
+    @staticmethod
+    def _changed_comparison(rendered, pairing):
+        after = _changed(rendered, 'strategy_config.decision_logic_config.rsi_oversold', 35)
+        current = dataclasses.replace(_current(after), twin_pairing=pairing)
+        return compare_carried_configuration(_payload(_carried(_register(rendered))), current)
+
+    def test_a_composite_without_a_twin_is_said_so(self, rendered):
+        comparison = self._changed_comparison(
+            rendered, TwinPairing(state=TwinPairingState.NOT_DECLARED))
+
+        notice = carry_over_configuration_validator.accepted_notice(comparison, ['a position'])
+        finding = carry_over_configuration_validator.composite_change_accepted_finding(
+            comparison, ['a position'])
+
+        assert 'has no backtest twin: the profile names no backtest' in notice
+        assert 'has no backtest twin' in finding.message
+
+    def test_a_composite_with_its_twin_says_nothing_about_it(self, rendered):
+        comparison = self._changed_comparison(
+            rendered, TwinPairing(state=TwinPairingState.SAME, tested_by='my_set.json'))
+
+        notice = carry_over_configuration_validator.accepted_notice(comparison, ['a position'])
+
+        assert 'twin' not in notice

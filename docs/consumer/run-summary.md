@@ -90,7 +90,7 @@ Over several accounts the trio is the deepest account's, never a sum.
 never folded in.
 
 The separation matters most to anything that ranks runs. A ranking on `net_pnl` alone puts a
-variant still **holding** a winner below one that closed it — the same distortion in the other
+run still **holding** a winner below one that closed it — the same distortion in the other
 direction as closing every position at the run's end would cause.
 
 ## One account's figure, and the sum beside it
@@ -137,8 +137,10 @@ currency and stand outside the per-currency rows. `unit_count` at this level is 
 count — scenarios in a backtest, 1 in a live session.
 
 What each count means, and the same counts per unit, are on
-[execution stats](/api/v1/docs/execution-stats); executed over submitted and adopted is
-`execution_rate_pct` on the [aggregated portfolio](/api/v1/docs/aggregated-portfolio).
+[execution stats](/api/v1/docs/execution-stats). `execution_rate_pct` is executed over submitted
+and adopted, in percent, over the run's counts — the same formula the
+[aggregated portfolio](/api/v1/docs/aggregated-portfolio) applies per currency; `0.0` when no order
+was handled.
 
 ## Which units are missing from the figures, and why
 

@@ -98,7 +98,7 @@ def _package(first: datetime, last: datetime) -> ProcessDataPackage:
         {TickTransportColumn.TIME_MSC: int(last.timestamp() * 1000)},
     ]
     return ProcessDataPackage(
-        ticks={'sig_scenario': ticks},
+        ticks={SYMBOL: ticks},
         bars={},
         broker_configs=('kraken_spot', ()),
     )

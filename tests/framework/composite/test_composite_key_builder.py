@@ -22,6 +22,7 @@ from python.framework.utils.composite_key_builder import (
     build_composite_key,
     composite_groups,
     config_changes,
+    session_document_path,
 )
 
 _BACKTEST = RunAxes('simulation', TicksFrom.ARCHIVE, OrdersTo.SIMULATED)
@@ -229,6 +230,20 @@ class TestASessionDocument:
         (change,) = config_changes(document, tightened, CompositeDocument.SESSION, session_rules)
         assert change.setting == 'safety.max_drawdown_pct'
 
+    @pytest.mark.parametrize('setting, path', [
+        ('safety.max_drawdown_pct', ('blocks', 'safety', 'max_drawdown_pct')),
+        ('strategy_config.decision_logic_type', ('strategy_config', 'decision_logic_type')),
+        ('market_entry.trading_model', ('market_entry', 'trading_model')),
+        # The signal source is read by its one name in both documents
+        ('data_sentiment_type', ('blocks', 'scenario_settings', 'data_sentiment_type')),
+        # The document's own metadata is no setting: a name like it is a block's value
+        ('kind', ('blocks', 'kind')),
+    ])
+    def test_a_setting_leads_back_to_its_path_in_the_document(self, setting, path):
+        document = {'kind': 'autotrader_rendered', 'blocks': {}, 'strategy_config': {},
+                    'market_entry': {}}
+        assert session_document_path(setting, document) == path
+
     def test_the_settings_of_its_stop_move_no_part_of_the_key(self):
         CompositeDefinitionManager.reload()
         session_rules = CompositeDefinitionManager(
@@ -255,3 +270,47 @@ class TestASessionDocument:
         # The whole record: the key, each of its four parts, the definition and the version
         assert key(retimed) == key(document)
         assert key(without_the_block) == key(document)
+
+
+class TestOneSignalSourceInBothDocuments:
+    """
+    A backtest scenario writes its signal source at the top, a session under its scenario
+    settings, and a set or profile without one writes it empty or not at all. The register reads
+    all of them under one name, so the three documents a parity comparison pairs give one strategy
+    part — measured on 2026-10-31 as three different parts before the register.
+    """
+
+    @staticmethod
+    def _session(**settings: Any) -> Dict[str, Any]:
+        blocks: Dict[str, Any] = {'symbol': 'EURUSD', 'tick_source': {'type': 'mock'}}
+        if settings:
+            blocks['scenario_settings'] = dict(settings)
+        return {'kind': 'autotrader_rendered', 'blocks': blocks,
+                'strategy_config': copy.deepcopy(_scenario()['strategy_config']),
+                'market_entry': {'trading_model': 'margin'}}
+
+    @staticmethod
+    def _strategy_part(document, document_kind):
+        CompositeDefinitionManager.reload()
+        rules = CompositeDefinitionManager(
+            config_path='configs/composite_definition.json').get_rules(document_kind)
+        return build_composite_key(document, document_kind, rules, 'd', 'USD',
+                                   _BACKTEST).composite_strategy
+
+    def test_without_a_source_the_backtest_and_both_sessions_give_one_strategy_part(self):
+        parts = {
+            'backtest scenario': self._strategy_part(_scenario(), CompositeDocument.SCENARIO),
+            'live session, no feed': self._strategy_part(self._session(), CompositeDocument.SESSION),
+            'mock session, empty feed': self._strategy_part(
+                self._session(data_sentiment_type=''), CompositeDocument.SESSION),
+        }
+        assert len(set(parts.values())) == 1, parts
+
+    def test_one_source_in_both_documents_gives_one_strategy_part_and_another_splits(self):
+        backtest = self._strategy_part(_scenario(data_sentiment_type='my_feed'),
+                                       CompositeDocument.SCENARIO)
+        session = self._strategy_part(self._session(data_sentiment_type='my_feed'),
+                                      CompositeDocument.SESSION)
+        without = self._strategy_part(_scenario(), CompositeDocument.SCENARIO)
+        assert backtest == session
+        assert backtest != without

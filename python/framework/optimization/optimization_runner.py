@@ -20,6 +20,7 @@ from python.framework.batch.batch_orchestrator import BatchOrchestrator
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.optimization.grid_expander import expand_grid
 from python.framework.optimization.parameter_override import apply_overrides
+from python.framework.reporting.console.config_layer_display import scenario_set_override_lines
 from python.framework.types.activity_registry_types import ActivityKind
 from python.framework.types.batch_execution_types import BatchExecutionSummary
 from python.framework.types.config_types.optimization_config_types import SweepSpec
@@ -27,7 +28,10 @@ from python.framework.types.run_origin_types import RunChannel
 from python.framework.types.run_results_types import SweepContext
 from python.framework.types.scenario_types.scenario_set_types import LoadedScenarioConfig
 from python.framework.utils.run_id_utils import mint_run_id
-from python.framework.validators.sweep_grid_validator import validate_sweep_grid
+from python.framework.validators.sweep_grid_validator import (
+    validate_sweep_grid,
+    validate_sweep_objective,
+)
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 from python.scenario.scenario_set import ScenarioSet
 from python.scenario.scenario_strategy_runner import initialize_batch_and_run
@@ -66,6 +70,11 @@ class OptimizationRunner:
             The sweep id (group the ledger rows of this sweep by it)
         """
         spec = self._spec_loader.load_spec(spec_file)
+        # Fail-fast: an objective the ranking refuses would only show once every combination ran
+        validate_sweep_objective(spec.objective)
+        # A sweep is a variant of its base, and a variant's base is a scenario set — never a stress
+        # variant or another sweep (#674)
+        self._scenario_loader.find_variant_base(Path(spec_file).name, spec.base_scenario_set)
         base = self._scenario_loader.load_config(spec.base_scenario_set)
         if not base.scenarios:
             raise ValueError(
@@ -82,6 +91,10 @@ class OptimizationRunner:
         vLog.info(
             f"🎛 Sweep {sweep_id}: {len(combos)} combination(s) over "
             f"'{spec.base_scenario_set}' (objective: {spec.objective})")
+        # Which values one file layer sets over another in the base (#674) — once for the sweep,
+        # since every combination shares the base and only its grid values differ
+        for line in scenario_set_override_lines(base.scenarios):
+            vLog.info(line)
 
         # Listed as running for as long as it runs (#603); each combination's backtest is listed
         # under it while that combination runs.

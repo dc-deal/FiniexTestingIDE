@@ -7,6 +7,7 @@ Unit tests for the single home of the generator's cross-cutting plumbing: role a
 
 from datetime import datetime, timezone
 
+from python.framework.types.config_types.config_layer_types import ConfigLayer, LayeredValues
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
     RobustnessRole,
@@ -17,7 +18,9 @@ from python.framework.types.market_types.market_volatility_profile_types import 
 )
 from python.framework.types.scenario_types.scenario_generator_types import GenerationStrategy
 from python.framework.types.scenario_types.window_set_types import GeneratedWindow, WindowSet
+from python.framework.utils.config_merge_utils import base_layer
 from python.scenario.generator.window_materializer import WindowMaterializer
+from python.scenario.scenario_cascade import ScenarioCascade
 from tests.data.scenario_generator.conftest import utc
 
 _CASCADE_KEYS = ('strategy_config', 'execution_config', 'trade_simulator_config')
@@ -116,18 +119,31 @@ class TestToScenarioDicts:
 # SINGLE SCENARIOS (profile in-memory path)
 # =============================================================================
 
+def _global(values: dict) -> LayeredValues:
+    """
+    A block as a scenario set's `global` holds it, with its layers.
+
+    Args:
+        values: The block
+
+    Returns:
+        The block, every value in the scenario set's global layer
+    """
+    return base_layer(values, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+
+
 class TestToSingleScenarios:
     """Tests for the in-memory SingleScenario materialization."""
 
-    def _materialize(self, window_set, robustness=None):
+    def _materialize(self, window_set, robustness=None, balances=None):
         materializer = WindowMaterializer()
         return materializer.to_single_scenarios(
             window_set,
-            global_strategy={'worker_instances': {}},
-            global_execution={},
-            merged_trade_simulator={'balances': {}},
-            global_stress={},
-            global_order_guard={},
+            global_strategy=_global({'worker_instances': {}}),
+            global_execution=_global({}),
+            merged_trade_simulator=_global({'balances': balances if balances is not None else {}}),
+            global_stress=_global({}),
+            global_order_guard=_global({}),
             robustness=robustness,
             start_index=0,
         )
@@ -137,6 +153,25 @@ class TestToSingleScenarios:
         scenarios = self._materialize(make_window_set(2))  # ETHUSD → USD
         for s in scenarios:
             assert 'USD' in s.trade_simulator_config['balances']
+
+    def test_a_seeded_quote_balance_is_the_loaders(self):
+        """A balance the profile run seeds makes `balances` the loader's, a single value (#674)."""
+        for s in self._materialize(make_window_set(2)):
+            assert s.value_layers['trade_simulator_config'][('balances',)] is ConfigLayer.RESOLVED
+
+    def test_a_quote_balance_the_file_sets_keeps_its_layer(self):
+        """Where the file already holds the quote currency, nothing is seeded and nothing moves."""
+        for s in self._materialize(make_window_set(2), balances={'USD': 5000.0}):
+            assert s.trade_simulator_config['balances'] == {'USD': 5000.0}
+            assert s.value_layers['trade_simulator_config'][('balances',)] is ConfigLayer.SCENARIO_SET_GLOBAL
+
+    def test_every_block_carries_its_own_layers(self):
+        """Each scenario holds its own copy of each block's layers, so one scenario's write stays its own."""
+        first, second = self._materialize(make_window_set(2))
+        assert set(first.value_layers) == {'strategy_config', 'execution_config', 'trade_simulator_config',
+                                           'stress_test_config', 'order_guard_config'}
+        for block in first.value_layers:
+            assert first.value_layers[block] is not second.value_layers[block]
 
     def test_regime_session_passthrough(self):
         """Regime / session are carried from the source window."""
@@ -161,9 +196,9 @@ class TestToSingleScenarios:
         materializer = WindowMaterializer()
         scenarios = materializer.to_single_scenarios(
             make_window_set(2),
-            global_strategy={}, global_execution={},
-            merged_trade_simulator={'balances': {}},
-            global_stress={}, global_order_guard={},
+            global_strategy=_global({}), global_execution=_global({}),
+            merged_trade_simulator=_global({'balances': {}}),
+            global_stress=_global({}), global_order_guard=_global({}),
             robustness=None, start_index=5,
         )
         assert [s.scenario_index for s in scenarios] == [5, 6]

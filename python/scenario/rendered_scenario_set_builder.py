@@ -19,16 +19,30 @@ A record, never a schema: nothing reads it back into a run. It names no run, tim
 runs given the same configuration name the same document.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.config_file_loader import ConfigFileLoader
+from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.market_config_manager import MarketConfigManager
-from python.framework.factory.strategy_config_renderer import render_strategy_config
+from python.framework.constants.scenario_set_constants import SET_DECLARATIONS
+from python.framework.factory.strategy_config_renderer import (
+    name_injected_types,
+    render_strategy_config,
+)
 from python.framework.types.config_types.autotrader_defaults_config_types import OrderGuardDefaults
 from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
     TradeSimulatorDefaults,
 )
+from python.framework.types.config_types.config_layer_types import (
+    BACKTEST_BLOCK_LAYERS,
+    RENDERED_SET_SECTION_LAYERS,
+    ConfigLayer,
+    ConfigPath,
+    ValueLayers,
+)
+from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.types.run_purpose_types import RunPurpose
@@ -36,7 +50,8 @@ from python.framework.types.scenario_types.scenario_set_types import SingleScena
 from python.framework.types.trading_env_types.order_types import OrderFeature
 from python.framework.types.trading_env_types.stress_test_types import StressTestConfig
 from python.framework.utils.config_fingerprint_utils import to_plain
-from python.framework.utils.config_merge_utils import deep_merge
+from python.framework.utils.config_merge_utils import fill_layer, trace_layers
+from python.scenario.scenario_cascade import ScenarioCascade
 
 
 def render_scenario_set(
@@ -45,6 +60,7 @@ def render_scenario_set(
     features_beyond_venue: List[OrderFeature],
     robustness: RobustnessConfig,
     app_config: AppConfigManager,
+    variant: Optional[VariantBase] = None,
 ) -> Dict[str, Any]:
     """
     Render the configuration a backtest runs with.
@@ -55,13 +71,15 @@ def render_scenario_set(
         features_beyond_venue: The order features the set declares its venue need not hold
         robustness: The set-wide robustness block
         app_config: Application configuration
+        variant: The base a variant run derives from (#674) — a `variant` block names it, and a
+            scenario set given as it is carries none, so its document and its id stay what they were
 
     Returns:
         The rendered document, JSON-serialisable
     """
     market_config = MarketConfigManager()
     execution_defaults = app_config.get_scenario_execution_defaults()
-    return {
+    document = {
         'kind': RunConfigKind.SCENARIO_SET_RENDERED.value,
         'run_purpose': run_purpose.value,
         'features_beyond_venue': [feature.value for feature in features_beyond_venue],
@@ -80,6 +98,9 @@ def render_scenario_set(
             for scenario in scenarios
         },
     }
+    if variant is not None:
+        document['variant'] = variant.to_document()
+    return document
 
 
 def render_scenario(
@@ -132,4 +153,88 @@ def _over_defaults(defaults: Any, block: Dict[str, Any]) -> Dict[str, Any]:
     Returns:
         The complete block, JSON-serialisable
     """
-    return to_plain(deep_merge(to_plain(defaults), block))
+    return to_plain(fill_layer(block, to_plain(defaults), ConfigLayer.CODE_DEFAULT))
+
+
+# The run-level sections a rendered scenario set takes from app_config, each with the path the file
+# holds it under
+_BACKTESTING_SECTIONS: Dict[str, ConfigPath] = {
+    'execution': ('backtesting', 'execution'),
+    'data_validation': ('backtesting', 'data_validation'),
+    'history': ('history',),
+}
+# A rendered scenario's sections read from the market configuration
+_MARKET_SECTIONS = ('market_entry', 'market_rules')
+
+
+def render_scenario_set_layers(
+    scenarios: List[SingleScenario],
+    document: Dict[str, Any],
+    declaration_layers: ValueLayers,
+) -> ValueLayers:
+    """
+    Which configuration layer set each value of a rendered scenario set — the map beside the document
+    (#674).
+
+    Every leaf is named by its path in the document: the set-wide declarations by the set's file, the
+    run-level settings by app_config's own read, each scenario's cascaded blocks by the layers its
+    cascade recorded, its own fields by its entry or the generator, and its broker's entry and market
+    rules by the market configuration's read; a value no file sets is the model's default. The
+    document's `kind` is a constant and its `variant` section a reference the run writes, so neither
+    is named.
+
+    Args:
+        scenarios: The run's scenarios, as the document was rendered from them
+        document: The document `render_scenario_set` produced for them
+        declaration_layers: Which set-wide declarations the set's file sets
+
+    Returns:
+        The layer of each value, by its path in the document
+    """
+    layers: ValueLayers = {}
+    declarations = {key: document[key] for key in SET_DECLARATIONS}
+    layers.update(trace_layers(declarations, declaration_layers, (),
+                               RENDERED_SET_SECTION_LAYERS['set_declarations']).value_layers)
+    for section, file_prefix in _BACKTESTING_SECTIONS.items():
+        traced = trace_layers(document['backtesting'][section], ConfigFileLoader.get_value_layers(), file_prefix,
+                              RENDERED_SET_SECTION_LAYERS['backtesting'])
+        layers.update({('backtesting', section) + path: layer for path, layer in traced.value_layers.items()})
+    for scenario in scenarios:
+        prefix = ('scenarios', scenario.name)
+        traced = _scenario_layers(scenario, document['scenarios'][scenario.name])
+        layers.update({prefix + path: layer for path, layer in traced.items()})
+        name_injected_types(layers, document['scenarios'][scenario.name]['strategy_config'],
+                            prefix + ('strategy_config',))
+    return layers
+
+
+def _scenario_layers(scenario: SingleScenario, section: Dict[str, Any]) -> ValueLayers:
+    """
+    Which layer set each value of one rendered scenario.
+
+    Args:
+        scenario: The scenario, cascaded
+        section: Its section of the rendered document
+
+    Returns:
+        The layer of each value, by its path in the section
+    """
+    layers: ValueLayers = {}
+    fields = {key: value for key, value in section.items()
+              if key not in BACKTEST_BLOCK_LAYERS and key not in _MARKET_SECTIONS}
+    layers.update(trace_layers(fields, scenario.field_layers, (),
+                               RENDERED_SET_SECTION_LAYERS['scenario_fields']).value_layers)
+    for block, order in BACKTEST_BLOCK_LAYERS.items():
+        traced = trace_layers(section[block], scenario.value_layers.get(block, {}), (), order,
+                              ScenarioCascade.ATOMIC_KEYS)
+        layers.update({(block,) + path: layer for path, layer in traced.value_layers.items()})
+    market_type = MarketConfigManager().get_market_type(scenario.data_broker_type).value
+    market_prefixes: Dict[str, ConfigPath] = {
+        'market_entry': ('brokers', scenario.data_broker_type),
+        'market_rules': ('market_rules', market_type),
+    }
+    for market_section, file_prefix in market_prefixes.items():
+        traced = trace_layers(section[market_section], MarketConfigFileLoader.get_value_layers(), file_prefix,
+                              RENDERED_SET_SECTION_LAYERS[market_section])
+        layers.update({(market_section,) + path: layer for path, layer in traced.value_layers.items()})
+    return layers

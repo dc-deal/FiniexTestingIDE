@@ -34,9 +34,13 @@ Usage:
 import ast
 import os
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Tuple
 from collections import defaultdict
 import argparse
+from datetime import datetime, timezone
+
+from python.framework.utils.code_identity_builder import build_code_identity
+from python.framework.utils.git_info_utils import get_git_describe
 
 
 # Project hierarchies — FiniexTestingIDE spans these top-level trees.
@@ -343,6 +347,24 @@ class ProjectAnalyzer:
             'all_classes': self.classes,
             'all_functions': self.functions,
         }
+
+
+def format_identity_line() -> str:
+    """
+    Name the code this snapshot describes, so a reader can tell how old it is.
+
+    Returns:
+        One line: the release description, the commit and branch, the tree state, the UTC time
+    """
+    identity = build_code_identity([])
+    framework = identity.framework
+    commit = framework.commit if framework is not None and framework.commit else 'unknown'
+    branch = framework.branch if framework is not None and framework.branch else 'unknown'
+    # Unknown is dirty: a tree git could not read is never reported as clean
+    tree = 'dirty' if identity.is_dirty() else 'clean'
+    version = get_git_describe() or 'no release tag'
+    taken = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    return f'# Project structure · {version} · commit {commit} on {branch} · {tree} · {taken}'
 
 
 def format_statistics_header(report: Dict) -> str:
@@ -720,6 +742,9 @@ def main():
         output = format_detailed_output(report)
     else:
         output = format_tree_output(report)
+
+    # The first line names the code the snapshot describes
+    output = format_identity_line() + '\n' + output
 
     # Write to file
     with open(args.output, 'w', encoding='utf-8') as f:

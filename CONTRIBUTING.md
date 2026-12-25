@@ -51,6 +51,10 @@ Core principles in the meantime:
 - **Old runs stay true** — a run writes down at its start what it uses, and nothing later rewrites
   that record from today's files; a change that gives runs a new input records it the same way —
   see [A run is a record, and an old one stays true](docs/introduction_to_the_ide.md#a-run-is-a-record-and-an-old-one-stays-true)
+- **A merge step names its layer** — configuration is merged through `merge_layer` or `fill_layer`,
+  naming the `ConfigLayer` it lays, never by calling `deep_merge` directly; a test reads the code
+  and holds it to the declared layers — see
+  [The layers, named in the code](docs/config_cascade_guide.md#the-layers-named-in-the-code)
 
 ---
 

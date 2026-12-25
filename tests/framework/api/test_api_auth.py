@@ -54,7 +54,8 @@ _REQUIRED_ROUTES = (
 # The account every token in this file acts for. Every token names one (#551); which one is
 # irrelevant to the gate — a grant is held by the CONSUMER, never by its account.
 _ACCOUNT = 'analyst'
-_ACCOUNT_ENTRY = {_ACCOUNT: {'kind': 'person', 'display_name': 'Analyst'}}
+_ACCOUNT_ENTRY = {_ACCOUNT: {'kind': 'person', 'display_name': 'Analyst',
+                            'profile_picture': 'brand.signet-round'}}
 _ACCOUNT_MODEL = ApiAccount(account_id=_ACCOUNT, **_ACCOUNT_ENTRY[_ACCOUNT])
 
 # The cascade's two directories and the two files that live in them, spelled as the loader
@@ -352,6 +353,12 @@ class TestTheAppLevelRoutesAreADecision:
       nothing about market data.
     - `/validation-checks` is OPEN for the same reason: what a check id means is the app's own
       declaration, not data.
+    - `/drawing-types` is OPEN for the same reason: what a served drawing's fields mean is the
+      app's own declaration, not data (#379).
+    - `/pictures` and `/pictures/file` are OPEN for the same reason: the pictures are the app's
+      own marks, shipped with it — and a browser loads a picture through an image element, which
+      sends no token. The file route takes its id as a query parameter, so the walk over the
+      routes that name something by path does not hold it to a grant.
     - `/brokers` needs a `brokers` grant (contract 35). Which venues this installation holds
       data for is something it holds; the list has no path parameter, so any grant on the
       surface reaches it.
@@ -367,6 +374,18 @@ class TestTheAppLevelRoutesAreADecision:
         """What a `check` id means is the app's own declaration, like the timeframes."""
         client = _client(_token(token='t-any', grants=['bars:*'], note='c'))
         assert client.get('/api/v1/validation-checks').status_code == 200
+
+    def test_the_drawing_vocabulary_is_open(self):
+        """What a served drawing's fields mean is the app's own declaration, like the timeframes."""
+        client = _client(_token(token='t-any', grants=['bars:*'], note='c'))
+        assert client.get('/api/v1/drawing-types').status_code == 200
+
+    def test_the_pictures_are_open_without_a_token(self):
+        """The app's own marks, loaded by an image element that sends no token."""
+        client = _client(_token(token='t-any', grants=['bars:*'], note='c'))
+        assert client.get('/api/v1/pictures').status_code == 200
+        response = client.get('/api/v1/pictures/file', params={'picture_id': 'brand.signet-round'})
+        assert response.status_code == 200
 
     def test_the_broker_list_requires_a_token(self):
         client = _client(_token(token='t-any', grants=['bars:*'], note='c'))
@@ -419,6 +438,7 @@ class TestTheCallerRouteSaysWhoIsCalling:
             'account': _ACCOUNT,
             'account_kind': AccountKind.PERSON.value,
             'display_name': 'Analyst',
+            'profile_picture': 'brand.signet-round',
             'grants': ['bars:*', 'reports:*'],
             'note': 'viewer',
         }
@@ -454,7 +474,7 @@ class TestTheCallerRouteSaysWhoIsCalling:
         assert response.status_code == 200
         assert response.json() == {
             'enforced': False, 'client': None, 'account': None, 'account_kind': None,
-            'display_name': None, 'grants': [], 'note': None,
+            'display_name': None, 'profile_picture': None, 'grants': [], 'note': None,
         }
 
     def test_with_no_consumer_configured_it_answers_unenforced(self):

@@ -24,6 +24,7 @@ its backtest would compare a record with something else.
 | A strategy component given as a file is recorded as the absolute path one machine resolved | One strategy reads differently on every machine and in every release tree, so a session never matches its backtest |
 | A session and a backtest given one strategy render different strategy sections | The two pipelines cannot be compared at all |
 | Rendering or freezing fails and takes the run with it | A record keeper breaks the thing it records |
+| The layer map misses a value of the document, or names the wrong layer for it | A changed value is traced to a file the operator did not edit, or to none |
 
 Not here: the session's own document and its start-time check, which
 `tests/autotrader/config/test_rendered_profile.py` covers; the run-config store itself, which
@@ -54,8 +55,35 @@ Not here: the session's own document and its start-time check, which
   build renders nothing.
 - **The run never fails for it:** a document that cannot be rendered, or a store that cannot be
   written, leaves `rendered_config_id` empty and the run goes on.
+- **The header names the composite definition** (#615): a run freezes the definition it read and
+  names it, beside the fingerprint of its scenario section, the key version and the backtest's run
+  axes; a store that cannot be written leaves only the id empty.
 - **One strategy reads alike in both pipelines:** a mock profile's strategy, run as a backtest,
   records the same strategy section as the session does — the precondition for matching a live
   session with its backtest.
+
+`test_rendered_config_layers.py` — which layer set each value of the backtest's document (#674):
+
+- **The map covers the document:** for every shipped scenario set the loader accepts, the map names
+  a layer at every value of the rendered document, and at nothing the document does not hold; the
+  scenario's `kind` and a variant's name are the two it leaves out. The same holds for every
+  combination of every shipped sweep, whose grid values read `variant`.
+- **Each value names the right layer:** a field the set names is `scenario`, one a generator
+  profile made is `resolved`, one nobody sets is `code_default`; a set's declaration is
+  `scenario_set`; an application default is `app_config`; a strategy component's injected type
+  takes the layer of the field it came from. Every field a scenario entry can set reads `scenario`
+  when the entry sets it, held to the fields the renderer writes, so a new field cannot be labelled a
+  default while the scenario set it.
+- **The header names it:** a run freezes the map as a `rendered_config_layers` document whose
+  `describes` is the header's `rendered_config_id` and whose layers mirror the document; a sweep
+  combination names its own.
+- **The run never fails for it:** a map that cannot be built, or a store that refuses it, leaves the
+  layers id null and keeps the rendered id; a run with no rendered document names no layers either.
+
+`test_rendered_config_layers_freeze.py` — the frozen document itself: the map laid out as the
+rendered document's tree, an atomic value as one leaf, a path under another refused, a different
+rendered id giving a different document, the freeze naming the store's lock wait and the run, and
+nothing frozen — only a warning naming what is lost — without a map, without a rendered id, or
+when the store refuses.
 
 Every run the suite builds lands in the suite's isolated run tree and run-config store.

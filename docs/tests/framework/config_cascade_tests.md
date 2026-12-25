@@ -28,12 +28,27 @@ The `tests/framework/config/` suite holds complementary test files:
   and one without the field predates external data; no scenario set's window or warmup reaches
   an external file of the LOCAL archive. Where the archive holds no external data there is
   nothing to reach, and the scenario-set case skips saying so.
+- **`test_config_variants.py`** — a file derived from a scenario set (#674). See
+  [Configuration variants](#test_config_variantspy--a-file-derived-from-a-scenario-set) below.
+- **`test_config_layers.py`** — every merge step names the configuration layer it lays (#674). See
+  [Configuration layers](#test_config_layerspy--every-merge-step-names-its-layer) below.
+- **`test_workspace_twin_reader.py`** — a shipped file and the operator's workspace copy, read in one
+  place (#674). See [The workspace twin reader](#test_workspace_twin_readerpy--a-shipped-file-and-its-workspace-copy) below.
+- **`test_value_layers.py`** — the layer that set each value of a loaded scenario (#674). See
+  [The layer of every value](#test_value_layerspy--the-layer-that-set-each-value) below.
+- **`test_replaced_values.py`** — what each merge step replaced, beside the layer map (#674). See
+  [What each merge step replaced](#test_replaced_valuespy--what-each-merge-step-replaced) below.
+- **`test_retire_warn_on_parameter_override.py`** — the one-time script that removes the retired
+  override flag from a workspace `app_config.json`: only its line goes, a flag on a section's last
+  line takes the comma before it and nothing else, a flag not on a line of its own is left to the
+  operator, and a file without it is left alone.
 
 | Item | Value |
 |---|---|
 | Suite path | [tests/framework/config/](../../../tests/framework/config/) |
 | Cascade fixtures | [tests/fixtures/scenario_sets/cascade/](../../../tests/fixtures/scenario_sets/cascade/) |
 | Loader-coverage fixture | [tests/fixtures/autotrader_profiles/loader_coverage/](../../../tests/fixtures/autotrader_profiles/loader_coverage/) |
+| Variant fixtures | [config_variant_base_test.json](../../../configs/scenario_sets/backtesting/config_variant_base_test.json) (the base) · [tests/fixtures/config_variants/](../../../tests/fixtures/config_variants/) (its stress variant) |
 | Pytest mark | `framework` (auto-applied via path) |
 | Cascade doc | [config_cascade_guide.md](../../config_cascade_guide.md) — cascade architecture |
 | user_configs/ doc | [user_configs_override_system.md](../../user_configs_override_system.md) — content-merge vs file-replace, list_merge_keys |
@@ -59,6 +74,7 @@ still hold as long as the merged result is correct.
 | `test_sub_group_per_key_merge` | #137 — nested `performance_tracking` sub-group merges per-key: scenario overrides `worker_decision_tracking`, `tick_loop_profiling` is inherited from global |
 | `test_unknown_key_hard_fails_with_provenance` | Safety net — typo in `global.execution_config` raises `ValueError` with full provenance string, before any merge happens |
 | `test_a_misspelt_global_section_hard_fails_rather_than_read_as_absent` | The section names under `global` are checked too: `execution_confg` raises `Unknown keys in global`, where it used to load with its whole block silently not applied |
+| `TestAnOrderHasLatency` | An order's inbound latency is at least 1 ms and its greatest no less than its least (#460): a set asking for 0 ms, globally or for one scenario alone, refuses to load and names the key, the value and the reason; so does a greatest below the least; 1 ms loads; the app default is held to the same rule, and a simulator built directly refuses 0, a negative value and an inverted range too |
 
 ## Fixtures (conftest.py)
 
@@ -263,7 +279,7 @@ configured and validation passes. Same shape as the `market_config.json` gap tha
 
 | Group | What it pins |
 |------|-------------|
-| `TestEveryAppConfigModelRefusesAnUnknownKey` | every model reachable from `AppConfig` forbids extras; a misspelled section and a misspelled nested key both raise; the real config still loads |
+| `TestEveryAppConfigModelRefusesAnUnknownKey` | every model reachable from `AppConfig` forbids extras; a misspelled section and a misspelled nested key both raise; the retired `warn_on_parameter_override` is refused like any unknown key (#674); the real config still loads |
 | `TestAConfigFileMayStillExplainItself` | `_comment` and `_comment_<what>` pass at every level — they are how a config file documents itself |
 
 Two properties are deliberate and will look like omissions otherwise. The model tree is **walked**,
@@ -326,3 +342,82 @@ a store or a workspace file added later is covered the moment it exists.
 The two store tests run in a subprocess on purpose: the session's own isolation fixtures patch the
 getters this file has to see unpatched. The suite itself clears `FINIEX_DATA_HOME` at start
 (`tests/conftest.py`), so a home named in a developer's shell never receives a test's records.
+
+## `test_config_variants.py` — a file derived from a scenario set
+
+A variant names a scenario set as its base and changes only the sections its kind allows: a sweep
+spec its strategy, a stress variant its stress test (#674). The danger is a variant that quietly
+changes more than its kind says, or a run that cannot name the base it came from. The base is a
+shipped fixture set of two short USDJPY windows, the second with a stress block of its own; its
+stress variant rejects every open. Variants built to be refused are written into `tmp_path` per
+test.
+
+| Group | What it pins |
+|------|-------------|
+| `TestEveryKindDeclaresItsSections` | every kind declares sections a scenario set cascades and has its file model; a stress variant file's model holds exactly its kind's sections, a sweep spec's none (its grid reaches its section); the stress variant and a sweep combination, applied to the base, change nothing outside their kind's sections — the declaration held in both directions; no kind run as one backtest of its base may change the strategy, since its record carries the base's `param_hash`; a file is read as the kind it is, a sweep spec as a sweep |
+| `TestAStressVariantRunsItsBase` | the stress block is laid over every scenario and wins key by key, a base scenario's own seed kept; the run is named by the variant file and keeps its base's purpose; the base is named by the two ids a backtest of it records, both frozen in the run-config store; the rendered document carries the `variant` block, and a set run as it is carries none |
+| `TestARefusedVariant` | a section the kind does not allow; a base that is a stress variant, a sweep spec or a variant of a kind nobody declared; a base that is missing or no scenario set; an undeclared `variant_kind`, and a misspelt `variant_kind` key told how to declare it; a misspelt top-level or stress key; a sweep spec given to the single run; a variant given to a Profile Run; a sweep whose base is a variant, missing or no scenario set |
+| `TestAStressVariantRun` | the scenario-set runner runs a variant file as it runs a set; the base and its variant run as short backtests: the base trades and has nothing rejected, the variant executes nothing and has its opens rejected; the variant's header names the variant file, and its `config_id` is the variant and its base together, frozen as one document; its row in the run-config store carries the base's `param_hash` and `scope_hash`; its frozen `variant` block names exactly the ids the base's own run recorded |
+| `TestTheResolverWalksToAVariantWithoutRegisteringIt` | a set the resolver finds by walking an algo folder is registered, a variant it finds is not — a variant enters the store's history only with its base, when a run registers the two |
+
+## `test_config_layers.py` — every merge step names its layer
+
+Each pipeline lays the members of `ConfigLayer` in a declared order, and a merged value is only
+explainable while every merge step says which layer it lays (#674). The danger is a step that merges
+past the declaration — a direct `deep_merge`, a layer named out of order, a new layer nobody lays.
+The test reads the source of `python/` with `ast` and holds it to the lists; it runs no loader. Two
+lists in the test name the exceptions with their reasons, and both may only shrink: the steps that
+lay a layer without the merge utilities (a component's parameter defaults, the AutoTrader loader's
+blocks), and the twin reads of files that are no layer of a run's configuration.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheWalk` | the walk found a call of every step that names a layer (`base_layer`, `merge_layer`, `fill_layer`, `record_layer`), twin reads with and without layers, and the declared writers, so no check passes on nothing |
+| `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge utilities and once by the twin reader; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
+| `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; every layer has words of its own; a twin read's layers are file layers, and the bottom of every pipeline's order, what the start resolves and a flag are not |
+| `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader loader in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
+| `TestTheWorkspaceLayers` | `is_workspace()` holds exactly the layers a twin read lays, and no shipped file reads as one |
+
+## `test_replaced_values.py` — what each merge step replaced
+
+Beside the layer of every value, the merge keeps the value and the layer each step wrote over, so the
+display at a run's start can say what a value overrides or that it repeats it (#674). The danger is
+an entry that names the wrong layer below, one left standing for a value that is no longer one, or a
+merge whose values change because it records.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheMergeKeepsWhatItReplaced` | a step keeps the value and layer directly below; a new key, a filled empty dict and a value turned into a dict keep nothing; a subtree written whole forgets what was kept under it; an atomic key is one value; a list entry keeps its fields and never its identifier; a value written outside a merge drops what was kept; the values are those of a merge that records nothing |
+| `TestTheTwinReadKeepsWhatTheWorkspaceReplaced` | the twin read keeps the shipped value each twin value replaced; a block traced from the file keeps what the twin replaced under it |
+| `TestTheLoadersCarryIt` | a scenario carries what its entry replaced in `global`; a sweep's grid value keeps nothing below it; every shipped profile keeps only entries whose layer differs from the value's, and an app-config entry names the layer the traced defaults hold; every shipped set's entries name values of their scenario |
+
+## `test_workspace_twin_reader.py` — a shipped file and its workspace copy
+
+A configuration file the application ships may have a twin of the same name in the operator's
+workspace, and `read_with_workspace_twin` reads both for every loader (#674). The danger is a twin
+that decides a test's outcome, a broken file reported without its path, or a loader that hands on a
+merge where a reader needs the two files apart. The files are written into `tmp_path`; the session's
+isolation is lifted for the reader alone where a test needs the twin read.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheRead` | without a twin the shipped file stands alone, as a copy; a twin is laid over it key by key, with or without layers; the default twin is the workspace copy of the same name; lists named by a key merge element by element |
+| `TestIsolation` | an isolated configuration leaves the twin out; a loader that does not honour isolation reads it anyway |
+| `TestAMissingOrBrokenFile` | a missing shipped file reads nothing further, or reads as empty under its twin where the loader says so; broken JSON in either file is refused with that file's path, as an error a `ValueError` handler still catches |
+| `TestTheLoadersKeepTheLayersOfTheirRead` | `get_value_layers()` of the app and the market configuration names the file each loaded value came from, out of the same read as the configuration; without a twin it names the shipped file; a missing shipped file is refused |
+
+## `test_value_layers.py` — the layer that set each value
+
+The backtest cascade records which configuration layer set each value of a scenario's blocks
+(#674). The danger is a record that disagrees with the values: a value without a layer, a layer
+for a value that no longer exists, a layer the block's order does not list, or a merge that
+changes a value because it records. The walk's cases are built in the test; the loaded cases read
+every shipped scenario set and variant file through the real loader.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheWalk` | a merge that records gives exactly the values of one that does not — nested, atomic, a dict replaced by a scalar and back, an empty dict, a list merged by its identifier; a value the override sets takes its layer and the rest keep theirs; an atomic key, a replaced subtree, an empty dict that gets values and an empty override each leave the record they should; a list entry is addressed by its identifier; neither input changes; an empty block holds no value |
+| `TestAValueWrittenOutsideAMerge` | `record_layer` replaces what stood at and under its path, and a value that stood on the way |
+| `TestTheLayersOfAModelsBlock` | `trace_layers` takes a value's layer from the file's record and calls a value no file sets `CODE_DEFAULT`; an atomic key takes the highest layer at or under it; an empty dict the file sets is the file's, and claims none of the values the model fills in under it |
+| `TestTheTwinReadNamesEachValuesFile` | a twin read names the twin for what it holds and the shipped file for the rest; an isolated read names only the shipped file; a read without layers names none |
+| `TestEveryLoadedScenarioCarriesItsLayers` | every scenario of every shipped set and variant file, and of a Profile Run, carries a record for each block, with exactly its values and only layers its block's order lists; a balance the Profile Run seeds makes `balances` `RESOLVED`; a scenario value, a `global` value and an app default are told apart; a stress variant lays `VARIANT` over its block and changes no other block's record; a sweep combination's grid value is `VARIANT`; the cascade hands back a block its caller owns |

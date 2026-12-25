@@ -18,7 +18,7 @@ on the container's own disk (§42).
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from python.api.api_contract import API_CONTRACT_VERSION
 from python.configuration.app_config_manager import AppConfigManager
@@ -30,14 +30,18 @@ from python.framework.constants.run_layout_constants import (
 )
 from python.framework.logging.scenario_logger import ScenarioLogger
 from python.framework.logging.system_info_writer import write_system_version_parameters
+from python.framework.reporting.console.config_layer_display import scenario_set_override_lines
 from python.framework.reporting.io.run_header_io import data_windows_of
 from python.framework.reporting.store.run_index import RunIndex
+from python.framework.store.composite_definition_freeze import freeze_composite_definition
 from python.framework.store.entry_members.sweep_entry_writer import SweepEntryWriter
+from python.framework.store.rendered_config_layers_freeze import freeze_rendered_config_layers
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.api.report_types import ParentKind, RunHeader, RunReporting
+from python.framework.types.composite_types import CompositeDocument, RunAxes
+from python.framework.types.config_types.config_layer_types import ValueLayers
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
 from python.framework.types.run_config_types import RunConfigKind
-from python.framework.types.run_kind_types import OrdersTo, TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, RunChannel, RunOrigin
 from python.framework.types.scenario_types.scenario_set_types import (
     LoadedScenarioConfig,
@@ -48,10 +52,13 @@ from python.framework.types.store_member_types import RunEntryMemberId, SweepEnt
 from python.framework.utils.git_info_utils import get_git_commit
 from python.framework.utils.run_id_utils import mint_run_id
 from python.framework.utils.run_origin_builder import build_run_origin, capture_code_identity
-from python.scenario.rendered_scenario_set_builder import render_scenario_set
+from python.scenario.rendered_scenario_set_builder import (
+    render_scenario_set,
+    render_scenario_set_layers,
+)
 
 
-def _register_run_config(source: Path) -> str:
+def _register_run_config(source: Path, variant_base: Optional[Path] = None) -> str:
     """
     Record which configuration this run is starting from, and return its identity.
 
@@ -61,13 +68,15 @@ def _register_run_config(source: Path) -> str:
 
     Args:
         source: The scenario set file this run was commissioned with
+        variant_base: The base a variant file derives from, registered with it as one source
+            (#674); None for a scenario set given as it is
 
     Returns:
         The registered content id, or an empty string when it could not be registered
     """
     try:
         store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
-        entry = store.register(Path(source), RunConfigKind.SCENARIO_SET)
+        entry = store.register(Path(source), RunConfigKind.SCENARIO_SET, base=variant_base)
         # Registration says the content exists; this says a RUN used it. Two steps on
         # purpose — a config listed by the finder is registered without being run.
         store.note_run(entry.config_id)
@@ -133,6 +142,11 @@ class ScenarioSet:
         self._disabled_count = scenario_config.disabled_count
         self._run_purpose = scenario_config.run_purpose
         self._features_beyond_venue = scenario_config.features_beyond_venue
+        # Which set-wide declarations its file sets (#674), for the layers of its rendered document
+        self._declaration_layers = scenario_config.declaration_layers
+        # The base a variant run derives from (#674); its rendered document names it
+        self._variant = scenario_config.variant
+        self._variant_base_path = scenario_config.variant_base_path
         self._sweep_id = sweep_id
 
         # Where this run's logs land, from config (file_logging.run_logs) — the same paths the
@@ -177,10 +191,15 @@ class ScenarioSet:
             # configuration a run used is the one it STARTED with, and a file edited while the
             # run is in flight must not change what the run says it ran (#538). Registration is
             # idempotent — unchanged content writes no second copy.
-            config_id = _register_run_config(self.config_path)
+            config_id = _register_run_config(self.config_path, self._variant_base_path)
             # What the run RUNS with — every default filled in — frozen at the same moment as
             # what it was given, and named by the same header (#547)
-            rendered_config_id = self._freeze_rendered_configuration()
+            rendered_config_id, rendered_config_layers_id = self._freeze_rendered_configuration()
+            self._report_variant_base()
+            # Which rules its composite keys are made under (#615), frozen at the same moment and
+            # for the same reason: the definition can be edited while the run is in flight
+            composite = freeze_composite_definition(CompositeDocument.SCENARIO, self.logger)
+            axes = RunAxes.of_backtest()
             # Which code it runs, over EVERY scenario's strategy — a set may mix logics. Only
             # for a run that will report: the capture costs a `git status` (§42), which a
             # test that stops after the batch has no reader for. The ledger reads its
@@ -203,6 +222,10 @@ class ScenarioSet:
                 config_snapshot=Path(self.config_path).name,
                 config_id=config_id,
                 rendered_config_id=rendered_config_id,
+                rendered_config_layers_id=rendered_config_layers_id,
+                composite_definition_id=composite.definition_id,
+                composite_definition_fingerprint=composite.definition_fingerprint,
+                composite_key_version=composite.key_version,
                 app_version=app_config.get_version(),
                 git_commit=get_git_commit(),
                 reporting=reporting,
@@ -210,8 +233,9 @@ class ScenarioSet:
                 code_identity=self._code_identity,
                 # A backtest replays the archive and simulates every fill — the same two answers
                 # for every simulation run, recorded so the run list needs no rule of its own.
-                ticks_from=TicksFrom.ARCHIVE,
-                orders_to=OrdersTo.SIMULATED,
+                # Taken from the one place its keys take them from, so the two cannot part.
+                ticks_from=axes.ticks_from,
+                orders_to=axes.orders_to,
                 data_windows=data_windows_of(self._scenarios),
                 # What the run is FOR, as the set declares it (#576) — a sweep's combinations
                 # inherit it with the rest of their base set.
@@ -221,6 +245,12 @@ class ScenarioSet:
             )
             RunIndex(app_config.get_file_logging_config_object().run_index).register_run(
                 header, self.logger.get_log_dir())
+
+        # Which values one file layer sets over another (#674), at the run's start and into its
+        # own log. A sweep shows its base once, so its combinations do not repeat it.
+        if not mount_only and sweep_id is None:
+            for line in scenario_set_override_lines(self._scenarios):
+                self.logger.info(line)
 
         # A mount build produces no batch report, so a summary logger would only ever write its
         # own header — which is exactly what it used to do.
@@ -234,9 +264,10 @@ class ScenarioSet:
             run_type=RUN_TYPE_SIMULATION
         )
 
-    def _freeze_rendered_configuration(self) -> str:
+    def _freeze_rendered_configuration(self) -> Tuple[str, Optional[str]]:
         """
-        Render what this run runs with and freeze it, without ever failing the run for it (#547).
+        Render what this run runs with and freeze it, and beside it which layer set each of its
+        values, without ever failing the run for either (#547, #674).
 
         A scenario whose strategy cannot be rendered most likely names a component that cannot be
         resolved, and the run's validation refuses that scenario a moment later with its own
@@ -244,23 +275,65 @@ class ScenarioSet:
         the warning says so.
 
         Returns:
-            The registered content id, or an empty string
+            The rendered document's registered content id, or an empty string; and its layers' id,
+            or None where they were not frozen
         """
         try:
             document = render_scenario_set(
                 self._scenarios, self._run_purpose, self._features_beyond_venue,
-                self._robustness, self.app_config)
+                self._robustness, self.app_config, variant=self._variant)
         except Exception as error:
             self.logger.warning(
                 f"⚠️ Rendered configuration not frozen — this run's header names no record of what "
                 f'it ran with: {error}')
-            return ''
+            return '', None
         rendered_config_id = _register_rendered_scenario_set(document)
-        if rendered_config_id:
-            self.logger.info(
-                f'🗂️ Rendered configuration frozen as {RunConfigKind.SCENARIO_SET_RENDERED.value} '
-                f'{rendered_config_id[:12]} ({len(self._scenarios)} scenarios)')
-        return rendered_config_id
+        if not rendered_config_id:
+            return '', None
+        self.logger.info(
+            f'🗂️ Rendered configuration frozen as {RunConfigKind.SCENARIO_SET_RENDERED.value} '
+            f'{rendered_config_id[:12]} ({len(self._scenarios)} scenarios)')
+        return rendered_config_id, freeze_rendered_config_layers(
+            self._trace_rendered_layers(document), rendered_config_id, self.logger)
+
+    def _trace_rendered_layers(self, document: Dict[str, Any]) -> Optional[ValueLayers]:
+        """
+        Which layer set each value of the rendered document (#674), held apart from rendering it: the
+        map labels values and decides nothing, so a failure to build it must not cost the record.
+
+        Args:
+            document: The rendered scenario set
+
+        Returns:
+            The layer of each value by its path in the document; None where the map failed
+        """
+        try:
+            return render_scenario_set_layers(self._scenarios, document, self._declaration_layers)
+        except Exception as error:
+            self.logger.warning(
+                f"⚠️ Which layer set each value of the rendered configuration could not be recorded "
+                f"— this run's header names what it ran with, not where those values came from: "
+                f'{type(error).__name__}: {error}')
+            return None
+
+    def _report_variant_base(self) -> None:
+        """
+        Say in the run's log which base a variant run derives from, and what of it could not be
+        frozen (#674). A base not frozen never fails the run: its ids still stand in the rendered
+        document, computed before the store was touched.
+        """
+        if self._variant is None:
+            return
+        variant = self._variant
+        self.logger.info(
+            f'🧪 {variant.variant_kind.spoken_name().capitalize()} of {variant.base_scenario_set} — '
+            f'base {(variant.base_config_id or "—")[:12]}, rendered '
+            f'{(variant.base_rendered_config_id or "—")[:12]}')
+        if variant.freeze_failure:
+            self.logger.warning(
+                f'⚠️  The base {variant.base_scenario_set} of this variant run is not fully frozen — '
+                f'{variant.freeze_failure}. Its ids stand in the rendered document; the run is not '
+                f'affected.')
 
     def get_code_identity(self) -> Optional[CodeIdentity]:
         """

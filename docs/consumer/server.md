@@ -3,7 +3,8 @@
 Some questions are not about a run or a venue, and every one of them is expensive to guess at. Did
 this server restart since you last cached anything? Was your token accepted, or is nothing checking
 tokens at all — both of those answer `200`. Which timeframe names will the bar routes take? And a
-finding has just handed you a `check` id, which is a label nobody outside this API can read. And
+finding has just handed you a `check` id, which is a label nobody outside this API can read. Which
+picture goes beside the account you act for? And
 how full is the machine all of this runs on? These routes answer those, and the ones that only
 state the server's own declarations need no credentials to ask. What runs on that machine, and what
 each activity holds, is [activities](/api/v1/docs/activities).
@@ -15,6 +16,8 @@ GET /api/v1/health
 GET /api/v1/caller
 GET /api/v1/timeframes
 GET /api/v1/validation-checks
+GET /api/v1/pictures
+GET /api/v1/pictures/file?picture_id=<id>
 GET /api/v1/machine-resources
 ```
 
@@ -29,10 +32,15 @@ what this server IS: whether it answers, which contract it serves, the names its
 who you are to it. Everything about what this installation holds or does — market data, runs,
 configurations, the machine and what runs on it — needs a grant.
 
-`/health`, `/timeframes` and `/validation-checks` are open. A timeframe list and a check vocabulary
-are this server's own static declaration — what a name *means* — and say nothing about a venue, a
-run or an account. Gating the timeframe list would make a market-data grant the precondition for a
-list that reveals nothing about market data.
+`/health`, `/timeframes` and `/validation-checks` are open, and so is `/drawing-types`, the schema
+of what a drawn series holds ([indicator series](/api/v1/docs/indicator-series)). A timeframe list,
+a check vocabulary and a drawing vocabulary are this server's own static declaration — what a name
+*means* — and say nothing about a venue, a run or an account. Gating the timeframe list would make
+a market-data grant the precondition for a list that reveals nothing about market data.
+
+`/pictures` and `/pictures/file` are open for the same reason: the pictures are the server's own
+marks, shipped with it. They are open also because a browser loads a picture through an image
+element, which sends no token.
 
 `/caller` needs a token while gating is on, and takes no grant: a grant required in order to ask
 what you hold would be circular.
@@ -76,7 +84,8 @@ A token says which **client** is calling. The account says on whose **behalf**.
 
 ```json
 {"enforced": true, "client": "viewer", "account": "acc_ops", "account_kind": "person",
- "display_name": "Operations", "grants": ["bars:*", "reports:*"], "note": "browser client"}
+ "display_name": "Operations", "profile_picture": "brand.signet-round",
+ "grants": ["bars:*", "reports:*"], "note": "browser client"}
 ```
 
 | Field | Meaning |
@@ -86,6 +95,7 @@ A token says which **client** is calling. The account says on whose **behalf**.
 | `account` | the account that client acts for |
 | `account_kind` | `person` or `service` |
 | `display_name` | the account's human-readable name |
+| `profile_picture` | the account's picture: a `picture_id` from `/pictures` (below); null when the account names none |
 | `grants` | what your token may reach |
 | `note` | the token's own note — who holds it |
 
@@ -188,7 +198,10 @@ that moment is; [activities](/api/v1/docs/activities) says who holds the memory.
  "memory": {"limit_bytes": 32495570944, "used_bytes": 13323186176, "used_pct": 41.0,
             "limit_source": "machine", "warn_at_pct": 80.0, "critical_at_pct": 90.0},
  "pressure_level": "ok",
- "pressure_reasons": []}
+ "pressure_reasons": [],
+ "disks": [{"stores": ["cold_start_state", "global_log", "run_configs", "run_ledger", "runs"],
+            "free_bytes": 318000000000, "total_bytes": 1022800000000, "free_pct": 31.1}],
+ "keys": {"disks": ["stores"]}}
 ```
 
 **The limit is the one that binds.** Where the server runs in a container with a memory limit
@@ -209,14 +222,58 @@ without knowing this server's configuration. A busy processor is the machine doi
 every backtest uses all of them — and is shown, never graded. `pressure_reasons` holds one sentence
 per reason, written for a person; show it as it comes. It is empty when the level is `ok`.
 
+**The disks are the room left under a session's records** (since contract 64). One row per
+filesystem that holds a store an AutoTrader session writes into — its run directory, the ledger, the
+carry-overs and the others, where the store catalog places them — named by those stores, never by a
+path on the machine; several stores usually share one, and `keys` says that the stores make a row unique. `free_bytes` is the room a
+process that is not root may still use: the last 5 to 10 % of a filesystem is reserved for root, and
+a session running as root writes into it, so this is the figure that warns in time. `free_pct` is
+null for a filesystem that reports no size. A session alerts its operator below its own warning
+floor and refuses to start below another; this route only shows the numbers.
+
 **How often to ask.** Every few seconds is what this route is made for: one reading costs a fraction
-of a millisecond on the server and touches no file of the project. Hold the last answer and show
+of a millisecond on the server (a statfs per filesystem for the disks) and touches no file of the
+project. Hold the last answer and show
 its `measured_at`, so a reading that has stopped arriving is visibly old rather than silently
 current.
 
+## `/pictures` — the Finiex marks, and an account's picture
+
+The server carries a few pictures of the Finiex mascot set: the FINIEX wordmark for a light and a
+dark ground, the F signet in four forms, and the mascot Pip's profile picture. An account names one
+of them as its `profile_picture`, which `/caller` returns, and a client may show any of them — the
+wordmark in a header, the signet as an icon.
+
+```json
+{"key": ["picture_id"], "rights_notice": "Pip™ and Pipette™ are the official mascots of the Finiex™ group. …",
+ "pictures": [{"picture_id": "brand.signet-round", "file": "brand/signet-round.png",
+   "size": [538, 549], "bytes": 150599, "category": "brand", "character": null,
+   "use": "the signet on a navy disc — a round avatar or profile picture",
+   "reads_on": ["light", "dark"], "sha256": "fc2cf8c4…"}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `picture_id` | the id to ask for, the same as in the mascot set it is copied from |
+| `file` | its path in that set — the file route takes the id, not this |
+| `size` | width and height in pixels; every picture has a transparent ground |
+| `category` | `brand` for a mark, `avatar` for a figure's profile picture |
+| `character` | whose figure it is (`pip`); null for a mark |
+| `use` | what the picture is for, in the set's own words |
+| `reads_on` | the grounds it reads on — the light wordmark disappears on a dark one |
+| `sha256` | the file's hash, which is also its `ETag` |
+
+`GET /api/v1/pictures/file?picture_id=brand.signet-round` answers with the PNG itself. Its `ETag` is
+the hash, so a request with `If-None-Match` answers `304` until the picture changes, and an id the
+server does not carry answers `404 picture_not_found`. A profile picture is square or nearly so;
+cut it to a circle on the client — the signets and Pip's picture are drawn for that.
+
+Every picture is all rights reserved, as `rights_notice` says: the server's code license does not
+cover them. A client of this server may show them unchanged; anything else needs permission.
+
 ## What to cache, and what tells you to drop it
 
-`/timeframes` and `/validation-checks` change only when the server does. Fetch each once and keep
+`/timeframes`, `/validation-checks`, `/drawing-types` and `/pictures` change only when the server does. Fetch each once and keep
 it; re-fetch when `/health` answers with a `version` or a `started_at` you have not seen before. A
 `host_id` you have not seen is another installation: nothing you cached from the last one holds.
 `/caller` changes when your token or its account changes, which is also a restart. `/health`,

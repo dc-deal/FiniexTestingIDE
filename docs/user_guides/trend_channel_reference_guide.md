@@ -22,6 +22,8 @@ surface**:
 | **Multi-position** stacking | several concurrent positions on the symbol, each managed independently |
 | Resting-order **re-price / cancel** | the resting entry follows the band, and is cancelled if the trend gate flips |
 | **Cold-start answer** (#493) | `on_cold_start` — what to do when a restart finds one of its own orders still resting at the venue |
+| **Closing on the way out** (#642) | with `close_at_session_end` it closes what it holds from `on_session_end`, and hears how each close ended in `on_session_end_order_outcome` — a backtest settles such a close at its last quote, a session through the stop's second wait, which runs on a requested stop (a session whose input ran out reads it at its cleanup) |
+| **The strategy lifecycle** (#628) | one setting carried from its backtest to a real-money template, each profile naming the backtest that tested it — [The whole chain](#the-whole-chain--from-backtest-to-real-money) |
 
 > **Who enforces what, if you run this on a live adapter.** The two RESTING ENTRIES are real orders at the
 > venue: `stop_breakout` places a Kraken `stop-loss` and `limit_pullback` a `limit`, so both
@@ -75,6 +77,7 @@ multi-symbol is a later milestone), so "multi-position" means several positions 
 | `lot_size` | `0.1` | Fixed entry size |
 | `min_entry_capital` | `0` | Capital floor before opening an entry, in account currency — the free quote balance at spot, free margin at margin. `0` disables it |
 | `write_strategy_files` | `false` | Keep the last submitted setup in the run as `strategy_files/last_setup.json` |
+| `close_at_session_end` | `false` | Close every open position from the session-end event, so the run ends flat — a backtest at its data end, a session on a requested stop. Off, an open position is left open and reported as open |
 
 The required workers (`CORE/ma_trend` H1, `CORE/bollinger` M15): keep `m15_channel` on the default
 `compute_basis: live` (it reads the live band position), and run `h1_trend` with
@@ -120,6 +123,51 @@ The harness runs one batch per grid combination, appends each run to the run-res
 fixed window is exactly the curve-fit a single "best" number invites — the robustness validation
 above is the honest judge that keeps a sweep result from being self-deception. See
 [Parameter Optimization](../architecture/parameter_optimization_system.md).
+
+## The whole chain — from backtest to real money
+
+Every strategy goes the way the [strategy lifecycle](../introduction_to_the_ide.md#the-strategy-lifecycle)
+describes, and this one ships every file of that way, for Kraken spot ETHUSD in `limit_pullback`
+mode. Each file says in its `description` which step it is and which file comes next.
+
+| Step | File | Run it | What this file shows |
+|---|---|---|---|
+| Backtest | `configs/scenario_sets/trend_channel_reference_ethusd_backtest.json` | `python python/cli/strategy_runner_cli.py run trend_channel_reference_ethusd_backtest.json` | the starting setting over two weeks our Kraken collector recorded |
+| Sweep | `configs/sweeps/trend_channel_reference_ethusd_grid.json` | `python python/cli/optimization_cli.py run trend_channel_reference_ethusd_grid.json`, then `optimization_cli.py list` for its id and `optimization_cli.py report <sweep_id>` | `sl_mult × tp_mult` over the backtest, ranked by `net_pnl` |
+| Confirmation | `configs/scenario_sets/trend_channel_reference_ethusd_confirmation.json` | `python python/cli/strategy_runner_cli.py run trend_channel_reference_ethusd_confirmation.json` | the combination the sweep ranks first, over a later week that neither the backtest nor the sweep saw |
+| Stress test | `configs/scenario_sets/trend_channel_reference_ethusd_confirmation_stress.json` | `python python/cli/strategy_runner_cli.py run trend_channel_reference_ethusd_confirmation_stress.json` | the confirmation week with half the opening orders rejected — a stress variant of the confirmation ([the stress variant](../stress_test.md#a-set-under-stress-without-a-copy--the-stress-variant)) |
+| Rehearsal | — | — | **not shipped yet:** a mock session carries market orders only, and this strategy's entries rest at the venue (#556) |
+| Dry run | `configs/autotrader_profiles/observation/trend_channel_reference_ethusd_dry_run.json` | `python python/cli/autotrader_cli.py run --config configs/autotrader_profiles/observation/trend_channel_reference_ethusd_dry_run.json --attended` | the confirmed strategy on the real Kraken feed, `dry_run` pinned true: Kraken validates every order and nothing is placed |
+| Real money | `configs/autotrader_profiles/production/trend_channel_reference_ethusd_production.json` | `python python/cli/autotrader_cli.py run --config configs/autotrader_profiles/production/trend_channel_reference_ethusd_production.json` | a template for the last step — read *Before real money* below first |
+
+Both profiles name the confirmation in `deployment.tested_by`, and each start says whether it
+still runs the confirmed strategy (`✅ Twin pairing: … the same strategy part`) —
+[The backtest a deployment names](../autotrader/autotrader_configuration.md#the-backtest-a-deployment-names--tested_by).
+Never the sweep, and never the stress variant: a sweep's first combination fits the data it was
+chosen on, and a run under injected faults stands beside no session.
+
+**The confirmation is a copy.** Nothing writes the sweep's first combination into a scenario set
+for you, so the confirmation holds the backtest's strategy with that combination written in by
+hand, and both profiles hold the same strategy once more. Run the sweep on other data and another
+combination may come first: the confirmation is then edited by hand, and each profile's next start
+says `Twin pairing DIFFERENT` until it follows. `tests/framework/composite/test_strategy_lifecycle_chain.py`
+holds the files to each other.
+
+**What the figures say.** Nothing about profit. An entry is 0.004 ETH — the smallest lot Kraken
+takes once the partial close halves it — and at that size the fees take most of what a trade wins.
+The chain is there to show the way, not a result.
+
+**Before real money.** The template declares no `dry_run`, so it follows the broker's setting in
+`market_config.json`, which ships Kraken spot as a dry run
+([the `dry_run` field](../autotrader/autotrader_configuration.md#configuration)). It trades real
+money only once your own market configuration switches Kraken spot to live, and your Kraken API
+credentials are in place — the dry run needs them too, because Kraken validates each of its orders
+against your account. Set `deployment.continuous` to `true` on the day the profile becomes a real
+deployment, and read [Changing a Live Bot](changing_a_live_bot_guide.md) before the first change
+to a running one. The template has no launch entry: it is there to be copied, not run as it ships.
+Every file of the chain sets `close_at_session_end`, because the stop and the target are the
+logic's own levels (see *Who enforces what* above): a stopped session closes what it holds instead
+of leaving a position that nothing watches.
 
 ## What it answers at a restart (`on_cold_start`, #493)
 

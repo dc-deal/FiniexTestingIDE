@@ -15,11 +15,13 @@ strategy and account parts. The same projection yields the value-by-value differ
 documents, which a refused set, a sweep and a deployment's change marks name.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from python.framework.constants.composite_constants import FLOOR_DOCUMENT_PATHS
 from python.framework.factory.strategy_config_renderer import LOGIC_TYPE_KEY, WORKER_TYPE_KEY
 from python.framework.types.composite_types import (
+    EMPTY_MEANS_ABSENT,
+    SIGNAL_SOURCE,
     CompositeDocument,
     CompositeKey,
     CompositePart,
@@ -51,7 +53,10 @@ def document_leaves(document: Dict[str, Any], document_kind: CompositeDocument) 
     key a factory injected into a component's parameters is left out: the strategy names each
     component already, and the injected copy held, until 2026-10-25, the absolute path one machine
     resolved — so a document frozen before then reads like one frozen after. Comments are dropped
-    at every level, and a number reads alike whether it was written as an integer or a float.
+    at every level, and a number reads alike whether it was written as an integer or a float. A
+    value the two documents write under different paths reads by one name, and an empty one whose
+    emptiness means absence is left out — so a backtest and a session reading the same signal
+    source, or none, give one strategy part.
 
     Args:
         document: One scenario of a rendered scenario set, or a rendered AutoTrader profile
@@ -61,9 +66,36 @@ def document_leaves(document: Dict[str, Any], document_kind: CompositeDocument) 
         Path → value for every leaf; a list is one leaf
     """
     view = _document_view(document, document_kind)
+    flat: Dict[str, Any] = {}
+    _flatten(view, '', flat)
+    names = document_kind.same_value_paths()
     leaves: Dict[str, Any] = {}
-    _flatten(view, '', leaves)
+    for path, value in flat.items():
+        name = names.get(path, path)
+        if name in EMPTY_MEANS_ABSENT and value in ('', None):
+            continue
+        leaves[name] = value
     return leaves
+
+
+def session_document_path(setting: str, document: Dict[str, Any]) -> Tuple[str, ...]:
+    """
+    Where a value the key reads by `setting` stands in a rendered AutoTrader profile — the inverse
+    of the view `document_leaves` reads: the name a value reads by in both documents goes back to
+    the session's own path, and a block's value goes back under `blocks`.
+
+    Args:
+        setting: A path the key reads, dot-separated
+        document: The rendered profile
+
+    Returns:
+        The keys from the document's top down to the value
+    """
+    paths = {name: path for path, name in CompositeDocument.SESSION.same_value_paths().items()}
+    keys = tuple(paths.get(setting, setting).split('.'))
+    if keys[0] != 'blocks' and keys[0] in document and keys[0] not in _SESSION_DOCUMENT_METADATA:
+        return keys
+    return ('blocks',) + keys
 
 
 def tier_of(path: str, rules: Dict[str, CompositeTier]) -> CompositeTier:
@@ -102,7 +134,7 @@ def part_of(path: str) -> CompositePart:
         return CompositePart.ACCOUNT
     if path == 'strategy_config' or path.startswith('strategy_config.'):
         return CompositePart.STRATEGY
-    if path.split('.')[-1] == 'data_sentiment_type':
+    if path == SIGNAL_SOURCE:
         return CompositePart.STRATEGY
     return CompositePart.CONDITIONS
 
@@ -130,16 +162,7 @@ def build_composite_key(
         The key with its parts
     """
     leaves = document_leaves(document, document_kind)
-    strategy: Dict[str, Any] = {}
-    conditions: Dict[str, Any] = {}
-    for path, value in leaves.items():
-        if tier_of(path, rules) not in (CompositeTier.FLOOR, CompositeTier.DEFINING):
-            continue
-        part = part_of(path)
-        if part is CompositePart.STRATEGY:
-            strategy[path] = value
-        elif part is CompositePart.CONDITIONS:
-            conditions[path] = value
+    strategy, conditions = _key_values(leaves, rules)
     account = {'account_currency': account_currency,
                'account_model': leaves.get('market_entry.trading_model')}
     axes = {'run_type': run_axes.run_type,
@@ -165,6 +188,48 @@ def build_composite_key(
     )
 
 
+def is_excluded_member(
+    document: Dict[str, Any],
+    document_kind: CompositeDocument,
+    rules: Dict[str, CompositeTier],
+) -> bool:
+    """
+    Whether a document's account is an excluded member — a stress test switched on — and so belongs
+    to no composite.
+
+    Args:
+        document: One scenario of a rendered scenario set, or a rendered AutoTrader profile
+        document_kind: Which of the two it is
+        rules: The definition's rules for that kind
+
+    Returns:
+        True when the account is an excluded member
+    """
+    return _is_excluded_member(document, document_kind, document_leaves(document, document_kind),
+                               rules)
+
+
+def strategy_part_of(
+    document: Dict[str, Any],
+    document_kind: CompositeDocument,
+    rules: Dict[str, CompositeTier],
+) -> Tuple[str, Dict[str, Any]]:
+    """
+    The strategy part of a document's composite key, without the parts that need a resolved account
+    or run — what a start compares with the backtest its profile names (#628).
+
+    Args:
+        document: One scenario of a rendered scenario set, or a rendered AutoTrader profile
+        document_kind: Which of the two it is
+        rules: The definition's rules for that kind
+
+    Returns:
+        The strategy part's fingerprint, and the values it was made from by name
+    """
+    strategy, _ = _key_values(document_leaves(document, document_kind), rules)
+    return generate_config_fingerprint(strategy), strategy
+
+
 def config_changes(
     before: Dict[str, Any],
     after: Dict[str, Any],
@@ -183,8 +248,27 @@ def config_changes(
     Returns:
         One change per differing value, with its tier and the part of the key it feeds
     """
-    before_leaves = document_leaves(before, document_kind)
-    after_leaves = document_leaves(after, document_kind)
+    return leaf_changes(document_leaves(before, document_kind),
+                        document_leaves(after, document_kind), rules)
+
+
+def leaf_changes(
+    before_leaves: Dict[str, Any],
+    after_leaves: Dict[str, Any],
+    rules: Dict[str, CompositeTier],
+) -> List[ConfigChange]:
+    """
+    Every value that differs between two sets of values read by name, in path order — two
+    documents' leaves, or two strategy parts of documents of different kinds.
+
+    Args:
+        before_leaves: The first side's values by name
+        after_leaves: The second side's values by name
+        rules: The definition's rules that classify the names
+
+    Returns:
+        One change per differing value, with its tier and the part of the key it feeds
+    """
     changes: List[ConfigChange] = []
     for path in sorted(set(before_leaves) | set(after_leaves)):
         old, new = before_leaves.get(path), after_leaves.get(path)
@@ -214,6 +298,33 @@ def composite_groups(keys: Dict[str, CompositeKey]) -> Dict[str, List[str]]:
             continue
         groups.setdefault(key.composite_key, []).append(unit_name)
     return groups
+
+
+def _key_values(
+    leaves: Dict[str, Any],
+    rules: Dict[str, CompositeTier],
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """
+    The values a key's strategy and conditions parts are made from: the floor and the defining ones.
+
+    Args:
+        leaves: A document's values by name
+        rules: The definition's rules for its kind
+
+    Returns:
+        The strategy part's values and the conditions part's values, each by name
+    """
+    strategy: Dict[str, Any] = {}
+    conditions: Dict[str, Any] = {}
+    for path, value in leaves.items():
+        if tier_of(path, rules) not in (CompositeTier.FLOOR, CompositeTier.DEFINING):
+            continue
+        part = part_of(path)
+        if part is CompositePart.STRATEGY:
+            strategy[path] = value
+        elif part is CompositePart.CONDITIONS:
+            conditions[path] = value
+    return strategy, conditions
 
 
 def _document_view(document: Dict[str, Any], document_kind: CompositeDocument) -> Dict[str, Any]:
