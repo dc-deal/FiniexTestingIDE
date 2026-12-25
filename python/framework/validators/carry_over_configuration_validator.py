@@ -50,14 +50,13 @@ from python.framework.utils.composite_key_builder import (
     document_leaves,
     session_document_path,
 )
+from python.framework.utils.config_value_text import shown_value
 
 # Stable ids of the two findings a start can leave on its record
 _COMPOSITE_CHANGE_ACCEPTED_CHECK = 'composite_change_accepted'
 _CONFIGURATION_NOT_COMPARED_CHECK = 'carried_configuration_not_compared'
 # Scope of a session-global finding
 _RUN_SCOPE = 'run'
-# A value longer than this is shortened in a message: a list or a path reads as noise in a table
-_MAX_SHOWN = 60
 # How much of the new composite key a refusal prints for `--accept-composite-change`, and the
 # shortest prefix the flag accepts — enough that two composites of one bot never share it
 _ACCEPT_KEY_LENGTH = 8
@@ -66,18 +65,6 @@ _TWO_SERIES = ('From here the deployment is two series: figures that need one lo
                '— Sharpe, profit factor, the drawdown of one composite, a backtest of the same '
                'period — start over, or have to be rebuilt piece by piece.')
 
-# How each origin reads beside a changed value — every layer a session's value can come from
-# (AUTOTRADER_LAYERS and BROKER_LAYERS), held by tests/framework/config/test_config_layers.py
-ORIGIN_WORDS = {
-    ConfigLayer.PROFILE: 'your profile',
-    ConfigLayer.APP_CONFIG: 'app_config.json as shipped',
-    ConfigLayer.APP_CONFIG_WORKSPACE: 'app_config.json in your workspace',
-    ConfigLayer.MARKET_CONFIG: 'market_config.json as shipped',
-    ConfigLayer.MARKET_CONFIG_WORKSPACE: 'market_config.json in your workspace',
-    ConfigLayer.CODE_DEFAULT: 'code default — set in no file',
-    ConfigLayer.RESOLVED: 'resolved at the start',
-    ConfigLayer.COMMAND_LINE: 'a flag the session was started with',
-}
 # The part of the key each fingerprint of a CompositeKey stands for
 _PART_FINGERPRINTS = (
     (CompositePart.STRATEGY, 'composite_strategy'),
@@ -548,7 +535,7 @@ def _origin_words(setting: str, origins: Dict[str, Optional[ConfigLayer]]) -> st
     if setting not in origins:
         return 'origin unknown — the layer map could not be built'
     origin = origins[setting]
-    return ORIGIN_WORDS[origin] if origin is not None else 'no origin — the session holds no value there'
+    return origin.words() if origin is not None else 'no origin — the session holds no value there'
 
 
 def _run_of(comparison: ConfigurationComparison) -> str:
@@ -575,20 +562,3 @@ def _parts_of(comparison: ConfigurationComparison) -> str:
         For example 'strategy, conditions'
     """
     return ', '.join(part.value.replace('_', ' ') for part in comparison.changed_parts)
-
-
-def shown_value(value: Any) -> str:
-    """
-    A value as a message shows it — written the way a profile writes it (`false`, `"leave"`),
-    compact, and shortened when long.
-
-    Args:
-        value: The value
-
-    Returns:
-        Its text; 'not set' for a value one side does not hold
-    """
-    if value is None:
-        return 'not set'
-    text = json.dumps(value, separators=(',', ':'), ensure_ascii=False)
-    return text if len(text) <= _MAX_SHOWN else f'{text[:_MAX_SHOWN - 1]}…'

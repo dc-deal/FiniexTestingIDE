@@ -30,6 +30,7 @@ from python.framework.constants.run_layout_constants import (
 )
 from python.framework.logging.scenario_logger import ScenarioLogger
 from python.framework.logging.system_info_writer import write_system_version_parameters
+from python.framework.reporting.console.config_layer_display import scenario_set_override_lines
 from python.framework.reporting.io.run_header_io import data_windows_of
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.store.composite_definition_freeze import freeze_composite_definition
@@ -244,6 +245,12 @@ class ScenarioSet:
             )
             RunIndex(app_config.get_file_logging_config_object().run_index).register_run(
                 header, self.logger.get_log_dir())
+
+        # Which values one file layer sets over another (#674), at the run's start and into its
+        # own log. A sweep shows its base once, so its combinations do not repeat it.
+        if not mount_only and sweep_id is None:
+            for line in scenario_set_override_lines(self._scenarios):
+                self.logger.info(line)
 
         # A mount build produces no batch report, so a summary logger would only ever write its
         # own header — which is exactly what it used to do.

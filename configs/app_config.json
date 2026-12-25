@@ -7,7 +7,6 @@
   "console_logging": {
     "enabled": true,
     "log_level": "INFO",
-    "warn_on_parameter_override": true,
     "scenario": {
       "enabled": false,
       "log_level": "WARNING",

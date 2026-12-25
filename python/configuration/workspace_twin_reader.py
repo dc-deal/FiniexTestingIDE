@@ -66,7 +66,8 @@ def read_with_workspace_twin(
         return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged, twin_path=twin, layers=None)
     merged_layers = merge_layer(layered, override, layers[1], list_merge_keys=list_merge_keys)
     return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged_layers.values, twin_path=twin,
-                             layers=layers, value_layers=merged_layers.value_layers)
+                             layers=layers, value_layers=merged_layers.value_layers,
+                             replaced=merged_layers.replaced)
 
 
 def _read_json(path: Path) -> Dict[str, Any]:

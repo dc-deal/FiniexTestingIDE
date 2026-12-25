@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.framework.types.config_types.backtesting_config_types import TradeSimulatorDefaults
-from python.framework.types.config_types.config_layer_types import ValueLayers
+from python.framework.types.config_types.config_layer_types import ReplacedValues, ValueLayers
 from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
@@ -98,6 +98,10 @@ class SingleScenario:
     # Which layer set each value of the five blocks above (#674), keyed by the block names of
     # BACKTEST_BLOCK_LAYERS; filled by the scenario config loader.
     value_layers: Dict[str, ValueLayers] = field(default_factory=dict)
+
+    # What each merge step of those blocks wrote over, keyed the same way: the value and layer
+    # directly below the one that won — what the display at a run's start shows (#674).
+    replaced_values: Dict[str, ReplacedValues] = field(default_factory=dict)
 
     # Which layer set each of the scenario's own fields a rendered scenario names beside its blocks —
     # its symbol, its window, its role (#674): the scenario's entry, or the generator for a generated

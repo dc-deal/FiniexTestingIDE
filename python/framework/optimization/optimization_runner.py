@@ -20,6 +20,7 @@ from python.framework.batch.batch_orchestrator import BatchOrchestrator
 from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.optimization.grid_expander import expand_grid
 from python.framework.optimization.parameter_override import apply_overrides
+from python.framework.reporting.console.config_layer_display import scenario_set_override_lines
 from python.framework.types.activity_registry_types import ActivityKind
 from python.framework.types.batch_execution_types import BatchExecutionSummary
 from python.framework.types.config_types.optimization_config_types import SweepSpec
@@ -90,6 +91,10 @@ class OptimizationRunner:
         vLog.info(
             f"🎛 Sweep {sweep_id}: {len(combos)} combination(s) over "
             f"'{spec.base_scenario_set}' (objective: {spec.objective})")
+        # Which values one file layer sets over another in the base (#674) — once for the sweep,
+        # since every combination shares the base and only its grid values differ
+        for line in scenario_set_override_lines(base.scenarios):
+            vLog.info(line)
 
         # Listed as running for as long as it runs (#603); each combination's backtest is listed
         # under it while that combination runs.

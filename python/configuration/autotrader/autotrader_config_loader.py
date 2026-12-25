@@ -63,8 +63,9 @@ from python.framework.validators.config_name_validator import refuse_config_name
 # allowlist; no parallel hardcoded list to forget. Mixed support for both
 # Pydantic BaseModel (model_fields) and @dataclass (dataclasses.fields).
 
-# Top-level fields include where the configuration came from (`config_path`, `value_layers`),
-# which must NOT appear in profile JSON. Filter them out so the allowlist matches the JSON surface.
+# Top-level fields include where the configuration came from (`config_path`, `value_layers`,
+# `replaced_values`), which must NOT appear in profile JSON. Filter them out so the allowlist
+# matches the JSON surface.
 # `description` (#576) is a key with no field: it is checked on load and served by the
 # configuration directory from the file itself, and nothing that runs reads it.
 _KNOWN_PROFILE_TOP_KEYS: frozenset = (
@@ -159,6 +160,7 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
                          raw_profile_only, ConfigLayer.PROFILE, atomic_keys=PROFILE_ATOMIC_KEYS)
     raw = merged.values
     value_layers = merged.value_layers
+    replaced_values = dict(merged.replaced)
 
     # Parse nested config sections
     scenario_settings_raw = raw.get('scenario_settings', None)
@@ -247,7 +249,8 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
             f'{[adapter.value for adapter in AdapterType]}.') from None
     if adapter_type_resolved is AdapterType.MOCK and not profile_explicitly_set_drift_enabled:
         drift_audit_enabled_resolved = False
-        record_layer(value_layers, ('drift_audit', 'enabled'), False, ConfigLayer.RESOLVED)
+        record_layer(value_layers, ('drift_audit', 'enabled'), False, ConfigLayer.RESOLVED,
+                     replaced=replaced_values)
     else:
         drift_audit_enabled_resolved = drift_audit_raw.get('enabled', True)
 
@@ -258,7 +261,8 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     # adapters inherit the app_config default (enabled).
     if adapter_type_resolved is AdapterType.MOCK and not profile_explicitly_set_reconciliation_enabled:
         reconciliation_enabled_resolved = False
-        record_layer(value_layers, ('reconciliation', 'enabled'), False, ConfigLayer.RESOLVED)
+        record_layer(value_layers, ('reconciliation', 'enabled'), False, ConfigLayer.RESOLVED,
+                     replaced=replaced_values)
     else:
         reconciliation_enabled_resolved = reconciliation_raw.get('enabled', True)
 
@@ -266,7 +270,8 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     # _fetch_private transport, so the monitor would record nothing useful.
     if adapter_type_resolved is AdapterType.MOCK and not profile_explicitly_set_api_monitor_enabled:
         api_monitor_enabled_resolved = False
-        record_layer(value_layers, ('api_monitor', 'enabled'), False, ConfigLayer.RESOLVED)
+        record_layer(value_layers, ('api_monitor', 'enabled'), False, ConfigLayer.RESOLVED,
+                     replaced=replaced_values)
     else:
         api_monitor_enabled_resolved = api_monitor_raw.get('enabled', True)
 
@@ -276,7 +281,8 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     # `enabled` explicitly (same provenance pattern as drift_audit/reconciliation).
     if adapter_type_resolved is AdapterType.MOCK and not profile_explicitly_set_state_persistence_enabled:
         state_persistence_enabled_resolved = False
-        record_layer(value_layers, ('state_persistence', 'enabled'), False, ConfigLayer.RESOLVED)
+        record_layer(value_layers, ('state_persistence', 'enabled'), False, ConfigLayer.RESOLVED,
+                     replaced=replaced_values)
     else:
         state_persistence_enabled_resolved = state_persistence_raw.get('enabled', True)
 
@@ -289,12 +295,14 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     liveness_raw = operator_alerts_raw.get('liveness', {})
     if adapter_type_resolved is AdapterType.MOCK and 'enabled' not in profile_alerts_raw.get('telegram', {}):
         telegram_enabled_resolved = False
-        record_layer(value_layers, ('operator_alerts', 'telegram', 'enabled'), False, ConfigLayer.RESOLVED)
+        record_layer(value_layers, ('operator_alerts', 'telegram', 'enabled'), False, ConfigLayer.RESOLVED,
+                     replaced=replaced_values)
     else:
         telegram_enabled_resolved = telegram_raw.get('enabled', False)
     if adapter_type_resolved is AdapterType.MOCK and 'enabled' not in profile_alerts_raw.get('liveness', {}):
         liveness_enabled_resolved = False
-        record_layer(value_layers, ('operator_alerts', 'liveness', 'enabled'), False, ConfigLayer.RESOLVED)
+        record_layer(value_layers, ('operator_alerts', 'liveness', 'enabled'), False, ConfigLayer.RESOLVED,
+                     replaced=replaced_values)
     else:
         liveness_enabled_resolved = liveness_raw.get('enabled', False)
 
@@ -355,6 +363,7 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
         indicator_series=IndicatorSeriesDefaults(**_block(indicator_series_raw)),
         config_path=path,
         value_layers=value_layers,
+        replaced_values=replaced_values,
     )
     # On the RESOLVED config: the tick source's type comes from the app_config cascade when a
     # profile does not set it, and its default is the replaying source.
@@ -375,8 +384,9 @@ def apply_command_line_overrides(config: AutoTraderConfig, display: bool, tick_d
     """
     if display:
         config.display.enabled = True
-        record_layer(config.value_layers, ('display', 'enabled'), True, ConfigLayer.COMMAND_LINE)
+        record_layer(config.value_layers, ('display', 'enabled'), True, ConfigLayer.COMMAND_LINE,
+                     replaced=config.replaced_values)
     if tick_delay_ms is not None:
         config.tick_source.tick_delay_ms = tick_delay_ms
         record_layer(config.value_layers, ('tick_source', 'tick_delay_ms'), tick_delay_ms,
-                     ConfigLayer.COMMAND_LINE)
+                     ConfigLayer.COMMAND_LINE, replaced=config.replaced_values)

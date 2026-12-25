@@ -41,7 +41,7 @@ from python.framework.utils.composite_key_builder import (
     leaf_changes,
     strategy_part_of,
 )
-from python.framework.validators.carry_over_configuration_validator import shown_value
+from python.framework.utils.config_value_text import shown_value
 from python.scenario.rendered_scenario_set_builder import render_scenario
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 from python.scenario.scenario_set_freezer import freeze_named_set

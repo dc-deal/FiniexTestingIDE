@@ -13,7 +13,7 @@
 5. [Cascading Parameters](#-cascading-parameters)
 6. [Variants — a File Derived from a Scenario Set](#-variants--a-file-derived-from-a-scenario-set)
 7. [Non-Cascading Parameters](#-non-cascading-parameters)
-8. [Override Detection](#-override-detection)
+8. [What a Run Shows at Its Start](#-what-a-run-shows-at-its-start)
 9. [Examples](#-examples)
 10. [Best Practices](#-best-practices)
 
@@ -108,7 +108,6 @@ This system enables:
   "console_logging": {
     "enabled": true,
     "log_level": "INFO",
-    "warn_on_parameter_override": true,
     "scenario": { ... },
     "summary": { ... }
   },
@@ -144,7 +143,7 @@ This system enables:
   `backtesting.default_trade_simulator_config` are level 1 of the cascade; the rest is app-level
   configuration
 - ✅ **Loaded at app boot** - Singleton pattern (AppConfigLoader)
-- ✅ **Controls behavior** - Flags like `warn_on_parameter_override`
+- ✅ **Controls behavior** - Logging, paths and the application's own switches
 - ✅ **Default paths** - Where to find scenario sets, data, etc.
 - ✅ **`summary.detail`** - When `false`, console batch summary shows only aggregated sections (no per-scenario detail blocks). File logging always gets the full summary regardless of this setting. Default: `false`
 - ✅ **`summary.show_global_log`** - When `false`, the global log buffer is not flushed to console. Default: `false`
@@ -247,7 +246,8 @@ This system enables:
   `periods` is deep-merged, so a scenario naming a DIFFERENT timeframe adds it beside the global one
   rather than replacing it
 - ✅ **worker_instances NOT overridable** - Worker architecture is global only
-- ✅ **Automatic detection** - Override warnings logged if `warn_on_parameter_override: true`
+- ✅ **Shown at the start** - What a scenario sets over its set's `global`, see
+  [What a Run Shows at Its Start](#-what-a-run-shows-at-its-start)
 
 ---
 
@@ -261,7 +261,7 @@ This system enables:
 │    AppConfigLoader.__init__()                           │
 │    ├─ Load app_config.json                              │
 │    ├─ Initialize singleton                              │
-│    └─ Provide flags: warn_on_parameter_override, etc.   │
+│    └─ Provide the application settings                  │
 └──────────────────────────────────────────────────────────┘
                           ↓
 ┌──────────────────────────────────────────────────────────┐
@@ -890,8 +890,7 @@ parameters of these instances via the `workers` section, not change the architec
 ```json
 // app_config.json
 {
-  "logging": {
-    "warn_on_parameter_override": true,  // App-wide flag
+  "console_logging": {
     "log_level": "INFO"                  // App-wide setting
   }
 }
@@ -901,55 +900,36 @@ parameters of these instances via the `workers` section, not change the architec
 
 ---
 
-## 🔍 Override Detection
+## 🔍 What a Run Shows at Its Start
 
-### Automatic Detection
+A value set in one file over a value another file set is easy to miss: the scenario set's `global`
+block repeats a shipped default, a scenario changes one value of `global`, the workspace copy of
+`app_config.json` changes a shipped default. So every run logs, at its start, one line per such
+value — its path, its value, the layer that set it, and what it overrides or that it repeats it:
 
-When `app_config.json → logging.warn_on_parameter_override: true`:
-
-```python
-# In config_loader.py:
-ParameterOverrideDetector.detect_and_log_overrides(
-    scenario_name=scenario_name,
-    global_strategy=global_strategy,
-    global_execution=global_execution,
-    global_trade_simulator=global_trade_simulator,
-    scenario_strategy=scenario_data.get('strategy_config', {}),
-    scenario_execution=scenario_data.get('execution_config', {}),
-    scenario_trade_simulator=scenario_data.get('trade_simulator_config', {}),
-    logger=vLog,
-    warn_on_override=True
-)
+```
+🔀 Every scenario of the set (4) — values a file layer sets over a layer below:
+   execution_config.parallel_workers  false  ← the scenario set's global block  repeats app_config.json as shipped
+   trade_simulator_config.balances    {"USD":10000}  ← the scenario set's global block  overrides app_config.json as shipped ({})
+🔀 Scenario 'EURUSD_window_02' — values a file layer sets over a layer below:
+   strategy_config.decision_logic_config.min_confidence  0.8  ← the scenario  overrides the scenario set's global block (0.6)
 ```
 
-**Output:**
-```
-📂 Loading scenarios from: configs/scenario_sets/eurusd_3_windows.json
-⚠️  Parameter overrides in scenario 'EURUSD_window_02':
-   └─ strategy_config.workers.rsi_fast.period: 14 → 5
-   └─ strategy_config.workers.rsi_fast.timeframe: M5 → M1
-   └─ strategy_config.decision_logic_config.min_confidence: 0.6 → 0.8
-   └─ execution_config.parallel_workers: true → false
-✅ Loaded 1 scenarios from eurusd_3_windows.json
-```
+- **A backtest** logs it into its global log: first what every scenario shares, then what each
+  scenario sets on its own, then each broker's entry where the workspace copy of
+  `market_config.json` changes it. A sweep logs its base once; its combinations differ only in their
+  grid values, which the sweep prints itself.
+- **An AutoTrader session** logs it into its session log: its profile over the `app_config.json`
+  defaults, and its broker's entry.
+- **A repeat is a note, never an error.** Repeating a lower layer can be deliberate — pinning a value
+  against a later change of the shipped default — so the line says so and the run goes on.
+- **Not shown:** a value over a model's or a strategy parameter's own default (`app_config.json`
+  mirrors every default, so each would read as a repeat), and a value written outside a merge — a
+  sweep's grid value, a generated window, what the start resolves, a command-line flag. Loading a
+  set without running it — to validate it, list it or pair it with a session — shows nothing.
 
----
-
-### Manual Detection
-
-```python
-from python.framework.utils.parameter_override_detector import ParameterOverrideDetector
-
-# Detect overrides
-overrides = ParameterOverrideDetector.detect_overrides(
-    global_config={'workers': {'rsi_fast': {'period': 14}}},
-    scenario_config={'workers': {'rsi_fast': {'period': 5}}}
-)
-
-# Format for display
-formatted = ParameterOverrideDetector.format_overrides_for_display(overrides)
-# {'workers.rsi_fast.period': '14 → 5'}
-```
+What each merge step replaced is kept beside the layer map (`LayeredValues.replaced`): the value and
+the layer directly below the one that won. The display reads it; nothing else decides on it.
 
 ---
 
@@ -1179,13 +1159,9 @@ formatted = ParameterOverrideDetector.format_overrides_for_display(overrides)
 
 ---
 
-### 4. **Enable Override Warnings**
-```json
-// app_config.json
-"console_logging": {
-  "warn_on_parameter_override": true  // ← See what changes!
-}
-```
+### 4. **Read What the Run Shows at Its Start**
+The lines a run logs at its start name every value one file sets over another, and every repeat
+(see [What a Run Shows at Its Start](#-what-a-run-shows-at-its-start)).
 
 **Benefit:** Catch unintentional overrides, understand parameter flow!
 

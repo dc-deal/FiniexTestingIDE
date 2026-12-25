@@ -106,6 +106,7 @@ from python.framework.process.indicator_series_recorder import IndicatorSeriesRe
 from python.framework.process.state_frame_recorder import StateFrameRecorder
 from python.framework.reporting.acceptance_study_recorder import AcceptanceStudyRecorder
 from python.framework.reporting.api_perf_monitor import ApiPerfMonitor
+from python.framework.reporting.console.config_layer_display import profile_override_lines
 from python.framework.reporting.io.order_event_stream_writer import OrderEventStreamWriter
 from python.framework.reporting.io.run_stream_appender import RunStreamAppender
 from python.framework.reporting.io.run_stream_sealer import RunStreamSealer
@@ -539,6 +540,9 @@ class AutotraderMain:
         self._run_dir = loggers.run_dir
         self._run_id = loggers.run_id
         self._rendered_config_id = loggers.rendered_config_id
+        # Which values one file layer sets over another (#674), at the start and into the session's log
+        for line in profile_override_lines(self._config):
+            self._session_logger.info(line)
         self._stream_sealer = RunStreamSealer(self._session_logger)
         self._run_writer = RunEntryWriter(
             self._run_dir, RUN_TYPE_AUTOTRADER, streams=self._stream_sealer)

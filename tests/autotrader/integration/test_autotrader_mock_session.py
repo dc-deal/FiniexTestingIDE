@@ -333,6 +333,15 @@ class TestTheSessionRecordsWhatItRan:
         session_log = (run_dir / 'autotrader_session.log').read_text()
         assert f'frozen as broker_config {unit.broker_config_id[:12]}' in session_log
 
+    def test_the_session_log_shows_what_the_profile_sets_over_the_app_defaults(self, mock_session):
+        # The display at the start (#674): the profile's own display switch over the shipped default,
+        # and its tick source repeating it
+        _, run_dir = mock_session
+        session_log = (run_dir / 'autotrader_session.log').read_text()
+        assert '🔀 Profile mock_session_test.json' in session_log
+        assert 'overrides app_config.json as shipped (true)' in session_log
+        assert 'repeats app_config.json as shipped' in session_log
+
 
 def _order_events(run_dir: Path):
     """The session's order-event stream as the run's reader returns it."""

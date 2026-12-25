@@ -128,7 +128,8 @@ class AppConfigManager:
         """
         return trace_layers(self.get_scenario_execution_defaults(), ConfigFileLoader.get_value_layers(),
                             ('backtesting', 'execution', 'default_scenario_execution_config'),
-                            BACKTEST_BLOCK_LAYERS['execution_config'], atomic_keys)
+                            BACKTEST_BLOCK_LAYERS['execution_config'], atomic_keys,
+                            ConfigFileLoader.get_replaced_values())
 
     def get_trade_simulator_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
         """
@@ -143,7 +144,8 @@ class AppConfigManager:
         """
         return trace_layers(self.get_trade_simulator_defaults(), ConfigFileLoader.get_value_layers(),
                             ('backtesting', 'default_trade_simulator_config'),
-                            BACKTEST_BLOCK_LAYERS['trade_simulator_config'], atomic_keys)
+                            BACKTEST_BLOCK_LAYERS['trade_simulator_config'], atomic_keys,
+                            ConfigFileLoader.get_replaced_values())
 
     def get_logging_show_scenario_logging(self) -> bool:
         """
@@ -246,19 +248,6 @@ class AppConfigManager:
             True if per-component performance trackers are created by default
         """
         return self._app_config.backtesting.execution.default_scenario_execution_config.performance_tracking.worker_decision_tracking
-
-    def should_warn_on_override(self) -> bool:
-        """
-        Check if parameter override warnings are enabled.
-
-        Returns:
-            True if warnings should be shown
-
-        Raises:
-            ValueError: If logging config is invalid (no fallback to defaults)
-        """
-        logging_config = self.get_console_logging_config_object()
-        return logging_config.warn_on_parameter_override
 
     # ============================================
     # Log Level Methods (Validated)
@@ -552,7 +541,7 @@ class AppConfigManager:
             The values of get_autotrader_defaults() and their layers
         """
         return trace_layers(self.get_autotrader_defaults(), ConfigFileLoader.get_value_layers(), ('autotrader',),
-                            AUTOTRADER_LAYERS, atomic_keys)
+                            AUTOTRADER_LAYERS, atomic_keys, ConfigFileLoader.get_replaced_values())
 
     def get_generator_output_path(self) -> str:
         """

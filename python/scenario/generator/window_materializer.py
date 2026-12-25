@@ -164,9 +164,10 @@ class WindowMaterializer:
         # broker, so `balances` is then the loader's, a single value as the cascade treats it
         trade_simulator = ensure_quote_balance(copy.deepcopy(merged_trade_simulator.values), quote_currency)
         trade_simulator_layers = dict(merged_trade_simulator.value_layers)
+        trade_simulator_replaced = dict(merged_trade_simulator.replaced)
         if trade_simulator['balances'] != merged_trade_simulator.values.get('balances'):
             record_layer(trade_simulator_layers, ('balances',), trade_simulator['balances'], ConfigLayer.RESOLVED,
-                         atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                         atomic_keys=ScenarioCascade.ATOMIC_KEYS, replaced=trade_simulator_replaced)
 
         scenarios = []
         for local_index, window in enumerate(window_set.windows):
@@ -193,6 +194,13 @@ class WindowMaterializer:
                     'trade_simulator_config': dict(trade_simulator_layers),
                     'stress_test_config': dict(global_stress.value_layers),
                     'order_guard_config': dict(global_order_guard.value_layers),
+                },
+                replaced_values={
+                    'strategy_config': dict(global_strategy.replaced),
+                    'execution_config': dict(global_execution.replaced),
+                    'trade_simulator_config': dict(trade_simulator_replaced),
+                    'stress_test_config': dict(global_stress.replaced),
+                    'order_guard_config': dict(global_order_guard.replaced),
                 },
                 is_profile_run=True,
                 role=roles[local_index] if roles else RobustnessRole.UNASSIGNED,

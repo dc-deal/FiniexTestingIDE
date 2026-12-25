@@ -102,13 +102,16 @@ def _changed_sections(before: SingleScenario, after: SingleScenario) -> set:
         after: The same scenario with the variant applied
 
     Returns:
-        The names of the fields whose values differ; a block whose recorded layers differ counts
-        as that block, since `value_layers` only describes the blocks
+        The names of the fields whose values differ; a block whose recorded layers or replaced
+        values differ counts as that block, since `value_layers` and `replaced_values` only
+        describe the blocks
     """
+    described_by_block = ('value_layers', 'replaced_values')
     fields = {field.name for field in dataclasses.fields(SingleScenario)
-              if field.name != 'value_layers' and getattr(before, field.name) != getattr(after, field.name)}
-    blocks = {block for block in before.value_layers.keys() | after.value_layers.keys()
-              if before.value_layers.get(block) != after.value_layers.get(block)}
+              if field.name not in described_by_block and getattr(before, field.name) != getattr(after, field.name)}
+    blocks = {block for name in described_by_block
+              for block in getattr(before, name).keys() | getattr(after, name).keys()
+              if getattr(before, name).get(block) != getattr(after, name).get(block)}
     return fields | blocks
 
 

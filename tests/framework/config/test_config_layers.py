@@ -19,10 +19,10 @@ from python.framework.types.config_types.config_layer_types import (
     BACKTEST_BLOCK_LAYERS,
     BROKER_LAYERS,
     RENDERED_SET_SECTION_LAYERS,
+    SESSION_SECTION_LAYERS,
     ConfigLayer,
 )
 from python.framework.types.config_types.config_variant_types import VariantKind
-from python.framework.validators.carry_over_configuration_validator import ORIGIN_WORDS
 
 _PYTHON_ROOT = Path(__file__).resolve().parents[3] / 'python'
 
@@ -330,8 +330,20 @@ class TestEveryLayerIsListedAndNamed:
         for member, value in _STORED_VALUES.items():
             assert member.value == value
 
-    def test_the_carry_over_check_has_words_for_every_layer_a_session_value_comes_from(self):
-        assert set(ORIGIN_WORDS) == set(AUTOTRADER_LAYERS) | set(BROKER_LAYERS)
+    def test_every_layer_has_words_of_its_own(self):
+        words = [member.words() for member in ConfigLayer]
+        assert all(words) and len(set(words)) == len(words)
+
+    def test_a_file_layer_is_one_a_file_sets(self):
+        # Every layer a twin read names is a file's; the bottom of every pipeline's order, what the
+        # start works out and a flag are not — the display at a run's start compares file layers only
+        for _, pair in _twin_reads():
+            if pair is not None:
+                assert all(layer.is_file_layer() for layer in pair), pair
+        orders = [*BACKTEST_BLOCK_LAYERS.values(), AUTOTRADER_LAYERS, BROKER_LAYERS,
+                  *SESSION_SECTION_LAYERS.values(), *RENDERED_SET_SECTION_LAYERS.values()]
+        assert not any(order[0].is_file_layer() for order in orders)
+        assert not ConfigLayer.RESOLVED.is_file_layer() and not ConfigLayer.COMMAND_LINE.is_file_layer()
 
 
 class TestTheStepsFollowTheirOrder:

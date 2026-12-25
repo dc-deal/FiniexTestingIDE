@@ -57,7 +57,6 @@ from python.framework.utils.config_merge_utils import (
 )
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
 from python.framework.utils.file_utils import create_directory
-from python.framework.utils.parameter_override_detector import ParameterOverrideDetector
 from python.framework.utils.time_utils import parse_datetime
 from python.framework.validators.config_name_validator import refuse_config_name_conflict
 from python.framework.validators.config_variant_validator import (
@@ -304,9 +303,7 @@ class ScenarioConfigLoader:
         # Set-wide robustness mode (#367) — top-level block, Pydantic-validated (extra='forbid').
         robustness = RobustnessConfig(**config.get('robustness', {}))
 
-        # Get warn_on_override flag from app_config
         app_config = AppConfigManager()
-        warn_on_override = app_config.should_warn_on_override()
 
         scenarios: List[SingleScenario] = []
         disabled_count = 0
@@ -374,22 +371,6 @@ class ScenarioConfigLoader:
             validate_merged_config(OrderGuardDefaults, scenario_order_guard.values, f'order_guard[{_scenario_name}]')
 
             # ============================================
-            # PARAMETER OVERRIDE DETECTION & WARNING (COMPLETE!)
-            # ============================================
-            ParameterOverrideDetector.detect_and_log_overrides(
-                scenario_name=scenario_name,
-                global_strategy=global_strategy,
-                global_execution=global_execution,
-                global_trade_simulator=global_trade_simulator,
-                scenario_strategy=scenario_data.get('strategy_config', {}),
-                scenario_execution=scenario_data.get('execution_config', {}),
-                scenario_trade_simulator=scenario_data.get(
-                    'trade_simulator_config', {}),
-                logger=vLog,
-                warn_on_override=warn_on_override
-            )
-
-            # ============================================
             # DATA SOURCE VALIDATION (REQUIRED)
             # ============================================
             # data_broker_type determines which tick/bar index to load from
@@ -439,6 +420,13 @@ class ScenarioConfigLoader:
                     'trade_simulator_config': scenario_trade_simulator.value_layers,
                     'stress_test_config': scenario_stress_test.value_layers,
                     'order_guard_config': scenario_order_guard.value_layers,
+                },
+                replaced_values={
+                    'strategy_config': scenario_strategy.replaced,
+                    'execution_config': scenario_execution.replaced,
+                    'trade_simulator_config': scenario_trade_simulator.replaced,
+                    'stress_test_config': scenario_stress_test.replaced,
+                    'order_guard_config': scenario_order_guard.replaced,
                 },
                 field_layers=_entry_field_layers(scenario_data),
                 # Per-window IS/OOS label (#367); Pydantic-style enum validation on the value.
@@ -528,10 +516,12 @@ class ScenarioConfigLoader:
         for scenario in loaded.scenarios:
             stress_test = ScenarioCascade.apply_variant(
                 LayeredValues(values=scenario.stress_test_config or {},
-                              value_layers=scenario.value_layers['stress_test_config']),
+                              value_layers=scenario.value_layers['stress_test_config'],
+                              replaced=scenario.replaced_values.get('stress_test_config', {})),
                 spec.stress_test_config)
             scenario.stress_test_config = stress_test.values or None
             scenario.value_layers['stress_test_config'] = stress_test.value_layers
+            scenario.replaced_values['stress_test_config'] = stress_test.replaced
         loaded.variant = VariantBase(
             variant_kind=kind, base_scenario_set=base_path.name, base_config_id=frozen.config_id,
             base_rendered_config_id=frozen.rendered_config_id, freeze_failure=frozen.freeze_failure)

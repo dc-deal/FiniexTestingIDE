@@ -4,7 +4,12 @@ from typing import Any, Dict, Optional, Tuple
 
 from python.configuration.data_home import workspace_path
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
-from python.framework.types.config_types.config_layer_types import ConfigLayer, ValueLayers, WorkspaceTwinRead
+from python.framework.types.config_types.config_layer_types import (
+    ConfigLayer,
+    ReplacedValues,
+    ValueLayers,
+    WorkspaceTwinRead,
+)
 
 
 class ConfigFileLoader:
@@ -14,6 +19,7 @@ class ConfigFileLoader:
 
     _config: Optional[Dict[str, Any]] = None
     _value_layers: ValueLayers = {}
+    _replaced_values: ReplacedValues = {}
     _config_path: Optional[str] = 'configs/app_config.json'
     _user_config_name: str = 'app_config.json'
     _lock = Lock()
@@ -78,6 +84,7 @@ class ConfigFileLoader:
             print(f'✅ Merged {read.twin_path}')
         # Kept from the same read as the configuration, so the two never describe different files
         ConfigFileLoader._value_layers = read.value_layers or {}
+        ConfigFileLoader._replaced_values = read.replaced
         return read.merged
 
     @staticmethod
@@ -91,6 +98,18 @@ class ConfigFileLoader:
         """
         ConfigFileLoader.get_config()
         return ConfigFileLoader._value_layers
+
+    @staticmethod
+    def get_replaced_values() -> ReplacedValues:
+        """
+        The shipped value each value of the workspace twin wrote over, from the read the
+        configuration was loaded from (#674).
+
+        Returns:
+            The replaced value and its layer, by the path in the file; empty when no twin was read
+        """
+        ConfigFileLoader.get_config()
+        return ConfigFileLoader._replaced_values
 
     @staticmethod
     def _read() -> WorkspaceTwinRead:

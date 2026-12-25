@@ -235,6 +235,11 @@ autotrader_profiles/*.json           ← Level 2 (session-specific overrides)
 ```
 `user_configs/app_config.json` can override the `autotrader` block too — same mechanism as all other app_config sections.
 
+At its start a session logs, into `autotrader_session.log`, every value its profile or the workspace
+copy of `app_config.json` sets over a value a lower file set — what it overrides, or that it repeats
+it — and the same for its broker's entry in `market_config.json`:
+[What a Run Shows at Its Start](../config_cascade_guide.md#-what-a-run-shows-at-its-start).
+
 A session records both ends of the cascade in its run header, before the first tick. The profile
 as you wrote it is frozen under `config_id`; what the session runs with — the merged result, every
 parameter default filled in, and the broker's entry in `market_config.json` with its local

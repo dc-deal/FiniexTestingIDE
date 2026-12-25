@@ -36,6 +36,12 @@ The `tests/framework/config/` suite holds complementary test files:
   place (#674). See [The workspace twin reader](#test_workspace_twin_readerpy--a-shipped-file-and-its-workspace-copy) below.
 - **`test_value_layers.py`** — the layer that set each value of a loaded scenario (#674). See
   [The layer of every value](#test_value_layerspy--the-layer-that-set-each-value) below.
+- **`test_replaced_values.py`** — what each merge step replaced, beside the layer map (#674). See
+  [What each merge step replaced](#test_replaced_valuespy--what-each-merge-step-replaced) below.
+- **`test_retire_warn_on_parameter_override.py`** — the one-time script that removes the retired
+  override flag from a workspace `app_config.json`: only its line goes, a flag on a section's last
+  line takes the comma before it and nothing else, a flag not on a line of its own is left to the
+  operator, and a file without it is left alone.
 
 | Item | Value |
 |---|---|
@@ -273,7 +279,7 @@ configured and validation passes. Same shape as the `market_config.json` gap tha
 
 | Group | What it pins |
 |------|-------------|
-| `TestEveryAppConfigModelRefusesAnUnknownKey` | every model reachable from `AppConfig` forbids extras; a misspelled section and a misspelled nested key both raise; the real config still loads |
+| `TestEveryAppConfigModelRefusesAnUnknownKey` | every model reachable from `AppConfig` forbids extras; a misspelled section and a misspelled nested key both raise; the retired `warn_on_parameter_override` is refused like any unknown key (#674); the real config still loads |
 | `TestAConfigFileMayStillExplainItself` | `_comment` and `_comment_<what>` pass at every level — they are how a config file documents itself |
 
 Two properties are deliberate and will look like omissions otherwise. The model tree is **walked**,
@@ -368,9 +374,22 @@ blocks), and the twin reads of files that are no layer of a run's configuration.
 |------|-------------|
 | `TestTheWalk` | the walk found a call of every step that names a layer (`base_layer`, `merge_layer`, `fill_layer`, `record_layer`), twin reads with and without layers, and the declared writers, so no check passes on nothing |
 | `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge utilities and once by the twin reader; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
-| `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; the carry-over check has words for every layer a session's value can come from |
+| `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; every layer has words of its own; a twin read's layers are file layers, and the bottom of every pipeline's order, what the start resolves and a flag are not |
 | `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader loader in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
 | `TestTheWorkspaceLayers` | `is_workspace()` holds exactly the layers a twin read lays, and no shipped file reads as one |
+
+## `test_replaced_values.py` — what each merge step replaced
+
+Beside the layer of every value, the merge keeps the value and the layer each step wrote over, so the
+display at a run's start can say what a value overrides or that it repeats it (#674). The danger is
+an entry that names the wrong layer below, one left standing for a value that is no longer one, or a
+merge whose values change because it records.
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheMergeKeepsWhatItReplaced` | a step keeps the value and layer directly below; a new key, a filled empty dict and a value turned into a dict keep nothing; a subtree written whole forgets what was kept under it; an atomic key is one value; a list entry keeps its fields and never its identifier; a value written outside a merge drops what was kept; the values are those of a merge that records nothing |
+| `TestTheTwinReadKeepsWhatTheWorkspaceReplaced` | the twin read keeps the shipped value each twin value replaced; a block traced from the file keeps what the twin replaced under it |
+| `TestTheLoadersCarryIt` | a scenario carries what its entry replaced in `global`; a sweep's grid value keeps nothing below it; every shipped profile keeps only entries whose layer differs from the value's, and an app-config entry names the layer the traced defaults hold; every shipped set's entries name values of their scenario |
 
 ## `test_workspace_twin_reader.py` — a shipped file and its workspace copy
 

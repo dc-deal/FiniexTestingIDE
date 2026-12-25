@@ -57,5 +57,6 @@ def apply_overrides(
             set_by_path(scenario.strategy_config, dotted_path, value)
             # The grid is the sweep's variant layer, above everything the base set holds
             record_layer(scenario.value_layers['strategy_config'], tuple(dotted_path.split('.')), value,
-                         ConfigLayer.VARIANT, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                         ConfigLayer.VARIANT, atomic_keys=ScenarioCascade.ATOMIC_KEYS,
+                         replaced=scenario.replaced_values.setdefault('strategy_config', {}))
     return cfg

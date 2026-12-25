@@ -50,7 +50,8 @@ class ScenarioCascade:
         """
         # Start with app defaults
         result = LayeredValues(values=copy.deepcopy(app_defaults.values),
-                               value_layers=dict(app_defaults.value_layers))
+                               value_layers=dict(app_defaults.value_layers),
+                               replaced=dict(app_defaults.replaced))
 
         # Merge global config (overrides app defaults)
         if global_config:
@@ -106,7 +107,8 @@ class ScenarioCascade:
         """
         # Start with app defaults
         result = LayeredValues(values=copy.deepcopy(app_defaults.values),
-                               value_layers=dict(app_defaults.value_layers))
+                               value_layers=dict(app_defaults.value_layers),
+                               replaced=dict(app_defaults.replaced))
 
         # Merge global config (overrides app defaults)
         if global_config:
