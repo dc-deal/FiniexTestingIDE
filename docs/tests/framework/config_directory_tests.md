@@ -3,7 +3,8 @@
 `tests/framework/config_directory/test_config_directory.py` — the directory of every configuration
 file that can start a run (#554): `python/framework/config_directory/`.
 `test_config_directory_views.py` beside it covers the console views over the same model
-(`reporting/console/config_directory_summary.py`). The routes over it are
+(`reporting/console/config_directory_summary.py`), and `test_config_layer_listing.py` the listing on
+request of every value with its layer (`config_directory_cli.py layers`, #674). The routes over it are
 [API Endpoint Tests](api_endpoint_tests.md#directory-routes-test_directory_endpointpy).
 
 ## Why this suite exists
@@ -89,3 +90,20 @@ The views only format, so what they can get wrong is what the operator reads.
 | `TestOneEntry::test_an_unreadable_entry_shows_its_reason_and_nothing_it_cannot_know` | no run figures for a file that could not be read |
 | `TestValidation::test_an_accepted_set_is_not_presented_as_runnable` | the parameter-name caveat stands even when every set passes |
 | `TestValidation::test_a_refusal_shows_the_first_line_of_its_reason` | a refusal is one line, not a trace |
+
+### `test_config_layer_listing.py`
+
+The listing on request (#674): every value of a file the directory lists, with the layer that set it,
+without a run. Each test copies shipped files into a tmp tree.
+
+| Test | Description |
+|------|-------------|
+| `TestEveryValueWithItsLayer::test_a_set_lists_every_value_with_its_layer_and_what_a_step_replaced` | a global value names its layer and the app_config value it replaced; code defaults and the run-level settings are listed |
+| `TestEveryValueWithItsLayer::test_every_value_the_run_would_record_has_its_line` | the rows are exactly the layer map a run of the file freezes, in its order, each with its layer |
+| `TestEveryValueWithItsLayer::test_a_value_repeating_the_layer_below_reads_as_a_repeat` | a global value equal to the shipped default reads `repeats app_config.json as shipped` |
+| `TestEveryValueWithItsLayer::test_a_scenario_narrows_the_set_and_keeps_its_own_values` | `--scenario` keeps one scenario and every value of the set itself |
+| `TestEveryValueWithItsLayer::test_a_profile_lists_its_blocks_strategy_and_broker_entry` | the three sections of a rendered profile; a profile value over the shipped default names it |
+| `TestEveryValueWithItsLayer::test_nothing_a_run_writes_is_written` | the run-config store and both run trees are as they were |
+| `TestTheListingReads::test_what_every_scenario_shares_stands_once` | a two-scenario set prints a shared value once |
+| `TestTheListingReads::test_an_override_and_a_code_default_read_as_such` | the note and the default's words |
+| `TestTheCommand::*` | a listed file prints and exits 0; a file the directory cannot read exits 1 with its reason; an unknown file, a scenario asked of a profile and an unknown scenario exit 1 saying so; a defect in the code propagates instead of reading as a refusal |

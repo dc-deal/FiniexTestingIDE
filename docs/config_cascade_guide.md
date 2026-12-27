@@ -931,6 +931,11 @@ value — its path, its value, the layer that set it, and what it overrides or t
 What each merge step replaced is kept beside the layer map (`LayeredValues.replaced`): the value and
 the layer directly below the one that won. The display reads it; nothing else decides on it.
 
+**Every value, on request.** `config_directory_cli.py layers <file> [--scenario <name>]` lists every
+value of a scenario set or a profile without a run — defaults included, each with its layer and the
+same note where a file overrides or repeats another: the values a run of the file would record in its
+layer document. See the [CLI guide](cli_tools_guide.md#-show-configuration-layers--every-value-and-the-layer-that-set-it).
+
 ---
 
 ## 📚 Examples

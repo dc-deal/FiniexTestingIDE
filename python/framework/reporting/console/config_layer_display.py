@@ -13,7 +13,10 @@ from typing import Any, List, Sequence, Tuple
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.config_types.config_layer_types import (
+    ConfigLayerListing,
     ConfigPath,
+    LayerListingRow,
+    ReplacedValue,
     ReplacedValues,
     ValueLayers,
 )
@@ -32,6 +35,10 @@ _NULL_TEXT = 'null'
 
 # One line of the display: path, value, layer, note
 _Row = Tuple[str, str, str, str]
+
+# What the display at a run's start lists, and what the listing on request lists
+_AT_START_TITLE = '🔀 {heading} — values a file layer sets over a layer below:'
+_LISTING_TITLE = '🧾 {heading} — every value and the layer that set it:'
 
 
 def layer_override_lines(heading: str, sections: Sequence[LayerSection]) -> List[str]:
@@ -61,10 +68,11 @@ def scenario_set_override_lines(scenarios: Sequence[SingleScenario]) -> List[str
         The lines; empty when no file layer sets a value over another
     """
     rows = [_override_rows(scenario_sections(scenario)) for scenario in scenarios]
-    shared = [row for row in rows[0] if all(row in other for other in rows[1:])] if len(rows) > 1 else []
+    shared = _shared_rows(rows)
+    shared_set = set(shared)
     lines = _formatted(f'Every scenario of the set ({len(scenarios)})', shared)
     for scenario, own in zip(scenarios, rows):
-        lines += _formatted(f"Scenario '{scenario.name}'", [row for row in own if row not in shared])
+        lines += _formatted(f"Scenario '{scenario.name}'", [row for row in own if row not in shared_set])
     for broker_type in sorted({scenario.data_broker_type for scenario in scenarios}):
         lines += layer_override_lines(f"Broker '{broker_type}'", [broker_entry_section(broker_type)])
     return lines
@@ -84,6 +92,43 @@ def profile_override_lines(config: AutoTraderConfig) -> List[str]:
     name = config.config_path.name if config.config_path else config.profile_name
     return (layer_override_lines(f'Profile {name}', [((), config, config.value_layers, config.replaced_values)])
             + layer_override_lines(f"Broker '{config.broker_type}'", [broker_entry_section(config.broker_type)]))
+
+
+def config_layer_listing_lines(listing: ConfigLayerListing) -> List[str]:
+    """
+    The listing on request: every value of a configuration with the layer that set it — for a
+    scenario set first its own values, then what every scenario shares, then what each scenario
+    holds on its own.
+
+    Args:
+        listing: The configuration's listing
+
+    Returns:
+        The lines
+    """
+    if not listing.scenario_names:
+        return _formatted(listing.file, [_listing_row(row.path, row) for row in listing.rows], _LISTING_TITLE)
+    lines = _formatted(f'{listing.file}: the set', [_listing_row(row.path, row) for row in listing.rows
+                                                      if row.path[0] != 'scenarios'], _LISTING_TITLE)
+    per_scenario = [[_listing_row(row.path[2:], row) for row in listing.rows
+                     if row.path[:2] == ('scenarios', name)] for name in listing.scenario_names]
+    shared = _shared_rows(per_scenario)
+    shared_set = set(shared)
+    lines += _formatted(f'{listing.file}: every scenario of the set ({len(per_scenario)})', shared, _LISTING_TITLE)
+    for name, rows in zip(listing.scenario_names, per_scenario):
+        lines += _formatted(f"{listing.file}: scenario '{name}'", [row for row in rows if row not in shared_set],
+                            _LISTING_TITLE)
+    return lines
+
+
+def print_config_layer_listing(listing: ConfigLayerListing) -> None:
+    """
+    Print the listing on request.
+
+    Args:
+        listing: The configuration's listing
+    """
+    print('\n'.join(config_layer_listing_lines(listing)))
 
 
 def scenario_sections(scenario: SingleScenario) -> List[LayerSection]:
@@ -141,19 +186,35 @@ def _override_rows(sections: Sequence[LayerSection]) -> List[_Row]:
             value = _value_at(values, path)
             if value is _MISSING:
                 continue
-            note = (f'repeats {below.layer.words()}' if value == below.value
-                    else f'overrides {below.layer.words()} ({shown_value(below.value, _NULL_TEXT)})')
-            rows.append(('.'.join(prefix + path), shown_value(value, _NULL_TEXT), f'← {layer.words()}', note))
+            rows.append(('.'.join(prefix + path), shown_value(value, _NULL_TEXT), f'← {layer.words()}',
+                         _note(value, below)))
     return rows
 
 
-def _formatted(heading: str, rows: Sequence[_Row]) -> List[str]:
+def _shared_rows(per_scenario: Sequence[Sequence[_Row]]) -> List[_Row]:
+    """
+    The rows every scenario of a set holds alike, in the first scenario's order.
+
+    Args:
+        per_scenario: Each scenario's rows, its own path below its scenario
+
+    Returns:
+        The rows they share; none for fewer than two scenarios
+    """
+    if len(per_scenario) < 2:
+        return []
+    others = [set(rows) for rows in per_scenario[1:]]
+    return [row for row in per_scenario[0] if all(row in other for other in others)]
+
+
+def _formatted(heading: str, rows: Sequence[_Row], title: str = _AT_START_TITLE) -> List[str]:
     """
     A heading and its rows in aligned columns.
 
     Args:
         heading: What the rows belong to
         rows: The rows
+        title: The heading's mark and what the rows are, with `{heading}` where the heading goes
 
     Returns:
         The lines; empty without rows
@@ -161,9 +222,40 @@ def _formatted(heading: str, rows: Sequence[_Row]) -> List[str]:
     if not rows:
         return []
     widths = [max(len(row[column]) for row in rows) for column in range(3)]
-    return [f'🔀 {heading} — values a file layer sets over a layer below:'] + [
-        f'   {path:<{widths[0]}}  {value:<{widths[1]}}  {layer:<{widths[2]}}  {note}'
+    return [title.format(heading=heading)] + [
+        f'   {path:<{widths[0]}}  {value:<{widths[1]}}  {layer:<{widths[2]}}  {note}'.rstrip()
         for path, value, layer, note in rows]
+
+
+def _listing_row(path: ConfigPath, row: LayerListingRow) -> _Row:
+    """
+    One line of the listing on request.
+
+    Args:
+        path: The path to show — the row's own, or its part below its scenario
+        row: The listed value
+
+    Returns:
+        The line's columns; the note says what a merge step replaced, and is empty where none did
+    """
+    note = _note(row.value, row.replaced) if row.replaced is not None else ''
+    return ('.'.join(path), shown_value(row.value, _NULL_TEXT), f'← {row.layer.words()}', note)
+
+
+def _note(value: Any, below: ReplacedValue) -> str:
+    """
+    What a value says about the value a merge step replaced with it.
+
+    Args:
+        value: The value that won
+        below: The value and layer it replaced
+
+    Returns:
+        `repeats <layer>` where the two are equal, `overrides <layer> (<value>)` otherwise
+    """
+    if value == below.value:
+        return f'repeats {below.layer.words()}'
+    return f'overrides {below.layer.words()} ({shown_value(below.value, _NULL_TEXT)})'
 
 
 def _value_at(root: Any, path: ConfigPath) -> Any:

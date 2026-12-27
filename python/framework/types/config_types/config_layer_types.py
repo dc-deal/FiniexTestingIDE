@@ -15,7 +15,7 @@ configuration types import those.
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class ConfigLayer(StrEnum):
@@ -207,3 +207,37 @@ class WorkspaceTwinRead:
     layers: Optional[Tuple[ConfigLayer, ConfigLayer]]
     value_layers: Optional[ValueLayers] = None
     replaced: ReplacedValues = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LayerListingRow:
+    """
+    One value of a configuration's rendered document, with the layer that set it (#674).
+
+    Args:
+        path: The value's path in the rendered document
+        value: The value
+        layer: The layer that set it
+        replaced: The value and layer a merge step replaced there; None where no step replaced one
+    """
+    path: ConfigPath
+    value: Any
+    layer: ConfigLayer
+    replaced: Optional[ReplacedValue] = None
+
+
+@dataclass(frozen=True)
+class ConfigLayerListing:
+    """
+    Every value of one configuration file with the layer that set it, as a run of it would record
+    them (#674).
+
+    Args:
+        file: The file, as the configuration directory lists it
+        rows: Every value, in the rendered document's order
+        scenario_names: A scenario set's scenarios in their order — every one, or the one asked
+            for; empty for a profile
+    """
+    file: str
+    rows: List[LayerListingRow]
+    scenario_names: List[str] = field(default_factory=list)

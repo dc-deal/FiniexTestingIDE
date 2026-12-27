@@ -200,8 +200,9 @@ def trace_layers(
         prefix: Where the block stands in the file
         order: The block's layers, bottom up; the first is the model's default
         atomic_keys: Keys the cascade replaces entirely — each is one value
-        file_replaced: What the file's own read replaced — its workspace twin over the shipped
-            file — by the path in the whole file; kept for the block's values it names
+        file_replaced: What a merge step replaced under the file's values — the workspace twin
+            over the shipped file, or a cascade's steps — by the path in the whole file; kept for
+            the block's values it names
 
     Returns:
         A copy of the values with the layer of each, and what the file's read replaced under them

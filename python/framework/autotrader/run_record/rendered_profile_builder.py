@@ -19,7 +19,7 @@ window (#512), where it is the strategy the session ran.
 """
 
 from dataclasses import fields
-from typing import Any, Dict, FrozenSet, List
+from typing import Any, Dict, FrozenSet, List, Tuple
 
 from python.configuration.autotrader.autotrader_config_loader import PROFILE_ATOMIC_KEYS
 from python.configuration.market_config_loader import MarketConfigFileLoader
@@ -34,7 +34,12 @@ from python.framework.factory.strategy_config_renderer import (
     with_configured_type,
 )
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
-from python.framework.types.config_types.config_layer_types import SESSION_SECTION_LAYERS, ValueLayers
+from python.framework.types.config_types.config_layer_types import (
+    SESSION_SECTION_LAYERS,
+    LayeredValues,
+    ReplacedValues,
+    ValueLayers,
+)
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.utils.config_fingerprint_utils import to_plain
 from python.framework.utils.config_merge_utils import trace_layers
@@ -100,18 +105,51 @@ def render_profile_layers(config: AutoTraderConfig, rendered: Dict[str, Any]) ->
     Returns:
         The layer of each value, by its path in the document
     """
-    sections = (
-        ('blocks', config.value_layers, ()),
-        ('strategy_config', config.value_layers, ('strategy_config',)),
-        ('market_entry', MarketConfigFileLoader.get_value_layers(), ('brokers', config.broker_type)),
-    )
     layers: ValueLayers = {}
-    for section, file_layers, prefix in sections:
-        traced = trace_layers(rendered[section], file_layers, prefix, SESSION_SECTION_LAYERS[section],
-                              SECTION_ATOMIC_KEYS[section])
+    for section, traced in _traced_sections(config, rendered):
         layers.update({(section,) + path: layer for path, layer in traced.value_layers.items()})
     name_injected_types(layers, rendered['strategy_config'], ('strategy_config',))
     return layers
+
+
+def render_profile_replaced(config: AutoTraderConfig, rendered: Dict[str, Any]) -> ReplacedValues:
+    """
+    What a merge step replaced under the values of a rendered profile (#674): the profile's cascade
+    under its blocks and strategy, the market twin under the broker's entry.
+
+    Args:
+        config: The loaded profile the document was rendered from
+        rendered: The document `render_autotrader_profile` produced for it
+
+    Returns:
+        The replaced value and its layer, by the path in the document the layer map names
+    """
+    replaced: ReplacedValues = {}
+    for section, traced in _traced_sections(config, rendered):
+        replaced.update({(section,) + path: entry for path, entry in traced.replaced.items()})
+    return replaced
+
+
+def _traced_sections(config: AutoTraderConfig, rendered: Dict[str, Any]) -> List[Tuple[str, LayeredValues]]:
+    """
+    Each section of a rendered profile with the layer of its values and what a merge step replaced.
+
+    Args:
+        config: The loaded profile the document was rendered from
+        rendered: The document `render_autotrader_profile` produced for it
+
+    Returns:
+        Each section's name and its traced values
+    """
+    sections = (
+        ('blocks', config.value_layers, config.replaced_values, ()),
+        ('strategy_config', config.value_layers, config.replaced_values, ('strategy_config',)),
+        ('market_entry', MarketConfigFileLoader.get_value_layers(), MarketConfigFileLoader.get_replaced_values(),
+         ('brokers', config.broker_type)),
+    )
+    return [(section, trace_layers(rendered[section], file_layers, prefix, SESSION_SECTION_LAYERS[section],
+                                   SECTION_ATOMIC_KEYS[section], file_replaced=file_replaced))
+            for section, file_layers, file_replaced, prefix in sections]
 
 
 def assert_rendered_parameters_match(

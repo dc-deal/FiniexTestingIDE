@@ -21,7 +21,7 @@ FiniexTestingIDE provides a collection of CLI tools for the complete workflow fr
 | `bar_index_cli.py` | Bar Index Management | rebuild, status, render |
 | `run_index_cli.py` | Run Index Management | rebuild, status, prune |
 | `run_config_cli.py` | Run Config Store (#538) | list, history, show |
-| `config_directory_cli.py` | Every configuration that can start a run (#554) | list, show |
+| `config_directory_cli.py` | Every configuration that can start a run (#554) | list, show, layers |
 | `store_cli.py` | Every data store and its index (#486) | catalog, entry-members, run-footprint, rebuild |
 | `discoveries_cli.py` | Volatility Profiles, Discoveries & Data Coverage | volatility-profile, extreme-moves, data-coverage (build/show/trade-completeness/validate/status/clear), signal-coverage (validate/show), cache (rebuild-all/status) |
 | `generator_cli.py` | Block & Generator-Profile Generation | generate-blocks, generate-profile, generate-all-profiles |
@@ -919,6 +919,22 @@ The same model `GET /api/v1/directory` serves. It reads each file's raw JSON and
 loader, so it is fast (a lean CLI: no batch pipeline imported) and a file being edited shows as
 `unreadable` with its reason instead of disappearing. `show <file>` adds the scenarios and the
 runs started from the file.
+
+### 📙 Show Configuration Layers — every value and the layer that set it
+
+| | |
+|---|---|
+| **VS Code** | `📙 Show Configuration Layers` (prompts for the file) |
+| **CLI** | `python python/cli/config_directory_cli.py layers <file> [--scenario <name>]` |
+| **Purpose** | Every value of a scenario set or an AutoTrader profile, with the layer that set it and what it overrides or repeats — without a run (#674) |
+
+The values are the ones a run of the file would record, by the paths of its rendered document: a
+model's or a parameter's default reads `code default — set in no file`, and a value one file sets over
+another says what it overrides or that it repeats it. A scenario set shows its own values, then what
+every scenario shares, then what each scenario holds on its own; `--scenario` keeps one scenario. It
+loads the file through the real loader and writes nothing a run writes. A stress variant is not
+listed by the directory, so it is not offered here. What a run logs at its start is the short form:
+[What a Run Shows at Its Start](config_cascade_guide.md#-what-a-run-shows-at-its-start).
 
 ### 📙 Validate Scenario Sets
 

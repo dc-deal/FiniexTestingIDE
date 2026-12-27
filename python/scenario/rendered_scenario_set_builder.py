@@ -19,7 +19,7 @@ A record, never a schema: nothing reads it back into a run. It names no run, tim
 runs given the same configuration name the same document.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.config_file_loader import ConfigFileLoader
@@ -40,6 +40,8 @@ from python.framework.types.config_types.config_layer_types import (
     RENDERED_SET_SECTION_LAYERS,
     ConfigLayer,
     ConfigPath,
+    LayeredValues,
+    ReplacedValues,
     ValueLayers,
 )
 from python.framework.types.config_types.config_variant_types import VariantBase
@@ -191,50 +193,105 @@ def render_scenario_set_layers(
     Returns:
         The layer of each value, by its path in the document
     """
+    return _trace_rendered_set(scenarios, document, declaration_layers).value_layers
+
+
+def render_scenario_set_replaced(
+    scenarios: List[SingleScenario],
+    document: Dict[str, Any],
+    declaration_layers: ValueLayers,
+) -> ReplacedValues:
+    """
+    What a merge step replaced under the values of a rendered scenario set (#674): the workspace twin
+    of app_config under the run-level settings, each scenario's cascade under its blocks, the market
+    twin under its broker's entry and market rules.
+
+    Args:
+        scenarios: The run's scenarios, as the document was rendered from them
+        document: The document `render_scenario_set` produced for them
+        declaration_layers: Which set-wide declarations the set's file sets
+
+    Returns:
+        The replaced value and its layer, by the path in the document the layer map names
+    """
+    return _trace_rendered_set(scenarios, document, declaration_layers).replaced
+
+
+def _trace_rendered_set(
+    scenarios: List[SingleScenario],
+    document: Dict[str, Any],
+    declaration_layers: ValueLayers,
+) -> LayeredValues:
+    """
+    The layer of each value of a rendered scenario set, and what a merge step replaced under it.
+
+    Args:
+        scenarios: The run's scenarios, as the document was rendered from them
+        document: The document `render_scenario_set` produced for them
+        declaration_layers: Which set-wide declarations the set's file sets
+
+    Returns:
+        The document's values with their layers and replaced values, by their paths in it
+    """
     layers: ValueLayers = {}
+    replaced: ReplacedValues = {}
     declarations = {key: document[key] for key in SET_DECLARATIONS}
     layers.update(trace_layers(declarations, declaration_layers, (),
                                RENDERED_SET_SECTION_LAYERS['set_declarations']).value_layers)
     for section, file_prefix in _BACKTESTING_SECTIONS.items():
         traced = trace_layers(document['backtesting'][section], ConfigFileLoader.get_value_layers(), file_prefix,
-                              RENDERED_SET_SECTION_LAYERS['backtesting'])
-        layers.update({('backtesting', section) + path: layer for path, layer in traced.value_layers.items()})
+                              RENDERED_SET_SECTION_LAYERS['backtesting'],
+                              file_replaced=ConfigFileLoader.get_replaced_values())
+        _add_prefixed(layers, replaced, ('backtesting', section), traced)
     for scenario in scenarios:
         prefix = ('scenarios', scenario.name)
-        traced = _scenario_layers(scenario, document['scenarios'][scenario.name])
-        layers.update({prefix + path: layer for path, layer in traced.items()})
+        for traced_prefix, traced in _scenario_traced(scenario, document['scenarios'][scenario.name]):
+            _add_prefixed(layers, replaced, prefix + traced_prefix, traced)
         name_injected_types(layers, document['scenarios'][scenario.name]['strategy_config'],
                             prefix + ('strategy_config',))
-    return layers
+    return LayeredValues(values=document, value_layers=layers, replaced=replaced)
 
 
-def _scenario_layers(scenario: SingleScenario, section: Dict[str, Any]) -> ValueLayers:
+def _scenario_traced(scenario: SingleScenario, section: Dict[str, Any]) -> List[Tuple[ConfigPath, LayeredValues]]:
     """
-    Which layer set each value of one rendered scenario.
+    Each part of one rendered scenario with the layer of its values and what a merge step replaced.
 
     Args:
         scenario: The scenario, cascaded
         section: Its section of the rendered document
 
     Returns:
-        The layer of each value, by its path in the section
+        Each part's path in the section and its traced values
     """
-    layers: ValueLayers = {}
     fields = {key: value for key, value in section.items()
               if key not in BACKTEST_BLOCK_LAYERS and key not in _MARKET_SECTIONS}
-    layers.update(trace_layers(fields, scenario.field_layers, (),
-                               RENDERED_SET_SECTION_LAYERS['scenario_fields']).value_layers)
+    parts: List[Tuple[ConfigPath, LayeredValues]] = [
+        ((), trace_layers(fields, scenario.field_layers, (), RENDERED_SET_SECTION_LAYERS['scenario_fields']))]
     for block, order in BACKTEST_BLOCK_LAYERS.items():
-        traced = trace_layers(section[block], scenario.value_layers.get(block, {}), (), order,
-                              ScenarioCascade.ATOMIC_KEYS)
-        layers.update({(block,) + path: layer for path, layer in traced.value_layers.items()})
+        parts.append(((block,), trace_layers(section[block], scenario.value_layers.get(block, {}), (), order,
+                                             ScenarioCascade.ATOMIC_KEYS,
+                                             file_replaced=scenario.replaced_values.get(block, {}))))
     market_type = MarketConfigManager().get_market_type(scenario.data_broker_type).value
     market_prefixes: Dict[str, ConfigPath] = {
         'market_entry': ('brokers', scenario.data_broker_type),
         'market_rules': ('market_rules', market_type),
     }
     for market_section, file_prefix in market_prefixes.items():
-        traced = trace_layers(section[market_section], MarketConfigFileLoader.get_value_layers(), file_prefix,
-                              RENDERED_SET_SECTION_LAYERS[market_section])
-        layers.update({(market_section,) + path: layer for path, layer in traced.value_layers.items()})
-    return layers
+        parts.append(((market_section,), trace_layers(
+            section[market_section], MarketConfigFileLoader.get_value_layers(), file_prefix,
+            RENDERED_SET_SECTION_LAYERS[market_section], file_replaced=MarketConfigFileLoader.get_replaced_values())))
+    return parts
+
+
+def _add_prefixed(layers: ValueLayers, replaced: ReplacedValues, prefix: ConfigPath, traced: LayeredValues) -> None:
+    """
+    Add one traced part's layers and replaced values under its path in the document.
+
+    Args:
+        layers: The document's layer map, updated in place
+        replaced: The document's replaced values, updated in place
+        prefix: The part's path in the document
+        traced: The part, traced
+    """
+    layers.update({prefix + path: layer for path, layer in traced.value_layers.items()})
+    replaced.update({prefix + path: entry for path, entry in traced.replaced.items()})

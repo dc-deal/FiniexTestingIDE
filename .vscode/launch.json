@@ -41,6 +41,22 @@
             }
         },
         {
+            "name": "📙 Show Configuration Layers",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/config_directory_cli.py",
+            "args": [
+                "layers",
+                "${input:configLayersFile}"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "01_runs_simulation",
+                "order": 2
+            }
+        },
+        {
             "name": "📙 Validate Scenario Sets",
             "type": "debugpy",
             "request": "launch",
@@ -52,7 +68,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 2
+                "order": 3
             }
         },
         // 📡 SIGNAL feature demo: forex_macro_sentiment on mt5/EURUSD. The window straddles the
@@ -72,7 +88,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 3
+                "order": 4
             }
         },
         // 📡 SIGNAL on REAL collected data — both planes real on both markets: live-collected
@@ -92,7 +108,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 4
+                "order": 5
             }
         },
         {
@@ -108,7 +124,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 5
+                "order": 6
             }
         },
         {
@@ -126,7 +142,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 6
+                "order": 7
             }
         },
         {
@@ -144,7 +160,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 7
+                "order": 8
             }
         },
         {
@@ -160,7 +176,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 8
+                "order": 9
             }
         },
         {
@@ -176,7 +192,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 9
+                "order": 10
             }
         },
         {
@@ -192,7 +208,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 10
+                "order": 11
             }
         },
         {
@@ -208,7 +224,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 11
+                "order": 12
             }
         },
         {
@@ -224,7 +240,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 12
+                "order": 13
             }
         },
         {
@@ -240,7 +256,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 13
+                "order": 14
             }
         },
         {
@@ -256,7 +272,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 14
+                "order": 15
             }
         },
         {
@@ -272,7 +288,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 15
+                "order": 16
             }
         },
         {
@@ -288,7 +304,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 16
+                "order": 17
             }
         },
         {
@@ -304,7 +320,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 17
+                "order": 18
             }
         },
         {
@@ -320,7 +336,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 18
+                "order": 19
             }
         },
         {
@@ -336,7 +352,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 19
+                "order": 20
             }
         },
         {
@@ -354,7 +370,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "01_runs_simulation",
-                "order": 20
+                "order": 21
             }
         },
         // ====================================================
@@ -5066,6 +5082,12 @@
         }
     ],
     "inputs": [
+        {
+            "id": "configLayersFile",
+            "type": "promptString",
+            "description": "Scenario set or AutoTrader profile, as config_directory_cli.py list names it",
+            "default": "backtesting_validation_test.json"
+        },
         {
             "id": "behaviourScenarioSet",
             "type": "promptString",

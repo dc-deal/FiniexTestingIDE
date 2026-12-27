@@ -8,6 +8,9 @@ session is worse than no record, so the session refuses to start.
 
 RecordedScenarioRefusedError: a backtest of a session's window cannot be built from what the
 session recorded (#512) — a value the backtest cannot reproduce, or a document that lacks a block.
+
+ConfigLayerListingRefusedError: a configuration file's values cannot be listed with their layers
+(#674) — the directory does not list the file or cannot read it, or the set holds no such scenario.
 """
 
 from python.framework.exceptions.finiex_error import FiniexError
@@ -28,3 +31,7 @@ class RenderedConfigMismatchError(FiniexError, RuntimeError):
 
 class RecordedScenarioRefusedError(FiniexError, ValueError):
     """A backtest cannot be built from a session's recorded configuration as it stands."""
+
+
+class ConfigLayerListingRefusedError(FiniexError, ValueError):
+    """A configuration file's values cannot be listed with their layers, for a reason it names."""
