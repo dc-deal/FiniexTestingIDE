@@ -57,10 +57,11 @@ _TWIN_READS_WITHOUT_LAYERS: Set[Tuple[str, str]] = {
     ('configuration/test_config_loader.py', 'TestConfigLoader._load'),
 }
 
-# The cascade's methods, one per block, and the AutoTrader loader's merge
+# The cascade's methods, one per block, and the AutoTrader profile's cascade, whose functions stand
+# in the order of the layers they lay
 _CASCADE_MODULE = 'configuration/cascade/backtest_cascade.py'
 _CASCADE_CLASS = 'BacktestCascade'
-_AUTOTRADER_LOADER = ('configuration/autotrader/autotrader_config_loader.py', 'load_autotrader_config')
+_AUTOTRADER_CASCADE = 'configuration/cascade/autotrader_cascade.py'
 
 # Every layer's value: a run's frozen layers document and a carry-over check's origins store them,
 # so they never move (#674)
@@ -367,15 +368,14 @@ class TestTheStepsFollowTheirOrder:
             f'{scope} names {[layer.name for layer in named]}; its block\'s layers are '
             f'{" → ".join(layer.name for layer in order)}')
 
-    def test_the_autotrader_loader_lays_its_layers_in_order(self):
-        module, scope = _AUTOTRADER_LOADER
+    def test_the_autotrader_cascade_lays_its_layers_in_order(self):
         steps = [(call.line, layer) for call, layer in _layer_steps() + _declared_writer_calls()
-                 if call.module == module and call.scope == scope]
+                 if call.module == _AUTOTRADER_CASCADE]
         named = [layer for _, layer in sorted(steps)]
-        assert ConfigLayer.PROFILE in named and ConfigLayer.RESOLVED in named
+        assert {ConfigLayer.PROFILE, ConfigLayer.RESOLVED, ConfigLayer.COMMAND_LINE} <= set(named)
         positions = [AUTOTRADER_LAYERS.index(layer) for layer in named]
         assert positions == sorted(positions), (
-            f'the loader names {[layer.name for layer in named]}; the AutoTrader layers are '
+            f'the cascade names {[layer.name for layer in named]}; the AutoTrader layers are '
             f'{" → ".join(layer.name for layer in AUTOTRADER_LAYERS)}')
 
     @pytest.mark.parametrize('block', sorted(BACKTEST_BLOCK_LAYERS))

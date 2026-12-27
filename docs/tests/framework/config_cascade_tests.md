@@ -367,15 +367,15 @@ explainable while every merge step says which layer it lays (#674). The danger i
 past the declaration — a direct `deep_merge`, a layer named out of order, a new layer nobody lays.
 The test reads the source of `python/` with `ast` and holds it to the lists; it runs no loader. Two
 lists in the test name the exceptions with their reasons, and both may only shrink: the steps that
-lay a layer without the merge walk (a component's parameter defaults, the AutoTrader loader's
-blocks), and the twin reads of files that are no layer of a run's configuration.
+lay a layer without the merge walk (a component's parameter defaults), and the twin reads of files
+that are no layer of a run's configuration.
 
 | Group | What it pins |
 |------|-------------|
 | `TestTheWalk` | the walk found a call of every step that names a layer (`base_layer`, `merge_layer`, `fill_layer`, `record_layer`), twin reads with and without layers, and the declared writers, so no check passes on nothing |
 | `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge walk and once by the twin reader; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
 | `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; every layer has words of its own; a twin read's layers are file layers, and the bottom of every pipeline's order, what the start resolves and a flag are not |
-| `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader loader in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
+| `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader profile's cascade in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
 | `TestTheWorkspaceLayers` | `is_workspace()` holds exactly the layers a twin read lays, and no shipped file reads as one |
 
 ## `test_replaced_values.py` — what each merge step replaced

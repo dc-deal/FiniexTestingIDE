@@ -187,10 +187,12 @@ python/framework/autotrader/
     kraken_tick_message_parser.py  WS JSON → TickData parser (#232)
     tick_source_setup.py         Builds the profile's tick source and starts its feeder thread
 python/configuration/autotrader/
-  autotrader_config_loader.py          JSON → AutoTraderConfig
+  autotrader_config_loader.py          JSON → AutoTraderConfig (reads, checks, builds)
   abstract_broker_config_fetcher.py    ABC for venue config fetchers
   broker_config_fetcher_factory.py     Picks the venue's config fetcher
   kraken_config_fetcher.py             Kraken REST API fetch (symbol specs + balance)
+python/configuration/cascade/
+  autotrader_cascade.py                The profile's layers: app defaults, profile, mock switches, flags
 
 python/framework/types/autotrader_types/
   autotrader_config_types.py     AutoTraderConfig, DisplayConfig, sub-configs

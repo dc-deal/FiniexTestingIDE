@@ -46,6 +46,28 @@ class AdapterType(StrEnum):
     LIVE = 'live'
 
 
+@dataclass(frozen=True)
+class ResolvedStartSwitches:
+    """
+    The switches the start works out for an adapter rather than reads from one place (#674): a mock
+    adapter turns off what only a venue can feed, unless the profile sets it.
+
+    Args:
+        drift_audit: Whether the drift audit runs
+        reconciliation: Whether the reconciler runs
+        api_monitor: Whether the API monitor runs
+        state_persistence: Whether the session's state is persisted
+        telegram: Whether the Telegram alerts are sent
+        liveness: Whether the liveness ping is sent
+    """
+    drift_audit: bool
+    reconciliation: bool
+    api_monitor: bool
+    state_persistence: bool
+    telegram: bool
+    liveness: bool
+
+
 @dataclass
 class DeploymentConfig:
     """

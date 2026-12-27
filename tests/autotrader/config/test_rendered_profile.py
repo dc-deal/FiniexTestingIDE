@@ -15,10 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from python.configuration.autotrader.autotrader_config_loader import (
-    apply_command_line_overrides,
-    load_autotrader_config,
-)
+from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.cascade.autotrader_cascade import apply_command_line_overrides
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.autotrader import autotrader_main as autotrader_main_module
 from python.framework.autotrader.autotrader_main import AutotraderMain

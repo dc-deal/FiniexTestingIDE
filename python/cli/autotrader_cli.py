@@ -10,10 +10,8 @@ import argparse
 import sys
 import traceback
 
-from python.configuration.autotrader.autotrader_config_loader import (
-    apply_command_line_overrides,
-    load_autotrader_config,
-)
+from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.cascade.autotrader_cascade import apply_command_line_overrides
 from python.framework.autotrader.autotrader_main import AutotraderMain
 from python.framework.exceptions.data_home_errors import DirectoryCreationDeniedError
 from python.framework.exceptions.host_identity_errors import HostIdentityError

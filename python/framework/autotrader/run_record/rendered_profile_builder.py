@@ -21,7 +21,7 @@ window (#512), where it is the strategy the session ran.
 from dataclasses import fields
 from typing import Any, Dict, FrozenSet, List, Tuple
 
-from python.configuration.autotrader.autotrader_config_loader import PROFILE_ATOMIC_KEYS
+from python.configuration.cascade.autotrader_cascade import PROFILE_ATOMIC_KEYS
 from python.configuration.cascade.config_merge_walk import trace_layers
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.market_config_manager import MarketConfigManager

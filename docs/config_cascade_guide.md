@@ -344,9 +344,10 @@ and fails on a merge step that names no layer, on a layer no step lays, and on a
 that lays its layers out of its block's order.
 
 The steps and the one walk behind them live in `python/configuration/cascade/config_merge_walk.py`,
-beside the backtest's cascade (`backtest_cascade.py`, one merge method per block); the checks every
-loader needs with or without a cascade — unknown keys, types, documentation keys — stay in
-`python/framework/utils/config_check_utils.py`.
+beside the backtest's cascade (`backtest_cascade.py`, one merge method per block) and the AutoTrader
+profile's (`autotrader_cascade.py`: the merge, what a mock adapter turns off, and the start's flags);
+the checks every loader needs with or without a cascade — unknown keys, types, documentation keys —
+stay in `python/framework/utils/config_check_utils.py`.
 
 ### Which layer set each value
 

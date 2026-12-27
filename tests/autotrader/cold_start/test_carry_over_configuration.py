@@ -21,10 +21,8 @@ from typing import Any, Callable, Dict, Optional
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.autotrader.autotrader_config_loader import (
-    apply_command_line_overrides,
-    load_autotrader_config,
-)
+from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.cascade.autotrader_cascade import apply_command_line_overrides
 from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.market_config_loader import MarketConfigFileLoader
@@ -310,6 +308,7 @@ class TestWhereAValueComesFrom:
             monkeypatch.setattr(loader, '_config_path', str(tmp_path / name))
             monkeypatch.setattr(loader, '_config', None)
             monkeypatch.setattr(loader, '_value_layers', {})
+            monkeypatch.setattr(loader, '_replaced_values', {})
 
         profile = json.loads(Path(PROFILE).read_text())
         del profile['strategy_config']['decision_logic_config']['rsi_overbought']
