@@ -1,16 +1,17 @@
 """
-FiniexTestingIDE - Scenario Configuration Cascade System
-Deep merging utility for multi-level config inheritance
+FiniexTestingIDE - Backtest Configuration Cascade (#674)
+Deep merging utility for multi-level config inheritance: a scenario's blocks over its set's global
+block over the app's defaults, each step laying a named layer through the merge walk
 """
 
 import copy
 from typing import Any, Dict
 
+from python.configuration.cascade.config_merge_walk import base_layer, merge_layer
 from python.framework.types.config_types.config_layer_types import ConfigLayer, LayeredValues
-from python.framework.utils.config_merge_utils import base_layer, merge_layer
 
 
-class ScenarioCascade:
+class BacktestCascade:
     """
     Handles deep merging of configuration dictionaries across multiple levels.
 
@@ -56,12 +57,12 @@ class ScenarioCascade:
         # Merge global config (overrides app defaults)
         if global_config:
             result = merge_layer(result, global_config, ConfigLayer.SCENARIO_SET_GLOBAL,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         # Merge scenario config (overrides everything)
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         return result
 
@@ -80,11 +81,11 @@ class ScenarioCascade:
         Returns:
             Merged strategy_config with scenario taking precedence, and the layer of each value
         """
-        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         return result
 
@@ -113,12 +114,12 @@ class ScenarioCascade:
         # Merge global config (overrides app defaults)
         if global_config:
             result = merge_layer(result, global_config, ConfigLayer.SCENARIO_SET_GLOBAL,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         # Merge scenario config (overrides everything)
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         return result
 
@@ -137,11 +138,11 @@ class ScenarioCascade:
         Returns:
             Merged order_guard_config with scenario taking precedence, and the layer of each value
         """
-        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         return result
 
@@ -160,11 +161,11 @@ class ScenarioCascade:
         Returns:
             Merged stress_test_config with scenario taking precedence, and the layer of each value
         """
-        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+        result = base_layer(global_config, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         if scenario_config:
             result = merge_layer(result, scenario_config, ConfigLayer.SCENARIO,
-                                 atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+                                 atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
         return result
 
@@ -181,7 +182,7 @@ class ScenarioCascade:
         Returns:
             The block with the variant taking precedence, and the layer of each value
         """
-        return merge_layer(block, variant_block, ConfigLayer.VARIANT, atomic_keys=ScenarioCascade.ATOMIC_KEYS)
+        return merge_layer(block, variant_block, ConfigLayer.VARIANT, atomic_keys=BacktestCascade.ATOMIC_KEYS)
 
     # Keys that are replaced entirely during merge, never deep-merged.
     # balances: a scenario's balances dict must replace the parent level,

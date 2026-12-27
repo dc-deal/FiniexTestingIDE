@@ -22,6 +22,8 @@ runs given the same configuration name the same document.
 from typing import Any, Dict, List, Optional, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.config_merge_walk import fill_layer, trace_layers
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.market_config_manager import MarketConfigManager
@@ -52,8 +54,6 @@ from python.framework.types.scenario_types.scenario_set_types import SingleScena
 from python.framework.types.trading_env_types.order_types import OrderFeature
 from python.framework.types.trading_env_types.stress_test_types import StressTestConfig
 from python.framework.utils.config_fingerprint_utils import to_plain
-from python.framework.utils.config_merge_utils import fill_layer, trace_layers
-from python.scenario.scenario_cascade import ScenarioCascade
 
 
 def render_scenario_set(
@@ -269,7 +269,7 @@ def _scenario_traced(scenario: SingleScenario, section: Dict[str, Any]) -> List[
         ((), trace_layers(fields, scenario.field_layers, (), RENDERED_SET_SECTION_LAYERS['scenario_fields']))]
     for block, order in BACKTEST_BLOCK_LAYERS.items():
         parts.append(((block,), trace_layers(section[block], scenario.value_layers.get(block, {}), (), order,
-                                             ScenarioCascade.ATOMIC_KEYS,
+                                             BacktestCascade.ATOMIC_KEYS,
                                              file_replaced=scenario.replaced_values.get(block, {}))))
     market_type = MarketConfigManager().get_market_type(scenario.data_broker_type).value
     market_prefixes: Dict[str, ConfigPath] = {

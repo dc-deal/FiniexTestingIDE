@@ -10,10 +10,10 @@ gets a unique run directory (and ledger fragment).
 import copy
 from typing import Any, Dict
 
+from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.config_merge_walk import record_layer
 from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.scenario_types.scenario_set_types import LoadedScenarioConfig
-from python.framework.utils.config_merge_utils import record_layer
-from python.scenario.scenario_cascade import ScenarioCascade
 
 
 def set_by_path(target: Dict[str, Any], dotted_path: str, value: Any) -> None:
@@ -57,6 +57,6 @@ def apply_overrides(
             set_by_path(scenario.strategy_config, dotted_path, value)
             # The grid is the sweep's variant layer, above everything the base set holds
             record_layer(scenario.value_layers['strategy_config'], tuple(dotted_path.split('.')), value,
-                         ConfigLayer.VARIANT, atomic_keys=ScenarioCascade.ATOMIC_KEYS,
+                         ConfigLayer.VARIANT, atomic_keys=BacktestCascade.ATOMIC_KEYS,
                          replaced=scenario.replaced_values.setdefault('strategy_config', {}))
     return cfg

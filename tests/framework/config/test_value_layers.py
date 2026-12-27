@@ -14,6 +14,14 @@ from typing import Any, Dict, List
 
 import pytest
 
+from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.config_merge_walk import (
+    base_layer,
+    deep_merge,
+    merge_layer,
+    record_layer,
+    trace_layers,
+)
 from python.framework.constants.scenario_set_constants import VARIANT_MARKER
 from python.framework.optimization.parameter_override import apply_overrides
 from python.framework.types.config_types.config_layer_types import (
@@ -26,20 +34,12 @@ from python.framework.types.market_types.market_volatility_profile_types import 
 from python.framework.types.scenario_types.scenario_generator_types import GenerationStrategy
 from python.framework.types.scenario_types.scenario_set_types import LoadedScenarioConfig, SingleScenario
 from python.framework.types.scenario_types.window_set_types import GeneratedWindow, WindowSet
-from python.framework.utils.config_merge_utils import (
-    base_layer,
-    deep_merge,
-    merge_layer,
-    record_layer,
-    trace_layers,
-)
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
-from python.scenario.scenario_cascade import ScenarioCascade
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SETS = _ROOT / 'configs' / 'scenario_sets'
-_ATOMIC = ScenarioCascade.ATOMIC_KEYS
+_ATOMIC = BacktestCascade.ATOMIC_KEYS
 _BASE = 'backtesting/config_variant_base_test.json'
 _VARIANT = 'tests/fixtures/config_variants/config_variant_base_test_rejecting.json'
 
@@ -321,7 +321,7 @@ class TestEveryLoadedScenarioCarriesItsLayers:
 
     def test_the_cascade_hands_back_a_block_the_caller_owns(self):
         defaults = LayeredValues(values={'a': {'b': 1}}, value_layers={('a', 'b'): ConfigLayer.APP_CONFIG})
-        merged = ScenarioCascade.merge_execution_config(defaults, {}, {})
+        merged = BacktestCascade.merge_execution_config(defaults, {}, {})
         merged.values['a']['b'] = 2
         merged.value_layers[('a', 'b')] = ConfigLayer.SCENARIO
         assert defaults.values == {'a': {'b': 1}}

@@ -22,6 +22,7 @@ from dataclasses import fields
 from typing import Any, Dict, FrozenSet, List, Tuple
 
 from python.configuration.autotrader.autotrader_config_loader import PROFILE_ATOMIC_KEYS
+from python.configuration.cascade.config_merge_walk import trace_layers
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.decision_logic.abstract_decision_logic import AbstractDecisionLogic
@@ -42,7 +43,6 @@ from python.framework.types.config_types.config_layer_types import (
 )
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.utils.config_fingerprint_utils import to_plain
-from python.framework.utils.config_merge_utils import trace_layers
 from python.framework.workers.abstract_worker import AbstractWorker
 
 # Fields the document carries elsewhere or not at all: where the profile sits on disk and which

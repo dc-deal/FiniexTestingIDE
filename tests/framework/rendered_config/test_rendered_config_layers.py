@@ -13,6 +13,7 @@ from typing import Any, Dict, Set, Tuple
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.cascade.backtest_cascade import BacktestCascade
 from python.configuration.optimization_config_loader import OptimizationConfigLoader
 from python.framework.optimization.grid_expander import expand_grid
 from python.framework.optimization.parameter_override import apply_overrides
@@ -37,7 +38,6 @@ from python.scenario.rendered_scenario_set_builder import (
     render_scenario_set,
     render_scenario_set_layers,
 )
-from python.scenario.scenario_cascade import ScenarioCascade
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 from python.scenario.scenario_set import ScenarioSet
 
@@ -102,7 +102,7 @@ def _document_leaves(document: Dict[str, Any]) -> Set[Tuple[str, ...]]:
             continue
         for name, section in value.items():
             for block, block_value in section.items():
-                atomic = ScenarioCascade.ATOMIC_KEYS if block in BACKTEST_BLOCK_LAYERS else set()
+                atomic = BacktestCascade.ATOMIC_KEYS if block in BACKTEST_BLOCK_LAYERS else set()
                 leaves |= _leaves(block_value, ('scenarios', name, block), atomic)
     return leaves
 

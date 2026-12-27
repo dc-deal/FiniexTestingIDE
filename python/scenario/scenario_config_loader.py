@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.config_merge_walk import record_layer
 from python.framework.bars.warmup_record_reader import read_warmup_record
 from python.framework.config_directory.config_directory_discovery import is_user_owned
 from python.framework.constants.scenario_set_constants import (
@@ -52,7 +54,6 @@ from python.framework.types.trading_env_types.stress_test_types import StressTes
 from python.framework.utils.config_merge_utils import (
     allowlist_from,
     check_unknown_keys,
-    record_layer,
     validate_merged_config,
 )
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
@@ -65,7 +66,6 @@ from python.framework.validators.config_variant_validator import (
     resolve_variant_base,
 )
 from python.scenario.generator.window_materializer import WindowMaterializer
-from python.scenario.scenario_cascade import ScenarioCascade
 from python.scenario.scenario_set_freezer import freeze_named_set
 from python.scenario.scenario_set_resolver import resolve_scenario_set_path
 
@@ -332,16 +332,16 @@ class ScenarioConfigLoader:
             check_unknown_keys(f'scenario[{_scenario_name}].stress_test_config',     scenario_data.get('stress_test_config', {}),     _KNOWN_STRESS_TEST_KEYS)
 
             # Get app-level execution defaults (3-level cascade base)
-            app_execution_defaults = app_config.get_scenario_execution_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
+            app_execution_defaults = app_config.get_scenario_execution_defaults_layered(BacktestCascade.ATOMIC_KEYS)
 
             # Deep merge strategy config (2-level: global → scenario)
-            scenario_strategy = ScenarioCascade.merge_strategy_config(
+            scenario_strategy = BacktestCascade.merge_strategy_config(
                 global_strategy,
                 scenario_data.get('strategy_config', {})
             )
 
             # Deep merge execution config (3-level: app → global → scenario)
-            scenario_execution = ScenarioCascade.merge_execution_config(
+            scenario_execution = BacktestCascade.merge_execution_config(
                 app_execution_defaults,
                 global_execution,
                 scenario_data.get('execution_config', {})
@@ -349,8 +349,8 @@ class ScenarioConfigLoader:
             validate_merged_config(DefaultScenarioExecutionConfig, scenario_execution.values, f'execution_config[{_scenario_name}]')
 
             # Deep merge trade_simulator_config (3-level: app → global → scenario)
-            app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
-            scenario_trade_simulator = ScenarioCascade.merge_trade_simulator_config(
+            app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(BacktestCascade.ATOMIC_KEYS)
+            scenario_trade_simulator = BacktestCascade.merge_trade_simulator_config(
                 app_trade_simulator_defaults,
                 global_trade_simulator,
                 scenario_data.get('trade_simulator_config', {})
@@ -358,13 +358,13 @@ class ScenarioConfigLoader:
             validate_merged_config(TradeSimulatorDefaults, scenario_trade_simulator.values, f'trade_simulator_config[{_scenario_name}]')
 
             # Deep merge stress_test_config (2-level: global → scenario)
-            scenario_stress_test = ScenarioCascade.merge_stress_test_config(
+            scenario_stress_test = BacktestCascade.merge_stress_test_config(
                 global_stress_test,
                 scenario_data.get('stress_test_config', {})
             )
 
             # Deep merge order_guard config (2-level: global → scenario)
-            scenario_order_guard = ScenarioCascade.merge_order_guard_config(
+            scenario_order_guard = BacktestCascade.merge_order_guard_config(
                 global_order_guard,
                 scenario_data.get('order_guard', {})
             )
@@ -514,7 +514,7 @@ class ScenarioConfigLoader:
         loaded = self.load_config(str(base_path))
         frozen = freeze_named_set(loaded)
         for scenario in loaded.scenarios:
-            stress_test = ScenarioCascade.apply_variant(
+            stress_test = BacktestCascade.apply_variant(
                 LayeredValues(values=scenario.stress_test_config or {},
                               value_layers=scenario.value_layers['stress_test_config'],
                               replaced=scenario.replaced_values.get('stress_test_config', {})),
@@ -589,19 +589,19 @@ class ScenarioConfigLoader:
 
         # App-level defaults for 3-tier cascade
         app_config = AppConfigManager()
-        app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
-        app_execution_defaults = app_config.get_scenario_execution_defaults_layered(ScenarioCascade.ATOMIC_KEYS)
+        app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(BacktestCascade.ATOMIC_KEYS)
+        app_execution_defaults = app_config.get_scenario_execution_defaults_layered(BacktestCascade.ATOMIC_KEYS)
 
         # Merge execution_config: app_defaults → global, the same base layer a scenario set's
         # scenarios get — without it a profile run never saw an override of the app's defaults
-        merged_execution = ScenarioCascade.merge_execution_config(
+        merged_execution = BacktestCascade.merge_execution_config(
             app_execution_defaults,
             global_execution,
             {}  # No per-scenario overrides in profile mode
         )
 
         # Merge trade_simulator_config: app_defaults → global (no per-scenario in profile mode)
-        merged_trade_simulator = ScenarioCascade.merge_trade_simulator_config(
+        merged_trade_simulator = BacktestCascade.merge_trade_simulator_config(
             app_trade_simulator_defaults,
             global_trade_simulator,
             {}  # No per-scenario overrides in profile mode
@@ -619,9 +619,9 @@ class ScenarioConfigLoader:
         materializer = WindowMaterializer()
 
         # No per-scenario level in profile mode: each block is its global layer
-        merged_strategy = ScenarioCascade.merge_strategy_config(global_strategy, {})
-        merged_stress_test = ScenarioCascade.merge_stress_test_config(global_stress_test, {})
-        merged_order_guard = ScenarioCascade.merge_order_guard_config(global_order_guard, {})
+        merged_strategy = BacktestCascade.merge_strategy_config(global_strategy, {})
+        merged_stress_test = BacktestCascade.merge_stress_test_config(global_stress_test, {})
+        merged_order_guard = BacktestCascade.merge_order_guard_config(global_order_guard, {})
 
         for window_set in window_sets:
             set_scenarios = materializer.to_single_scenarios(

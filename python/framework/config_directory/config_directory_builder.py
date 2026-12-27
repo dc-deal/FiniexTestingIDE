@@ -9,7 +9,7 @@ is broken for minutes at a time. So this reads what a file DECLARES and says so 
 `readable` or `unreadable`, never "valid". Validation stays where it has always been, at run start.
 
 The one rule it shares with the loader is the per-scenario strategy cascade, and it is shared by
-calling the loader's own `ScenarioCascade.merge_strategy_config` rather than by restating it — so
+calling the loader's own `BacktestCascade.merge_strategy_config` rather than by restating it — so
 the decision logic and the workers a row names are the ones a run would resolve.
 """
 
@@ -18,19 +18,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from python.configuration.cascade.backtest_cascade import BacktestCascade
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.constants.scenario_set_constants import VARIANT_KIND_KEY, VARIANT_MARKER
 from python.framework.types.api.directory_types import DirectoryRow, DirectoryScenario
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
-from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.types.config_directory_types import (
     ConfigKind,
     ConfigOrigin,
     ConfigReadStatus,
     DiscoveredConfigFile,
 )
+from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
-from python.scenario.scenario_cascade import ScenarioCascade
 
 # The key that makes a JSON file a scenario set — the one the scenario-set finder always used.
 SCENARIO_SET_MARKER = 'scenario_set_name'
@@ -335,7 +335,7 @@ def _merged_strategy(global_strategy: Dict[str, Any], scenario: Dict[str, Any]) 
     if not isinstance(override, dict):
         raise ConfigFileUnreadable(f"scenario '{scenario.get('scenario_name')}': `strategy_config` is "
                                    f'not an object')
-    return ScenarioCascade.merge_strategy_config(global_strategy, override).values
+    return BacktestCascade.merge_strategy_config(global_strategy, override).values
 
 
 def _worker_types(strategy: Dict[str, Any]) -> List[str]:

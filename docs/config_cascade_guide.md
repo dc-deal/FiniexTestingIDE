@@ -343,6 +343,11 @@ a merge, such as a sweep's grid value. `tests/framework/config/test_config_layer
 and fails on a merge step that names no layer, on a layer no step lays, and on a cascade method
 that lays its layers out of its block's order.
 
+The steps and the one walk behind them live in `python/configuration/cascade/config_merge_walk.py`,
+beside the backtest's cascade (`backtest_cascade.py`, one merge method per block); the checks every
+loader needs with or without a cascade — unknown keys, types, documentation keys — stay in
+`python/framework/utils/config_merge_utils.py`.
+
 ### Which layer set each value
 
 The backtest cascade records, for every value of the five blocks above, the layer that set it. A

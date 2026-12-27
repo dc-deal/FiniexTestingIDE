@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from python.configuration.cascade.backtest_cascade import BacktestCascade
 from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.store.run_config_index import FROZEN_SUBDIR, RunConfigIndex
 from python.framework.types.run_config_types import (
@@ -38,7 +39,6 @@ from python.framework.types.store_types import StoreId
 from python.framework.utils.atomic_file_utils import write_text_atomic
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
 from python.framework.utils.file_utils import create_directory
-from python.scenario.scenario_cascade import ScenarioCascade
 
 # The keys that decide WHICH DATA a scenario runs, as opposed to what the algo decides with it.
 # Kept here rather than inferred, because a reader has to know the difference to read a history
@@ -335,7 +335,7 @@ def param_hash_of(raw: Dict[str, Any]) -> str:
 
     base = raw.get('global', {}).get('strategy_config') or raw.get('strategy_config') or {}
     per = sorted(generate_config_fingerprint(
-                     ScenarioCascade.merge_strategy_config(base, s.get('strategy_config') or {}).values)
+                     BacktestCascade.merge_strategy_config(base, s.get('strategy_config') or {}).values)
                  for s in scenarios if isinstance(s, dict) and s.get('enabled', True))
     if not per:
         return generate_config_fingerprint(base)

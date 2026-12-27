@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, FrozenSet, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.cascade.config_merge_walk import merge_layer, record_layer
 from python.framework.config_directory.config_directory_discovery import is_user_owned
 from python.framework.types.autotrader_types.autotrader_config_types import (
     AdapterType,
@@ -45,8 +46,6 @@ from python.framework.types.config_types.scenario_settings_config_types import (
 from python.framework.utils.config_merge_utils import (
     allowlist_from,
     check_unknown_keys,
-    merge_layer,
-    record_layer,
     without_meta_keys,
 )
 from python.framework.utils.declared_purpose_utils import read_declared_purpose

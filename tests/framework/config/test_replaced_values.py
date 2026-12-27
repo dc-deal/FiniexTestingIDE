@@ -12,23 +12,23 @@ import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
-from python.configuration.workspace_twin_reader import read_with_workspace_twin
-from python.framework.optimization.parameter_override import apply_overrides
-from python.framework.types.config_types.config_layer_types import ConfigLayer, ReplacedValue
-from python.framework.utils.config_merge_utils import (
+from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.config_merge_walk import (
     base_layer,
     deep_merge,
     merge_layer,
     record_layer,
     trace_layers,
 )
-from python.scenario.scenario_cascade import ScenarioCascade
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
+from python.framework.optimization.parameter_override import apply_overrides
+from python.framework.types.config_types.config_layer_types import ConfigLayer, ReplacedValue
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SETS = sorted((_ROOT / 'configs' / 'scenario_sets').rglob('*.json'))
 _PROFILES = sorted((_ROOT / 'configs' / 'autotrader_profiles').rglob('*.json'))
-_ATOMIC = ScenarioCascade.ATOMIC_KEYS
+_ATOMIC = BacktestCascade.ATOMIC_KEYS
 
 
 def _write(path: Path, content: Dict[str, Any]) -> Path:

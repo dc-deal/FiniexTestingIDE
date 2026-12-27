@@ -2,7 +2,7 @@
 FiniexTestingIDE - deep_merge list_merge_keys Tests
 
 Unit coverage for the list-merge-by-identifier feature added to
-python/framework/utils/config_merge_utils.py::deep_merge.
+python/configuration/cascade/config_merge_walk.py::deep_merge.
 
 Scope: drives deep_merge() directly with in-memory dicts — no JSON fixtures,
 no loaders involved. Companion to test_execution_config_cascade.py, which
@@ -11,7 +11,7 @@ covers the scenario cascade end-to-end.
 
 import pytest
 
-from python.framework.utils.config_merge_utils import deep_merge
+from python.configuration.cascade.config_merge_walk import deep_merge
 
 
 class TestDeepMergeListMergeKeys:

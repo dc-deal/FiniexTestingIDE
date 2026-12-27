@@ -35,7 +35,7 @@ These configs follow the merge pattern. Each has a base in `configs/` and an opt
 
 ### Merge rules
 
-Implemented in [`python/framework/utils/config_merge_utils.py`](../python/framework/utils/config_merge_utils.py) by `deep_merge()`.
+Implemented in [`python/configuration/cascade/config_merge_walk.py`](../python/configuration/cascade/config_merge_walk.py) by `deep_merge()`.
 
 **1. Dicts are merged recursively.**
 Override only the keys you want to change — the rest stays at the base value.

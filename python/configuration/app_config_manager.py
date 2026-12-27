@@ -6,6 +6,7 @@ Centralized app config management
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
+from python.configuration.cascade.config_merge_walk import trace_layers
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.data_home import get_data_home, resolve_in_data_home, workspace_path
 from python.framework.types.config_types.app_config_types import AppConfig
@@ -18,7 +19,6 @@ from python.framework.types.config_types.machine_resources_config_types import (
     MachineResourcesConfig,
 )
 from python.framework.types.config_types.state_frames_api_config_types import StateFramesApiConfig
-from python.framework.utils.config_merge_utils import trace_layers
 
 
 class AppConfigManager:

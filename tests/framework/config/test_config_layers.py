@@ -26,12 +26,12 @@ from python.framework.types.config_types.config_variant_types import VariantKind
 
 _PYTHON_ROOT = Path(__file__).resolve().parents[3] / 'python'
 
-# The two modules that may call deep_merge themselves: the merge utilities, and the twin reader
+# The two modules that may call deep_merge themselves: the merge walk, and the twin reader
 # for the files that are no layer of a run's configuration
-_MERGE_UTILS = 'framework/utils/config_merge_utils.py'
+_MERGE_WALK = 'configuration/cascade/config_merge_walk.py'
 _TWIN_READER = 'configuration/workspace_twin_reader.py'
 
-# The steps that lay a layer without the merge utilities, each with the layer it lays and why it
+# The steps that lay a layer without the merge walk, each with the layer it lays and why it
 # names none of them. The list may only shrink: a new step goes through base_layer, merge_layer,
 # fill_layer or record_layer.
 _WRITERS_WITHOUT_DEEP_MERGE: Dict[Tuple[str, str], ConfigLayer] = {
@@ -58,8 +58,8 @@ _TWIN_READS_WITHOUT_LAYERS: Set[Tuple[str, str]] = {
 }
 
 # The cascade's methods, one per block, and the AutoTrader loader's merge
-_CASCADE_MODULE = 'scenario/scenario_cascade.py'
-_CASCADE_CLASS = 'ScenarioCascade'
+_CASCADE_MODULE = 'configuration/cascade/backtest_cascade.py'
+_CASCADE_CLASS = 'BacktestCascade'
 _AUTOTRADER_LOADER = ('configuration/autotrader/autotrader_config_loader.py', 'load_autotrader_config')
 
 # Every layer's value: a run's frozen layers document and a carry-over check's origins store them,
@@ -194,7 +194,7 @@ def _layer_named(node: Optional[ast.AST]) -> Optional[ConfigLayer]:
     return None
 
 
-# The merge utilities' steps that name a layer, with the position of their `layer` argument
+# The merge walk's steps that name a layer, with the position of their `layer` argument
 _STEP_LAYER_POSITION: Dict[str, int] = {'base_layer': 1, 'merge_layer': 2, 'fill_layer': 2, 'record_layer': 3}
 
 
@@ -209,7 +209,7 @@ def _layer_steps() -> List[Tuple[_Call, ConfigLayer]]:
     for call in _CALLS:
         if call.name not in _STEP_LAYER_POSITION or call.module == _TWIN_READER:
             continue
-        if call.module == _MERGE_UTILS and call.scope in _STEP_LAYER_POSITION:
+        if call.module == _MERGE_WALK and call.scope in _STEP_LAYER_POSITION:
             continue
         layer = _layer_named(_argument(call, _STEP_LAYER_POSITION[call.name], 'layer'))
         assert layer is not None, (
@@ -287,9 +287,9 @@ class TestTheWalk:
 
 class TestEveryMergeStepNamesItsLayer:
 
-    def test_deep_merge_is_called_only_by_the_merge_utilities_and_the_twin_reader(self):
+    def test_deep_merge_is_called_only_by_the_merge_walk_and_the_twin_reader(self):
         stray = [call.where() for call in _CALLS
-                 if call.name == 'deep_merge' and call.module not in (_MERGE_UTILS, _TWIN_READER)]
+                 if call.name == 'deep_merge' and call.module not in (_MERGE_WALK, _TWIN_READER)]
         assert not stray, (
             'a merge step goes through base_layer, merge_layer, fill_layer or record_layer and names '
             'its ConfigLayer: '

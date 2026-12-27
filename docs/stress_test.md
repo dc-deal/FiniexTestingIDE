@@ -222,7 +222,7 @@ Scenario JSON
 | `MarketDataEpisodeTracker` | `framework/process/market_data_episode_tracker.py` | Observes the status → episode spans + fresh/stale tick counters (#451) |
 | `SeededProbabilityFilter` | `framework/utils/seeded_generators/seeded_probability_filter.py` | Reusable probability filter |
 | `SeededDelayGenerator` | `framework/utils/seeded_generators/seeded_delay_generator.py` | Reusable delay generator |
-| `ScenarioCascade` | `scenario/scenario_cascade.py` | Config merge (2-level) |
+| `BacktestCascade` | `configuration/cascade/backtest_cascade.py` | Config merge (2-level) |
 
 ## Extending with New Stress Tests
 
