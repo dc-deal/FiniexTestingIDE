@@ -22,7 +22,7 @@ runs given the same configuration name the same document.
 from typing import Any, Dict, List, Optional, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade import app_config_cascade, backtest_cascade, market_cascade
 from python.configuration.cascade.config_merge_walk import fill_layer, trace_layers
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.market_config_loader import MarketConfigFileLoader
@@ -240,7 +240,7 @@ def _trace_rendered_set(
                                RENDERED_SET_SECTION_LAYERS['set_declarations']).value_layers)
     for section, file_prefix in _BACKTESTING_SECTIONS.items():
         traced = trace_layers(document['backtesting'][section], ConfigFileLoader.get_value_layers(), file_prefix,
-                              RENDERED_SET_SECTION_LAYERS['backtesting'],
+                              RENDERED_SET_SECTION_LAYERS['backtesting'], app_config_cascade.MERGE_RULES,
                               file_replaced=ConfigFileLoader.get_replaced_values())
         _add_prefixed(layers, replaced, ('backtesting', section), traced)
     for scenario in scenarios:
@@ -269,7 +269,7 @@ def _scenario_traced(scenario: SingleScenario, section: Dict[str, Any]) -> List[
         ((), trace_layers(fields, scenario.field_layers, (), RENDERED_SET_SECTION_LAYERS['scenario_fields']))]
     for block, order in BACKTEST_BLOCK_LAYERS.items():
         parts.append(((block,), trace_layers(section[block], scenario.value_layers.get(block, {}), (), order,
-                                             BacktestCascade.ATOMIC_KEYS,
+                                             backtest_cascade.MERGE_RULES,
                                              file_replaced=scenario.replaced_values.get(block, {}))))
     market_type = MarketConfigManager().get_market_type(scenario.data_broker_type).value
     market_prefixes: Dict[str, ConfigPath] = {
@@ -279,7 +279,8 @@ def _scenario_traced(scenario: SingleScenario, section: Dict[str, Any]) -> List[
     for market_section, file_prefix in market_prefixes.items():
         parts.append(((market_section,), trace_layers(
             section[market_section], MarketConfigFileLoader.get_value_layers(), file_prefix,
-            RENDERED_SET_SECTION_LAYERS[market_section], file_replaced=MarketConfigFileLoader.get_replaced_values())))
+            RENDERED_SET_SECTION_LAYERS[market_section], market_cascade.MERGE_RULES,
+            file_replaced=MarketConfigFileLoader.get_replaced_values())))
     return parts
 
 

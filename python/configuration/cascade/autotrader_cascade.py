@@ -5,7 +5,7 @@ defaults under the profile, what the start resolves for a mock adapter, and the 
 The loader reads the profile, checks it and builds the model; this decides each value and its layer.
 """
 
-from typing import Any, Dict, FrozenSet, Optional
+from typing import Any, Dict, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.cascade.config_merge_walk import merge_layer, record_layer
@@ -15,14 +15,27 @@ from python.framework.types.autotrader_types.autotrader_config_types import (
     ResolvedStartSwitches,
 )
 from python.framework.types.config_types.config_layer_types import (
+    AUTOTRADER_LAYERS,
     ConfigLayer,
     LayeredValues,
+    MergeRule,
+    MergeRules,
     ReplacedValues,
     ValueLayers,
 )
 
-# The keys the profile cascade replaces entirely — each is one value, set by one layer (#649)
-PROFILE_ATOMIC_KEYS: FrozenSet[str] = frozenset({'balances'})
+# The layers of a session's configuration, bottom up
+LAYERS = AUTOTRADER_LAYERS
+
+# How a profile's keys are merged over the app's autotrader defaults, by path
+MERGE_RULES: MergeRules = {
+    # The balances a session starts from are one value, set by one layer (#649)
+    ('scenario_settings', 'balances'): MergeRule.ATOMIC,
+    ('scenario_settings', 'stress_test_config'): MergeRule.DEEP,
+    # One rule for the whole strategy: a parameter has none of its own
+    ('strategy_config',): MergeRule.DEEP,
+    ('operator_alerts', 'telegram', 'endpoints'): MergeRule.DEEP,
+}
 
 
 def cascade_profile(raw_profile_only: Dict[str, Any]) -> LayeredValues:
@@ -35,8 +48,8 @@ def cascade_profile(raw_profile_only: Dict[str, Any]) -> LayeredValues:
     Returns:
         The merged values, their layers and what each step replaced
     """
-    return merge_layer(AppConfigManager().get_autotrader_defaults_layered(PROFILE_ATOMIC_KEYS),
-                       raw_profile_only, ConfigLayer.PROFILE, atomic_keys=PROFILE_ATOMIC_KEYS)
+    return merge_layer(AppConfigManager().get_autotrader_defaults_layered(MERGE_RULES),
+                       raw_profile_only, ConfigLayer.PROFILE, rules=MERGE_RULES)
 
 
 def resolve_start_switches(

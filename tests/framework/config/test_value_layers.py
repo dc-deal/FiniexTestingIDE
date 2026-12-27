@@ -14,7 +14,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.backtest_cascade import MERGE_RULES, BacktestCascade
 from python.configuration.cascade.config_merge_walk import (
     base_layer,
     deep_merge,
@@ -29,6 +29,8 @@ from python.framework.types.config_types.config_layer_types import (
     BACKTEST_BLOCK_LAYERS,
     ConfigLayer,
     LayeredValues,
+    MergeByKey,
+    MergeRule,
 )
 from python.framework.types.market_types.market_volatility_profile_types import TradingSession, VolatilityRegime
 from python.framework.types.scenario_types.scenario_generator_types import GenerationStrategy
@@ -39,7 +41,7 @@ from python.scenario.scenario_config_loader import ScenarioConfigLoader
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SETS = _ROOT / 'configs' / 'scenario_sets'
-_ATOMIC = BacktestCascade.ATOMIC_KEYS
+_BROKERS_BY_TYPE = {('brokers',): MergeByKey('broker_type')}
 _BASE = 'backtesting/config_variant_base_test.json'
 _VARIANT = 'tests/fixtures/config_variants/config_variant_base_test_rejecting.json'
 
@@ -94,7 +96,7 @@ def _assert_complete(scenario: SingleScenario) -> None:
     assert set(scenario.value_layers) == set(BACKTEST_BLOCK_LAYERS), scenario.name
     for block, order in BACKTEST_BLOCK_LAYERS.items():
         recorded = scenario.value_layers[block]
-        leaves = base_layer(_block(scenario, block), order[0], _ATOMIC).value_layers
+        leaves = base_layer(_block(scenario, block), order[0], MERGE_RULES).value_layers
         assert set(recorded) == set(leaves), f'{scenario.name}.{block}'
         assert set(recorded.values()) <= set(order), f'{scenario.name}.{block}'
 
@@ -122,24 +124,24 @@ def _window_set(windows: int) -> WindowSet:
 
 class TestTheWalk:
 
-    @pytest.mark.parametrize('base, override, atomic, lists', [
-        ({'a': 1, 'b': {'c': 2, 'd': 3}}, {'b': {'c': 9}}, None, None),
-        ({'balances': {'USD': 1, 'EUR': 2}}, {'balances': {'BTC': 3}}, {'balances'}, None),
-        ({'x': {'y': 1}}, {'x': 5}, None, None),
-        ({'x': 5}, {'x': {'y': 1}}, None, None),
-        ({'x': {}}, {'x': {'y': 1}}, None, None),
-        ({'x': {'y': 1}}, {'x': {}}, None, None),
+    @pytest.mark.parametrize('base, override, rules', [
+        ({'a': 1, 'b': {'c': 2, 'd': 3}}, {'b': {'c': 9}}, None),
+        ({'balances': {'USD': 1, 'EUR': 2}}, {'balances': {'BTC': 3}}, {('balances',): MergeRule.ATOMIC}),
+        ({'x': {'y': 1}}, {'x': 5}, None),
+        ({'x': 5}, {'x': {'y': 1}}, None),
+        ({'x': {}}, {'x': {'y': 1}}, None),
+        ({'x': {'y': 1}}, {'x': {}}, None),
         ({'brokers': [{'broker_type': 'a', 'fee': 1}, {'broker_type': 'b', 'fee': 2}]},
          {'brokers': [{'broker_type': 'b', 'fee': 5}, {'broker_type': 'c', 'fee': 7}]},
-         None, {'brokers': 'broker_type'}),
+         _BROKERS_BY_TYPE),
     ])
-    def test_the_values_are_exactly_those_of_a_merge_that_records_nothing(self, base, override, atomic, lists):
-        layered = merge_layer(base_layer(base, ConfigLayer.APP_CONFIG, atomic, lists), override,
-                              ConfigLayer.APP_CONFIG_WORKSPACE, atomic_keys=atomic, list_merge_keys=lists)
-        assert layered.values == deep_merge(base, override, atomic_keys=atomic, list_merge_keys=lists)
+    def test_the_values_are_exactly_those_of_a_merge_that_records_nothing(self, base, override, rules):
+        layered = merge_layer(base_layer(base, ConfigLayer.APP_CONFIG, rules), override,
+                              ConfigLayer.APP_CONFIG_WORKSPACE, rules=rules)
+        assert layered.values == deep_merge(base, override, rules=rules)
         # Every value has a layer, and nothing but a value has one
-        assert set(layered.value_layers) == set(base_layer(layered.values, ConfigLayer.APP_CONFIG, atomic,
-                                                           lists).value_layers)
+        assert set(layered.value_layers) == set(base_layer(layered.values, ConfigLayer.APP_CONFIG,
+                                                           rules).value_layers)
 
     def test_a_value_the_override_sets_takes_its_layer_and_the_rest_keep_theirs(self):
         layered = merge_layer(base_layer({'a': 1, 'b': {'c': 2, 'd': 3}}, ConfigLayer.SCENARIO_SET_GLOBAL),
@@ -149,8 +151,8 @@ class TestTheWalk:
                                         ('b', 'd'): ConfigLayer.SCENARIO_SET_GLOBAL}
 
     def test_an_atomic_key_is_one_value_with_one_layer(self):
-        layered = merge_layer(base_layer({'balances': {'USD': 1, 'EUR': 2}}, ConfigLayer.APP_CONFIG, _ATOMIC),
-                              {'balances': {'BTC': 3}}, ConfigLayer.SCENARIO, atomic_keys=_ATOMIC)
+        layered = merge_layer(base_layer({'balances': {'USD': 1, 'EUR': 2}}, ConfigLayer.APP_CONFIG, MERGE_RULES),
+                              {'balances': {'BTC': 3}}, ConfigLayer.SCENARIO, rules=MERGE_RULES)
         assert layered.value_layers == {('balances',): ConfigLayer.SCENARIO}
 
     def test_a_replaced_subtree_leaves_nothing_of_what_it_held(self):
@@ -167,11 +169,10 @@ class TestTheWalk:
         assert merge_layer(below, {'x': {}, 'e': {}}, ConfigLayer.SCENARIO).value_layers == below.value_layers
 
     def test_a_list_entry_merged_by_its_identifier_is_addressed_by_it(self):
-        lists = {'brokers': 'broker_type'}
         below = base_layer({'brokers': [{'broker_type': 'a', 'fee': 1}]}, ConfigLayer.MARKET_CONFIG,
-                           list_merge_keys=lists)
+                           rules=_BROKERS_BY_TYPE)
         layered = merge_layer(below, {'brokers': [{'broker_type': 'a', 'fee': 2}, {'broker_type': 'b', 'fee': 3}]},
-                              ConfigLayer.MARKET_CONFIG_WORKSPACE, list_merge_keys=lists)
+                              ConfigLayer.MARKET_CONFIG_WORKSPACE, rules=_BROKERS_BY_TYPE)
         # The twin's entry names its identifier, so the twin sets that value too
         assert layered.value_layers == {
             ('brokers', 'a', 'broker_type'): ConfigLayer.MARKET_CONFIG_WORKSPACE,
@@ -221,12 +222,12 @@ class TestTheLayersOfAModelsBlock:
         file_layers = {('block', 'balances', 'USD'): ConfigLayer.APP_CONFIG,
                        ('block', 'balances', 'EUR'): ConfigLayer.APP_CONFIG_WORKSPACE}
         layered = trace_layers({'balances': {'USD': 1, 'EUR': 2}}, file_layers, ('block',),
-                               BACKTEST_BLOCK_LAYERS['trade_simulator_config'], _ATOMIC)
+                               BACKTEST_BLOCK_LAYERS['trade_simulator_config'], MERGE_RULES)
         assert layered.value_layers == {('balances',): ConfigLayer.APP_CONFIG_WORKSPACE}
 
     def test_an_empty_dict_the_file_sets_is_the_files(self):
         layered = trace_layers({'balances': {}}, {('block', 'balances'): ConfigLayer.APP_CONFIG}, ('block',),
-                               BACKTEST_BLOCK_LAYERS['trade_simulator_config'], _ATOMIC)
+                               BACKTEST_BLOCK_LAYERS['trade_simulator_config'], MERGE_RULES)
         assert layered.value_layers == {('balances',): ConfigLayer.APP_CONFIG}
 
     def test_an_empty_dict_the_file_sets_claims_none_of_the_defaults_under_it(self):
@@ -303,7 +304,7 @@ class TestEveryLoadedScenarioCarriesItsLayers:
         base, variant = _load(_BASE), _load(_VARIANT)
         spec = json.loads((_ROOT / _VARIANT).read_text(encoding='utf-8'))['stress_test_config']
         for before, after in zip(base.scenarios, variant.scenarios, strict=True):
-            laid = base_layer(spec, ConfigLayer.VARIANT, _ATOMIC).value_layers
+            laid = base_layer(spec, ConfigLayer.VARIANT, MERGE_RULES).value_layers
             for path in laid:
                 assert after.value_layers['stress_test_config'][path] is ConfigLayer.VARIANT
             for block in BACKTEST_BLOCK_LAYERS:

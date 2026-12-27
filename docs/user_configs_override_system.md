@@ -68,10 +68,10 @@ A list in the override completely replaces the list in the base. There is no ele
 → When overriding a list, include all base entries you want to keep.
 
 **3. Atomic keys are replaced wholesale even if they are dicts.**
-Used for keys whose contents must not be cherry-picked (e.g. `balances` in `trade_simulator_config` — a scenario that sets `{"JPY": 50000}` must not inherit `{"EUR": 10000}`). Declared per-call via the `atomic_keys` parameter of `deep_merge`.
+Used for keys whose contents must not be cherry-picked (e.g. `balances` in `trade_simulator_config` — a scenario that sets `{"JPY": 50000}` must not inherit `{"EUR": 10000}`). The configuration's table of merge rules names it `ATOMIC`.
 
 **4. Lists-of-dicts can be merged by identifier (opt-in).**
-A loader can declare `list_merge_keys={'fieldname': 'identifier_key'}`. Entries in that list are then matched by the identifier value, deep-merged per entry, and base-only entries are preserved.
+The table gives such a list the rule `MergeByKey('identifier_key')`. Its entries are then matched by the identifier value, deep-merged per entry, and base-only entries are preserved.
 
 Currently used for the `brokers` list in `market_config.json` — matched by `broker_type`. This is why a minimal `user_configs/market_config.json` works:
 
@@ -87,6 +87,10 @@ Currently used for the `brokers` list in `market_config.json` — matched by `br
 ```
 
 The `mt5` broker from the base config is preserved, only `kraken_spot.dry_run` is updated. An override entry without the identifier raises `ValueError` with a clear message.
+
+`app_config.json` and `market_config.json` declare the rule of every free mapping and every list; the
+tables stand in [config_cascade_guide.md](config_cascade_guide.md#how-each-key-is-merged). The other
+files above merge by the first two rules alone.
 
 ### Test isolation
 
@@ -116,9 +120,9 @@ For System A:
 2. Add a loader class under [`python/configuration/`](../python/configuration/) following the
    existing pattern (see
    [`market_config_loader.py`](../python/configuration/market_config_loader.py) as the most
-   feature-complete example — it uses `list_merge_keys`).
+   feature-complete example — it merges a list by key).
 3. Add a Pydantic model under [`python/framework/types/config_types/`](../python/framework/types/config_types/) for schema + defaults. Validate the merged dict with `validate_merged_config()` from `config_check_utils.py`.
-4. If the config has a list-of-dicts that should merge element-wise (e.g. `brokers`), declare its identifier in `list_merge_keys` when calling `deep_merge`.
+4. If the config has a list-of-dicts that should merge element-wise (e.g. `brokers`), or a dict that must be replaced whole, declare its rule in a `MERGE_RULES` table and pass it to `read_with_workspace_twin(rules=…)`.
 
 For System B: place the file in the matching subfolder. The discovery logic in the consuming code (credentials cascade, profile finder, scenario set finder) handles the rest.
 

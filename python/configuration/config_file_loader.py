@@ -2,6 +2,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Optional, Tuple
 
+from python.configuration.cascade.app_config_cascade import MERGE_RULES
 from python.configuration.data_home import workspace_path
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.types.config_types.config_layer_types import (
@@ -122,4 +123,5 @@ class ConfigFileLoader:
         return read_with_workspace_twin(
             Path(ConfigFileLoader._config_path),
             layers=(ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE),
-            twin_path=workspace_path(ConfigFileLoader._user_config_name))
+            twin_path=workspace_path(ConfigFileLoader._user_config_name),
+            rules=MERGE_RULES)

@@ -345,9 +345,52 @@ that lays its layers out of its block's order.
 
 The steps and the one walk behind them live in `python/configuration/cascade/config_merge_walk.py`,
 beside the backtest's cascade (`backtest_cascade.py`, one merge method per block) and the AutoTrader
-profile's (`autotrader_cascade.py`: the merge, what a mock adapter turns off, and the start's flags);
-the checks every loader needs with or without a cascade — unknown keys, types, documentation keys —
-stay in `python/framework/utils/config_check_utils.py`.
+profile's (`autotrader_cascade.py`: the merge, what a mock adapter turns off, and the start's flags).
+`market_cascade.py` and `app_config_cascade.py` declare the same for the two files both pipelines
+read. The checks every loader needs with or without a cascade — unknown keys, types, documentation
+keys — stay in `python/framework/utils/config_check_utils.py`.
+
+### How each key is merged
+
+A higher layer that sets a mapping can mean two things: change some of its entries, or replace it.
+Each cascade unit says which, in one table (`MERGE_RULES`), by the path of the key:
+
+| Rule | What the higher layer does |
+|---|---|
+| `DEEP` | opens the mapping: an entry it does not name is inherited |
+| `ATOMIC` | replaces the mapping whole: one value, set by one layer |
+| `WHOLE_LIST` | replaces the list whole |
+| `MergeByKey(identifier)` | merges the list's entries one by one, matched by their identifier |
+
+A block with fields of its own (`execution_config`, `safety`, …) always merges field by field and
+needs no rule. A rule is written for what the application cannot know the entries of: a free mapping,
+and a list.
+
+| Configuration | Key | Rule |
+|---|---|---|
+| Backtest | `trade_simulator_config.balances` | `ATOMIC` |
+| | `strategy_config` | `DEEP`, for every parameter alike |
+| | `stress_test_config.stale_data_stress.events` | `WHOLE_LIST` |
+| AutoTrader profile | `scenario_settings.balances` | `ATOMIC` |
+| | `strategy_config` | `DEEP`, for every parameter alike |
+| | `scenario_settings.stress_test_config` | `DEEP` |
+| | `operator_alerts.telegram.endpoints` | `DEEP` |
+| `market_config.json` | `brokers` | `MergeByKey('broker_type')` |
+| | `market_rules` | `DEEP` |
+| `app_config.json` | `backtesting.default_trade_simulator_config.balances` | `ATOMIC` |
+| | `backtesting.data_validation.allowed_gap_categories`, `.admitted_origin_classes` | `WHOLE_LIST` |
+| | `autotrader.operator_alerts.telegram.endpoints` | `DEEP` |
+| | `docs_search.extra_commands` | `WHOLE_LIST` |
+| | `docs_search.snapshot_stamps` | `DEEP` |
+| | `paths.user_algo_dirs` | `WHOLE_LIST` |
+
+The merge finds a key by its name, at any depth, so a strategy parameter that is a mapping named
+`balances` would be replaced whole too. `tests/framework/config/test_merge_rules.py` holds each table
+to its models: a new free mapping or list without a rule fails there.
+
+The other files with a workspace copy — the composite definition, the sentiment sources, the data
+origins, the data collector and the tools' own — are no layer of a run's configuration and declare
+no table: their mappings merge deep and their lists are replaced.
 
 ### Which layer set each value
 
@@ -394,9 +437,9 @@ render_profile_layers(config, rendered) == {
 }
 ```
 
-Each section is traced with the atomic keys of the merge that produced it: the profile cascade's
-(`balances`) for the blocks and the strategy, none for the broker's entry, which the market twin read
-merges value by value.
+Each section is traced with the merge rules of the merge that produced it: the profile cascade's
+for the blocks and the strategy, so `balances` is one value, and the market configuration's for the
+broker's entry, which replaces no mapping whole.
 
 Neither map is part of the rendered profile or of `profile_hash`: which layer set a value is no
 setting, and two sessions that run the same values are the same configuration. A carry-over

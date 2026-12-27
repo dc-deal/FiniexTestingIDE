@@ -15,7 +15,7 @@ configuration types import those.
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 
 class ConfigLayer(StrEnum):
@@ -115,6 +115,10 @@ AUTOTRADER_LAYERS: Tuple[ConfigLayer, ...] = (
 BROKER_LAYERS: Tuple[ConfigLayer, ...] = (
     ConfigLayer.CODE_DEFAULT, ConfigLayer.MARKET_CONFIG, ConfigLayer.MARKET_CONFIG_WORKSPACE)
 
+# app_config.json, as every pipeline and tool reads it.
+APP_CONFIG_LAYERS: Tuple[ConfigLayer, ...] = (
+    ConfigLayer.CODE_DEFAULT, ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE)
+
 # The layers each section of an AutoTrader session's rendered profile takes its values from, in order.
 SESSION_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
     'blocks': AUTOTRADER_LAYERS,
@@ -128,7 +132,7 @@ SESSION_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
 # and its broker's entry and market rules.
 RENDERED_SET_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
     'set_declarations': (ConfigLayer.CODE_DEFAULT, ConfigLayer.SCENARIO_SET),
-    'backtesting': (ConfigLayer.CODE_DEFAULT, ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE),
+    'backtesting': APP_CONFIG_LAYERS,
     'scenario_fields': (ConfigLayer.CODE_DEFAULT, ConfigLayer.SCENARIO, ConfigLayer.RESOLVED),
     'market_entry': BROKER_LAYERS,
     'market_rules': BROKER_LAYERS,
@@ -136,9 +140,40 @@ RENDERED_SET_SECTION_LAYERS: Dict[str, Tuple[ConfigLayer, ...]] = {
 
 
 # Where a value stands in its block: the keys from the block's top down to it. An entry of a list
-# merged by an identifier (`list_merge_keys`) is addressed by that identifier. A tuple rather than
+# merged by an identifier (`MergeByKey`) is addressed by that identifier. A tuple rather than
 # a dotted string, so a key or an identifier that holds a dot needs no escaping.
 ConfigPath = Tuple[str, ...]
+
+class MergeRule(StrEnum):
+    """
+    How a merge lays a key's value over the one below it (#674).
+
+    A configuration declares its rules by path (`MergeRules`); the merge finds a key by the last
+    name of its path, at any depth.
+    """
+    DEEP = 'deep'              # a mapping is opened: each value inside inherits on its own
+    ATOMIC = 'atomic'          # a mapping is replaced whole: one value, one layer for all under it
+    WHOLE_LIST = 'whole_list'  # a list is replaced whole
+
+
+@dataclass(frozen=True)
+class MergeByKey:
+    """
+    The rule of a list whose entries are merged one by one (#674).
+
+    Args:
+        identifier: The key that names an entry: entries with the same identifier are merged, one
+            with a new identifier is appended
+    """
+    identifier: str
+
+
+# The merge rules of one configuration, by the path of the key. Every free mapping and every list
+# carries one, held by tests/framework/config/test_merge_rules.py; a field that is a model of its
+# own merges deep by its structure and carries none. DEEP and WHOLE_LIST state what the merge does
+# anyway, ATOMIC and MergeByKey change it.
+MergeRules = Dict[ConfigPath, Union[MergeRule, MergeByKey]]
+
 
 # Which layer set each value of a block. One entry per value, by the leaf rule of the merge
 # utilities: a value that is no dict, a list, an empty dict, and the whole value of an atomic key —

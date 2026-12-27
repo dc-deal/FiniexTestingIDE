@@ -5,8 +5,8 @@ The `tests/framework/config/` suite holds complementary test files:
 - **`test_execution_config_cascade.py`** — black-box coverage of the 3-level
   scenario-set cascade. Drives `ScenarioConfigLoader.load_config()` against
   JSON fixtures and asserts the merged result on the produced `SingleScenario`.
-- **`test_deep_merge_list_merge.py`** — unit coverage of the `list_merge_keys`
-  feature in `deep_merge()`. Drives the helper directly with in-memory dicts —
+- **`test_deep_merge_list_merge.py`** — unit coverage of `deep_merge()` with a
+  list merged by key. Drives the helper directly with in-memory dicts —
   no fixtures, no loader involvement. See [Deep Merge List-Merge Tests](#deep-merge-list-merge-tests) below.
 - **`test_autotrader_loader_field_coverage.py`** — one property over the AutoTrader
   profile loader: every field of every config block is reachable from JSON. See
@@ -38,6 +38,8 @@ The `tests/framework/config/` suite holds complementary test files:
   [The layer of every value](#test_value_layerspy--the-layer-that-set-each-value) below.
 - **`test_replaced_values.py`** — what each merge step replaced, beside the layer map (#674). See
   [What each merge step replaced](#test_replaced_valuespy--what-each-merge-step-replaced) below.
+- **`test_merge_rules.py`** — each configuration's table of merge rules against its models (#674). See
+  [The merge rules](#test_merge_rulespy--how-each-key-is-merged) below.
 - **`test_retire_warn_on_parameter_override.py`** — the one-time script that removes the retired
   override flag from a workspace `app_config.json`: only its line goes, a flag on a section's last
   line takes the comma before it and nothing else, a flag not on a line of its own is left to the
@@ -51,7 +53,7 @@ The `tests/framework/config/` suite holds complementary test files:
 | Variant fixtures | [config_variant_base_test.json](../../../configs/scenario_sets/backtesting/config_variant_base_test.json) (the base) · [tests/fixtures/config_variants/](../../../tests/fixtures/config_variants/) (its stress variant) |
 | Pytest mark | `framework` (auto-applied via path) |
 | Cascade doc | [config_cascade_guide.md](../../config_cascade_guide.md) — cascade architecture |
-| user_configs/ doc | [user_configs_override_system.md](../../user_configs_override_system.md) — content-merge vs file-replace, list_merge_keys |
+| user_configs/ doc | [user_configs_override_system.md](../../user_configs_override_system.md) — content-merge vs file-replace, the merge rules |
 | Tracking layers doc | [performance_tracking_layers.md](../../architecture/performance_tracking_layers.md) — context for the sub-group case |
 
 ---
@@ -120,25 +122,44 @@ If they fail, the failure message points at the exact level + key that broke.
 
 ## Deep Merge List-Merge Tests
 
-Unit-style coverage of `deep_merge(..., list_merge_keys={...})` — the
+Unit-style coverage of `deep_merge` with a `MergeByKey` rule — the
 identifier-based list-merging feature used by the market config loader to
 key broker entries by `broker_type`. Tests live in
 [`test_deep_merge_list_merge.py`](../../../tests/framework/config/test_deep_merge_list_merge.py).
 
 | Test | What it verifies |
 |---|---|
-| `test_atomic_replace_when_no_list_merge_keys` | Backward compat — without the parameter, lists are replaced wholesale (old default) |
+| `test_a_list_without_a_rule_is_replaced` | Without a rule, a list is replaced wholesale |
 | `test_list_merge_by_id_overrides_matching_field` | Matching entries are deep-merged per field — base fields preserved when override is partial |
 | `test_list_merge_preserves_base_only_entries` | Base entries with no override match stay intact |
 | `test_list_merge_appends_override_only_entries` | New entries declared only in override are appended |
 | `test_missing_identifier_in_override_raises` | Override entry missing the identifier hard-fails with a `ValueError` |
 | `test_nested_dict_inside_list_entry_deep_merges` | Nested dicts inside a matched entry merge per-key (e.g. `broker_transport.poll_interval_ms`) |
-| `test_atomic_keys_still_works_alongside_list_merge_keys` | `atomic_keys` and `list_merge_keys` parameters compose cleanly |
+| `test_an_atomic_rule_works_beside_a_keyed_one` | An `ATOMIC` key and a list merged by key work in one table |
 | `test_inputs_are_not_mutated` | `deep_merge` contract — base and override dicts are not modified |
 
 If `deep_merge` is touched and these stay green, the list-merge feature is intact.
-When `list_merge_keys` is extended to new configs in the future, add a fixture-free
+When another configuration merges a list by key, add a fixture-free
 unit test here mirroring the brokers pattern.
+
+---
+
+## `test_merge_rules.py` — How Each Key Is Merged
+
+A cascade unit declares the merge rule of its keys in one table. The danger is a new field nobody
+decided on: a mapping that gathers entries from two layers where it should be replaced, as an
+account's balances would. The tests walk the models behind the backtest's blocks, a profile, the
+market configuration and the app configuration, into the entries of a mapping and of a list merged by
+key.
+
+| Group | What it pins |
+|---|---|
+| `TestEveryTableIsComplete` | every free mapping and list has a rule and every rule names one; a rule fits what its field holds; a rule that changes the merge names a key that stands in one place only, because the merge matches names; a key in several tables has one rule; the walk itself sees a new field and refuses a type it cannot place |
+| `TestTheUnitsNameTheirLayers` | each unit names the layer order its records use |
+| `TestTheRulesReachTheMerge` | only a mapping replaced whole is matched by name; a list's rule leaves a mapping of the same name deep; workspace `balances` replace the shipped ones in `app_config.json` |
+
+That every merge laying a file or a block (`base_layer`, `merge_layer`, a twin read with layers) is
+given a table is held by `test_config_layers.py`; a step that sets single values needs none.
 
 ---
 
@@ -373,7 +394,7 @@ that are no layer of a run's configuration.
 | Group | What it pins |
 |------|-------------|
 | `TestTheWalk` | the walk found a call of every step that names a layer (`base_layer`, `merge_layer`, `fill_layer`, `record_layer`), twin reads with and without layers, and the declared writers, so no check passes on nothing |
-| `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge walk and once by the twin reader; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
+| `TestEveryMergeStepNamesItsLayer` | `deep_merge` is called only by the merge walk and once by the twin reader; every merge of a file or a block is given the merge rules; the reads without layers are exactly the declared ones; every declared writer is still defined and called |
 | `TestEveryLayerIsListedAndNamed` | every member stands in a pipeline's list and is laid by some step; the stored values the carry-over check records never move; every layer has words of its own; a twin read's layers are file layers, and the bottom of every pipeline's order, what the start resolves and a flag are not |
 | `TestTheStepsFollowTheirOrder` | every block has its cascade method and every method its block; each method lays its layers in its block's order, and the AutoTrader profile's cascade in the session's; `VARIANT` stands exactly under the blocks a variant kind may change; a twin is laid directly over its shipped file |
 | `TestTheWorkspaceLayers` | `is_workspace()` holds exactly the layers a twin read lays, and no shipped file reads as one |

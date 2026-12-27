@@ -16,7 +16,7 @@ Two output flavors share that plumbing:
 import copy
 from typing import Any, Dict, List, Optional
 
-from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.backtest_cascade import MERGE_RULES
 from python.configuration.cascade.config_merge_walk import record_layer
 from python.framework.types.config_types.config_layer_types import ConfigLayer, LayeredValues
 from python.framework.types.config_types.robustness_config_types import (
@@ -167,7 +167,7 @@ class WindowMaterializer:
         trade_simulator_replaced = dict(merged_trade_simulator.replaced)
         if trade_simulator['balances'] != merged_trade_simulator.values.get('balances'):
             record_layer(trade_simulator_layers, ('balances',), trade_simulator['balances'], ConfigLayer.RESOLVED,
-                         atomic_keys=BacktestCascade.ATOMIC_KEYS, replaced=trade_simulator_replaced)
+                         rules=MERGE_RULES, replaced=trade_simulator_replaced)
 
         scenarios = []
         for local_index, window in enumerate(window_set.windows):

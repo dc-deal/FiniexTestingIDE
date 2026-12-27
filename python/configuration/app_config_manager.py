@@ -4,14 +4,19 @@ Centralized app config management
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional
 
 from python.configuration.cascade.config_merge_walk import trace_layers
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.data_home import get_data_home, resolve_in_data_home, workspace_path
 from python.framework.types.config_types.app_config_types import AppConfig
 from python.framework.types.config_types.backtesting_config_types import DataValidationConfig
-from python.framework.types.config_types.config_layer_types import AUTOTRADER_LAYERS, BACKTEST_BLOCK_LAYERS, LayeredValues
+from python.framework.types.config_types.config_layer_types import (
+    AUTOTRADER_LAYERS,
+    BACKTEST_BLOCK_LAYERS,
+    LayeredValues,
+    MergeRules,
+)
 from python.framework.types.config_types.console_logging_config_types import ConsoleLoggingConfig
 from python.framework.types.config_types.data_origin_config_types import OriginClass
 from python.framework.types.config_types.file_logging_config_types import FileLoggingConfig
@@ -115,36 +120,36 @@ class AppConfigManager:
         """
         return self._app_config.backtesting.default_trade_simulator_config.model_dump()
 
-    def get_scenario_execution_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
+    def get_scenario_execution_defaults_layered(self, rules: MergeRules) -> LayeredValues:
         """
         The scenarios' default execution_config, with the layer each value came from: the shipped
         app_config.json, its workspace twin, or the model's default where neither sets it.
 
         Args:
-            atomic_keys: Keys the scenario cascade replaces entirely — each is one value
+            rules: The merge rules of the cascade that lays its layers over them
 
         Returns:
             The values of get_scenario_execution_defaults() and their layers
         """
         return trace_layers(self.get_scenario_execution_defaults(), ConfigFileLoader.get_value_layers(),
                             ('backtesting', 'execution', 'default_scenario_execution_config'),
-                            BACKTEST_BLOCK_LAYERS['execution_config'], atomic_keys,
+                            BACKTEST_BLOCK_LAYERS['execution_config'], rules,
                             ConfigFileLoader.get_replaced_values())
 
-    def get_trade_simulator_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
+    def get_trade_simulator_defaults_layered(self, rules: MergeRules) -> LayeredValues:
         """
         The default trade_simulator_config, with the layer each value came from: the shipped
         app_config.json, its workspace twin, or the model's default where neither sets it.
 
         Args:
-            atomic_keys: Keys the scenario cascade replaces entirely — each is one value
+            rules: The merge rules of the cascade that lays its layers over them
 
         Returns:
             The values of get_trade_simulator_defaults() and their layers
         """
         return trace_layers(self.get_trade_simulator_defaults(), ConfigFileLoader.get_value_layers(),
                             ('backtesting', 'default_trade_simulator_config'),
-                            BACKTEST_BLOCK_LAYERS['trade_simulator_config'], atomic_keys,
+                            BACKTEST_BLOCK_LAYERS['trade_simulator_config'], rules,
                             ConfigFileLoader.get_replaced_values())
 
     def get_logging_show_scenario_logging(self) -> bool:
@@ -529,19 +534,19 @@ class AppConfigManager:
         """
         return self._app_config.autotrader.model_dump()
 
-    def get_autotrader_defaults_layered(self, atomic_keys: Set[str]) -> LayeredValues:
+    def get_autotrader_defaults_layered(self, rules: MergeRules) -> LayeredValues:
         """
         The AutoTrader-wide defaults, with the layer each value came from: the shipped
         app_config.json, its workspace twin, or the model's default where neither sets it.
 
         Args:
-            atomic_keys: Keys the profile cascade replaces entirely — each is one value
+            rules: The merge rules of the cascade that lays the profile over them
 
         Returns:
             The values of get_autotrader_defaults() and their layers
         """
         return trace_layers(self.get_autotrader_defaults(), ConfigFileLoader.get_value_layers(), ('autotrader',),
-                            AUTOTRADER_LAYERS, atomic_keys, ConfigFileLoader.get_replaced_values())
+                            AUTOTRADER_LAYERS, rules, ConfigFileLoader.get_replaced_values())
 
     def get_generator_output_path(self) -> str:
         """

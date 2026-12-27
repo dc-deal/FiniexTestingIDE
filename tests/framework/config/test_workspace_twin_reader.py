@@ -17,7 +17,7 @@ from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.exceptions.config_file_errors import ConfigFileReadError
-from python.framework.types.config_types.config_layer_types import ConfigLayer
+from python.framework.types.config_types.config_layer_types import ConfigLayer, MergeByKey
 
 _ISOLATION = 'python.configuration.workspace_twin_reader.is_config_isolation_active'
 _APP_LAYERS = (ConfigLayer.APP_CONFIG, ConfigLayer.APP_CONFIG_WORKSPACE)
@@ -91,7 +91,7 @@ class TestTheRead:
         shipped = _write(tmp_path / 'shipped' / 'm.json', {'brokers': [
             {'broker_type': 'one', 'fee': 1, 'spot': True}, {'broker_type': 'two', 'fee': 2}]})
         twin = _write(tmp_path / 'workspace' / 'm.json', {'brokers': [{'broker_type': 'one', 'fee': 10}]})
-        read = read_with_workspace_twin(shipped, twin_path=twin, list_merge_keys={'brokers': 'broker_type'})
+        read = read_with_workspace_twin(shipped, twin_path=twin, rules={('brokers',): MergeByKey('broker_type')})
         assert read.merged == {'brokers': [
             {'broker_type': 'one', 'fee': 10, 'spot': True}, {'broker_type': 'two', 'fee': 2}]}
 

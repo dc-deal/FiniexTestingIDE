@@ -12,7 +12,8 @@ import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
-from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade import autotrader_cascade
+from python.configuration.cascade.backtest_cascade import MERGE_RULES
 from python.configuration.cascade.config_merge_walk import (
     base_layer,
     deep_merge,
@@ -22,13 +23,16 @@ from python.configuration.cascade.config_merge_walk import (
 )
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.optimization.parameter_override import apply_overrides
-from python.framework.types.config_types.config_layer_types import ConfigLayer, ReplacedValue
+from python.framework.types.config_types.config_layer_types import (
+    ConfigLayer,
+    MergeByKey,
+    ReplacedValue,
+)
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SETS = sorted((_ROOT / 'configs' / 'scenario_sets').rglob('*.json'))
 _PROFILES = sorted((_ROOT / 'configs' / 'autotrader_profiles').rglob('*.json'))
-_ATOMIC = BacktestCascade.ATOMIC_KEYS
 
 
 def _write(path: Path, content: Dict[str, Any]) -> Path:
@@ -69,8 +73,8 @@ class TestTheMergeKeepsWhatItReplaced:
         assert merged.replaced == {}
 
     def test_an_atomic_key_is_replaced_as_one_value(self):
-        below = base_layer({'balances': {'USD': 100}}, ConfigLayer.APP_CONFIG, atomic_keys=_ATOMIC)
-        merged = merge_layer(below, {'balances': {'EUR': 5}}, ConfigLayer.SCENARIO_SET_GLOBAL, atomic_keys=_ATOMIC)
+        below = base_layer({'balances': {'USD': 100}}, ConfigLayer.APP_CONFIG, rules=MERGE_RULES)
+        merged = merge_layer(below, {'balances': {'EUR': 5}}, ConfigLayer.SCENARIO_SET_GLOBAL, rules=MERGE_RULES)
 
         assert merged.replaced == {('balances',): ReplacedValue(ConfigLayer.APP_CONFIG, {'USD': 100})}
 
@@ -90,11 +94,11 @@ class TestTheMergeKeepsWhatItReplaced:
         assert merged.replaced == {}
 
     def test_a_list_entry_keeps_its_fields_and_never_its_identifier(self):
-        keys = {'brokers': 'broker_type'}
+        rules = {('brokers',): MergeByKey('broker_type')}
         below = base_layer({'brokers': [{'broker_type': 'k', 'fee': 1}]}, ConfigLayer.MARKET_CONFIG,
-                           list_merge_keys=keys)
+                           rules=rules)
         merged = merge_layer(below, {'brokers': [{'broker_type': 'k', 'fee': 3}]},
-                             ConfigLayer.MARKET_CONFIG_WORKSPACE, list_merge_keys=keys)
+                             ConfigLayer.MARKET_CONFIG_WORKSPACE, rules=rules)
 
         assert merged.replaced == {('brokers', 'k', 'fee'): ReplacedValue(ConfigLayer.MARKET_CONFIG, 1)}
 
@@ -110,10 +114,10 @@ class TestTheMergeKeepsWhatItReplaced:
     def test_the_values_and_layers_are_what_a_merge_without_the_map_gives(self):
         base = {'a': 1, 'b': {'c': 2, 'd': [1]}, 'balances': {'USD': 1}}
         override = {'a': 3, 'b': {'c': 2, 'd': [2]}, 'balances': {'EUR': 1}, 'n': {'x': 1}}
-        merged = merge_layer(base_layer(base, ConfigLayer.APP_CONFIG, atomic_keys=_ATOMIC), override,
-                             ConfigLayer.SCENARIO, atomic_keys=_ATOMIC)
+        merged = merge_layer(base_layer(base, ConfigLayer.APP_CONFIG, rules=MERGE_RULES), override,
+                             ConfigLayer.SCENARIO, rules=MERGE_RULES)
 
-        assert merged.values == deep_merge(base, override, atomic_keys=_ATOMIC)
+        assert merged.values == deep_merge(base, override, rules=MERGE_RULES)
 
 
 class TestTheTwinReadKeepsWhatTheWorkspaceReplaced:
@@ -165,7 +169,7 @@ class TestTheLoadersCarryIt:
     @pytest.mark.parametrize('path', _PROFILES, ids=lambda path: path.stem)
     def test_a_profile_keeps_what_it_replaced_in_the_app_defaults(self, path):
         config = load_autotrader_config(str(path))
-        defaults = AppConfigManager().get_autotrader_defaults_layered(_ATOMIC)
+        defaults = AppConfigManager().get_autotrader_defaults_layered(autotrader_cascade.MERGE_RULES)
 
         for setting, below in config.replaced_values.items():
             assert config.value_layers[setting] is not below.layer, setting

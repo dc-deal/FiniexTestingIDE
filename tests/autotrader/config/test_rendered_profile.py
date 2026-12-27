@@ -17,11 +17,12 @@ import pytest
 
 from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
 from python.configuration.cascade.autotrader_cascade import apply_command_line_overrides
+from python.configuration.cascade.config_merge_walk import atomic_names
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.autotrader import autotrader_main as autotrader_main_module
 from python.framework.autotrader.autotrader_main import AutotraderMain
 from python.framework.autotrader.run_record.rendered_profile_builder import (
-    SECTION_ATOMIC_KEYS,
+    SECTION_MERGE_RULES,
     assert_rendered_parameters_match,
     render_autotrader_profile,
     render_profile_layers,
@@ -198,7 +199,7 @@ class TestTheLayerOfEveryValueIsRecorded:
 
         values = set()
         for section in SESSION_SECTION_LAYERS:
-            values |= _leaves(document[section], (section,), SECTION_ATOMIC_KEYS[section])
+            values |= _leaves(document[section], (section,), atomic_names(SECTION_MERGE_RULES[section]))
         assert set(layers) == values
         for path, layer in layers.items():
             assert layer in SESSION_SECTION_LAYERS[path[0]], f'{".".join(path)}: {layer}'

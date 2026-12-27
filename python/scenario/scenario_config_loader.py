@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.backtest_cascade import MERGE_RULES, BacktestCascade
 from python.configuration.cascade.config_merge_walk import record_layer
 from python.framework.bars.warmup_record_reader import read_warmup_record
 from python.framework.config_directory.config_directory_discovery import is_user_owned
@@ -332,7 +332,7 @@ class ScenarioConfigLoader:
             check_unknown_keys(f'scenario[{_scenario_name}].stress_test_config',     scenario_data.get('stress_test_config', {}),     _KNOWN_STRESS_TEST_KEYS)
 
             # Get app-level execution defaults (3-level cascade base)
-            app_execution_defaults = app_config.get_scenario_execution_defaults_layered(BacktestCascade.ATOMIC_KEYS)
+            app_execution_defaults = app_config.get_scenario_execution_defaults_layered(MERGE_RULES)
 
             # Deep merge strategy config (2-level: global → scenario)
             scenario_strategy = BacktestCascade.merge_strategy_config(
@@ -349,7 +349,7 @@ class ScenarioConfigLoader:
             validate_merged_config(DefaultScenarioExecutionConfig, scenario_execution.values, f'execution_config[{_scenario_name}]')
 
             # Deep merge trade_simulator_config (3-level: app → global → scenario)
-            app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(BacktestCascade.ATOMIC_KEYS)
+            app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(MERGE_RULES)
             scenario_trade_simulator = BacktestCascade.merge_trade_simulator_config(
                 app_trade_simulator_defaults,
                 global_trade_simulator,
@@ -589,8 +589,8 @@ class ScenarioConfigLoader:
 
         # App-level defaults for 3-tier cascade
         app_config = AppConfigManager()
-        app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(BacktestCascade.ATOMIC_KEYS)
-        app_execution_defaults = app_config.get_scenario_execution_defaults_layered(BacktestCascade.ATOMIC_KEYS)
+        app_trade_simulator_defaults = app_config.get_trade_simulator_defaults_layered(MERGE_RULES)
+        app_execution_defaults = app_config.get_scenario_execution_defaults_layered(MERGE_RULES)
 
         # Merge execution_config: app_defaults → global, the same base layer a scenario set's
         # scenarios get — without it a profile run never saw an override of the app's defaults

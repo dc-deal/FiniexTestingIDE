@@ -296,6 +296,13 @@ class TestEveryMergeStepNamesItsLayer:
             'its ConfigLayer: '
             + '; '.join(stray))
 
+    def test_every_merge_of_a_layer_is_given_the_merge_rules(self):
+        steps = [call for call, _ in _layer_steps() if call.name in ('base_layer', 'merge_layer')]
+        reads = [call for call, pair in _twin_reads() if pair is not None]
+        without = [call.where() for call in steps + reads
+                   if not any(passed.arg == 'rules' for passed in call.node.keywords)]
+        assert not without, 'a merge that names no rules merges every key deep: ' + '; '.join(without)
+
     def test_the_twin_reader_calls_deep_merge_once_for_the_reads_without_layers(self):
         in_reader = [call for call in _CALLS if call.name == 'deep_merge' and call.module == _TWIN_READER]
         assert [call.scope for call in in_reader] == ['read_with_workspace_twin']

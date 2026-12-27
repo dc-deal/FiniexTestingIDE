@@ -17,7 +17,11 @@ from typing import Any, Dict, Optional, Tuple
 from python.configuration.cascade.config_merge_walk import base_layer, deep_merge, merge_layer
 from python.configuration.data_home import workspace_path
 from python.framework.exceptions.config_file_errors import ConfigFileReadError
-from python.framework.types.config_types.config_layer_types import ConfigLayer, WorkspaceTwinRead
+from python.framework.types.config_types.config_layer_types import (
+    ConfigLayer,
+    MergeRules,
+    WorkspaceTwinRead,
+)
 from python.framework.utils.config_check_utils import is_config_isolation_active
 
 
@@ -26,7 +30,7 @@ def read_with_workspace_twin(
     layers: Optional[Tuple[ConfigLayer, ConfigLayer]] = None,
     twin_path: Optional[Path] = None,
     honours_isolation: bool = True,
-    list_merge_keys: Optional[Dict[str, str]] = None,
+    rules: Optional[MergeRules] = None,
     missing_shipped_reads_empty: bool = False,
 ) -> WorkspaceTwinRead:
     """
@@ -38,7 +42,7 @@ def read_with_workspace_twin(
             configuration; None for a file that is not — its twin is merged without a layer
         twin_path: The twin; the copy of the same name under the data home when omitted
         honours_isolation: False only for a loader that reads its twin in the test session too
-        list_merge_keys: Maps list-field name → identifier key for element-wise merge
+        rules: The configuration's merge rules; without any, mappings merge deep and lists are replaced
         missing_shipped_reads_empty: True where a missing shipped file reads as empty and the twin
             is still laid over it; otherwise a missing shipped file reads nothing further
 
@@ -51,16 +55,16 @@ def read_with_workspace_twin(
         return WorkspaceTwinRead(shipped=None, override={}, merged={}, twin_path=None, layers=layers,
                                  value_layers=None if layers is None else {})
     base = shipped if shipped is not None else {}
-    layered = None if layers is None else base_layer(base, layers[0], list_merge_keys=list_merge_keys)
+    layered = None if layers is None else base_layer(base, layers[0], rules=rules)
     twin = twin_path if twin_path is not None else workspace_path(shipped_path.name)
     if not twin.exists() or (honours_isolation and is_config_isolation_active()):
         return WorkspaceTwinRead(shipped=shipped, override={}, merged=copy.deepcopy(base), twin_path=None,
                                  layers=layers, value_layers=None if layered is None else layered.value_layers)
     override = _read_json(twin)
     if layered is None:
-        merged = deep_merge(base, override, list_merge_keys=list_merge_keys)
+        merged = deep_merge(base, override, rules=rules)
         return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged, twin_path=twin, layers=None)
-    merged_layers = merge_layer(layered, override, layers[1], list_merge_keys=list_merge_keys)
+    merged_layers = merge_layer(layered, override, layers[1], rules=rules)
     return WorkspaceTwinRead(shipped=shipped, override=override, merged=merged_layers.values, twin_path=twin,
                              layers=layers, value_layers=merged_layers.value_layers,
                              replaced=merged_layers.replaced)

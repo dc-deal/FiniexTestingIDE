@@ -9,12 +9,15 @@ stay in `python/framework/utils/config_check_utils.py`.
 """
 
 import copy
-from typing import Any, Dict, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, Optional, Tuple
 
 from python.framework.types.config_types.config_layer_types import (
     ConfigLayer,
     ConfigPath,
     LayeredValues,
+    MergeByKey,
+    MergeRule,
+    MergeRules,
     ReplacedValue,
     ReplacedValues,
     ValueLayers,
@@ -24,39 +27,35 @@ from python.framework.types.config_types.config_layer_types import (
 def deep_merge(
     base: Dict[str, Any],
     override: Dict[str, Any],
-    atomic_keys: Optional[Set[str]] = None,
-    list_merge_keys: Optional[Dict[str, str]] = None,
+    rules: Optional[MergeRules] = None,
 ) -> Dict[str, Any]:
     """
     Recursively merge override dict into base dict.
 
-    Nested dicts are merged deeply. Atomic keys are replaced entirely. Lists
-    whose containing key appears in list_merge_keys are merged element-wise via
-    an identifier field (matching entries deep-merged, base-only kept,
+    Nested dicts are merged deeply. A key with an ATOMIC rule is replaced
+    entirely. A list with a MergeByKey rule is merged element-wise via its
+    identifier field (matching entries deep-merged, base-only kept,
     override-only appended). All other values (primitives, plain lists) are
     replaced by override.
 
     Args:
         base: Base configuration dict
         override: Override dict — takes precedence over base
-        atomic_keys: Keys replaced entirely, never deep-merged (e.g. {'balances'})
-        list_merge_keys: Maps list-field name → identifier key for element-wise
-            merge (e.g. {'brokers': 'broker_type'}). Each override entry in such
-            a list must declare its identifier field.
+        rules: The configuration's merge rules (its cascade unit's MERGE_RULES). Each
+            override entry of a list merged by key must declare its identifier field.
 
     Returns:
         New merged dict — inputs are not mutated
     """
     result = copy.deepcopy(base)
-    _merge_into(result, override, atomic_keys or set(), list_merge_keys or {}, None, None, (), None)
+    _merge_into(result, override, atomic_names(rules), _keyed_lists(rules), None, None, (), None)
     return result
 
 
 def base_layer(
     values: Dict[str, Any],
     layer: ConfigLayer,
-    atomic_keys: Optional[Set[str]] = None,
-    list_merge_keys: Optional[Dict[str, str]] = None,
+    rules: Optional[MergeRules] = None,
 ) -> LayeredValues:
     """
     The bottom layer of a cascade: every value it holds comes from it.
@@ -64,14 +63,13 @@ def base_layer(
     Args:
         values: What the bottom layer holds
         layer: Which layer it is
-        atomic_keys: Keys the cascade replaces entirely — each is one value
-        list_merge_keys: Maps list-field name → identifier key for element-wise merge
+        rules: The configuration's merge rules
 
     Returns:
         A copy of the values, each named with `layer`
     """
     layers: ValueLayers = {}
-    _record_leaves(layers, (), values, layer, atomic_keys or set(), list_merge_keys or {})
+    _record_leaves(layers, (), values, layer, atomic_names(rules), _keyed_lists(rules))
     return LayeredValues(values=copy.deepcopy(values), value_layers=layers)
 
 
@@ -79,8 +77,7 @@ def merge_layer(
     base: LayeredValues,
     override: Dict[str, Any],
     layer: ConfigLayer,
-    atomic_keys: Optional[Set[str]] = None,
-    list_merge_keys: Optional[Dict[str, str]] = None,
+    rules: Optional[MergeRules] = None,
 ) -> LayeredValues:
     """
     Lay one configuration layer over the ones below it — the merge step every loader takes.
@@ -94,8 +91,7 @@ def merge_layer(
         base: What the layers below hold, merged, with the layer of each value
         override: The layer laid on top — it wins
         layer: Which layer `override` is
-        atomic_keys: Keys replaced entirely, never deep-merged
-        list_merge_keys: Maps list-field name → identifier key for element-wise merge
+        rules: The configuration's merge rules
 
     Returns:
         New merged values and layers — inputs are not mutated
@@ -103,7 +99,7 @@ def merge_layer(
     values = copy.deepcopy(base.values)
     layers = dict(base.value_layers)
     replaced = dict(base.replaced)
-    _merge_into(values, override, atomic_keys or set(), list_merge_keys or {}, layers, layer, (), replaced)
+    _merge_into(values, override, atomic_names(rules), _keyed_lists(rules), layers, layer, (), replaced)
     return LayeredValues(values=values, value_layers=layers, replaced=replaced)
 
 
@@ -127,8 +123,7 @@ def record_layer(
     path: ConfigPath,
     value: Any,
     layer: ConfigLayer,
-    atomic_keys: Optional[Set[str]] = None,
-    list_merge_keys: Optional[Dict[str, str]] = None,
+    rules: Optional[MergeRules] = None,
     replaced: Optional[ReplacedValues] = None,
 ) -> None:
     """
@@ -144,8 +139,7 @@ def record_layer(
         path: Where the value was written
         value: The value written there
         layer: Which layer wrote it
-        atomic_keys: Keys the cascade replaces entirely — each is one value
-        list_merge_keys: Maps list-field name → identifier key for element-wise merge
+        rules: The configuration's merge rules
         replaced: The block's replaced values, updated in place where given: a value written
             outside a merge replaced nothing a merge step could name, so what was kept at or
             under `path` goes
@@ -157,7 +151,7 @@ def record_layer(
     _forget_under(layers, path)
     if replaced is not None:
         _forget_under(replaced, path)
-    _record_leaves(layers, path, value, layer, atomic_keys or set(), list_merge_keys or {})
+    _record_leaves(layers, path, value, layer, atomic_names(rules), _keyed_lists(rules))
 
 
 def trace_layers(
@@ -165,7 +159,7 @@ def trace_layers(
     file_layers: ValueLayers,
     prefix: ConfigPath,
     order: Tuple[ConfigLayer, ...],
-    atomic_keys: Optional[Set[str]] = None,
+    rules: Optional[MergeRules] = None,
     file_replaced: Optional[ReplacedValues] = None,
 ) -> LayeredValues:
     """
@@ -181,7 +175,7 @@ def trace_layers(
         file_layers: Which layer set each value of the whole file
         prefix: Where the block stands in the file
         order: The block's layers, bottom up; the first is the model's default
-        atomic_keys: Keys the cascade replaces entirely — each is one value
+        rules: The configuration's merge rules
         file_replaced: What a merge step replaced under the file's values — the workspace twin
             over the shipped file, or a cascade's steps — by the path in the whole file; kept for
             the block's values it names
@@ -192,7 +186,7 @@ def trace_layers(
     in_block = {path[len(prefix):]: layer for path, layer in file_layers.items()
                 if path[:len(prefix)] == prefix}
     leaves: ValueLayers = {}
-    _record_leaves(leaves, (), values, order[0], atomic_keys or set(), {})
+    _record_leaves(leaves, (), values, order[0], atomic_names(rules), {})
     layers: ValueLayers = {}
     for path in leaves:
         found = [layer for file_path, layer in in_block.items() if file_path[:len(path)] == path]
@@ -202,10 +196,39 @@ def trace_layers(
     return LayeredValues(values=copy.deepcopy(values), value_layers=layers, replaced=replaced)
 
 
+def atomic_names(rules: Optional[MergeRules]) -> FrozenSet[str]:
+    """
+    The names of the keys a configuration's merge replaces whole.
+
+    A list is replaced whole without being named, and is left out: its name would otherwise also
+    match a mapping of the same name inside a free one, such as a strategy's parameters.
+
+    Args:
+        rules: The configuration's merge rules; None where it has none
+
+    Returns:
+        The last name of each path with an ATOMIC rule
+    """
+    return frozenset(path[-1] for path, rule in (rules or {}).items() if rule is MergeRule.ATOMIC)
+
+
+def _keyed_lists(rules: Optional[MergeRules]) -> Dict[str, str]:
+    """
+    The lists a configuration's merge joins entry by entry.
+
+    Args:
+        rules: The configuration's merge rules; None where it has none
+
+    Returns:
+        The identifier of each such list's entries, by the list's name
+    """
+    return {path[-1]: rule.identifier for path, rule in (rules or {}).items() if isinstance(rule, MergeByKey)}
+
+
 def _merge_into(
     result: Dict[str, Any],
     override: Dict[str, Any],
-    atomic_keys: Set[str],
+    atomic_keys: FrozenSet[str],
     list_merge_keys: Dict[str, str],
     layers: Optional[ValueLayers],
     layer: Optional[ConfigLayer],
@@ -259,7 +282,7 @@ def _merge_lists_by_key(
     base_list: list,
     override_list: list,
     id_key: str,
-    atomic_keys: Set[str],
+    atomic_keys: FrozenSet[str],
     list_merge_keys: Dict[str, str],
     layers: Optional[ValueLayers],
     layer: Optional[ConfigLayer],
@@ -315,7 +338,7 @@ def _replaced(
     path: ConfigPath,
     value: Any,
     layer: Optional[ConfigLayer],
-    atomic_keys: Set[str],
+    atomic_keys: FrozenSet[str],
     list_merge_keys: Dict[str, str],
     replaced: Optional[ReplacedValues],
     previous: Any,
@@ -361,7 +384,7 @@ def _record_leaves(
     path: ConfigPath,
     value: Any,
     layer: ConfigLayer,
-    atomic_keys: Set[str],
+    atomic_keys: FrozenSet[str],
     list_merge_keys: Dict[str, str],
 ) -> None:
     """

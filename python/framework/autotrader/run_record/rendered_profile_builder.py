@@ -19,9 +19,9 @@ window (#512), where it is the strategy the session ran.
 """
 
 from dataclasses import fields
-from typing import Any, Dict, FrozenSet, List, Tuple
+from typing import Any, Dict, List, Tuple
 
-from python.configuration.cascade.autotrader_cascade import PROFILE_ATOMIC_KEYS
+from python.configuration.cascade import autotrader_cascade, market_cascade
 from python.configuration.cascade.config_merge_walk import trace_layers
 from python.configuration.market_config_loader import MarketConfigFileLoader
 from python.configuration.market_config_manager import MarketConfigManager
@@ -38,6 +38,7 @@ from python.framework.types.autotrader_types.autotrader_config_types import Auto
 from python.framework.types.config_types.config_layer_types import (
     SESSION_SECTION_LAYERS,
     LayeredValues,
+    MergeRules,
     ReplacedValues,
     ValueLayers,
 )
@@ -78,13 +79,12 @@ def render_autotrader_profile(config: AutoTraderConfig) -> Dict[str, Any]:
         'market_entry': to_plain(MarketConfigManager().get_broker_entry(config.broker_type)),
     }
 
-# The keys each section's merge replaced whole, so its map names each as one value: the profile
-# cascade's for the two sections it merges; none for the broker's entry, which the market twin read
-# merges value by value.
-SECTION_ATOMIC_KEYS: Dict[str, FrozenSet[str]] = {
-    'blocks': PROFILE_ATOMIC_KEYS,
-    'strategy_config': PROFILE_ATOMIC_KEYS,
-    'market_entry': frozenset(),
+# The merge rules each section was merged by, so its map names a value replaced whole as one: the
+# profile cascade's for the two sections it merges, the market configuration's for the broker's entry.
+SECTION_MERGE_RULES: Dict[str, MergeRules] = {
+    'blocks': autotrader_cascade.MERGE_RULES,
+    'strategy_config': autotrader_cascade.MERGE_RULES,
+    'market_entry': market_cascade.MERGE_RULES,
 }
 
 
@@ -148,7 +148,7 @@ def _traced_sections(config: AutoTraderConfig, rendered: Dict[str, Any]) -> List
          ('brokers', config.broker_type)),
     )
     return [(section, trace_layers(rendered[section], file_layers, prefix, SESSION_SECTION_LAYERS[section],
-                                   SECTION_ATOMIC_KEYS[section], file_replaced=file_replaced))
+                                   SECTION_MERGE_RULES[section], file_replaced=file_replaced))
             for section, file_layers, file_replaced, prefix in sections]
 
 

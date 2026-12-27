@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Optional, Tuple
 
+from python.configuration.cascade.market_cascade import MERGE_RULES
 from python.configuration.data_home import workspace_path
 from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.types.config_types.config_layer_types import (
@@ -142,4 +143,4 @@ class MarketConfigFileLoader:
             Path(MarketConfigFileLoader._config_path),
             layers=(ConfigLayer.MARKET_CONFIG, ConfigLayer.MARKET_CONFIG_WORKSPACE),
             twin_path=workspace_path(MarketConfigFileLoader._user_config_name),
-            list_merge_keys={'brokers': 'broker_type'})
+            rules=MERGE_RULES)

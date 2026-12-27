@@ -13,7 +13,8 @@ from typing import Any, Dict, Set, Tuple
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.cascade.backtest_cascade import MERGE_RULES
+from python.configuration.cascade.config_merge_walk import atomic_names
 from python.configuration.optimization_config_loader import OptimizationConfigLoader
 from python.framework.optimization.grid_expander import expand_grid
 from python.framework.optimization.parameter_override import apply_overrides
@@ -102,7 +103,7 @@ def _document_leaves(document: Dict[str, Any]) -> Set[Tuple[str, ...]]:
             continue
         for name, section in value.items():
             for block, block_value in section.items():
-                atomic = BacktestCascade.ATOMIC_KEYS if block in BACKTEST_BLOCK_LAYERS else set()
+                atomic = atomic_names(MERGE_RULES) if block in BACKTEST_BLOCK_LAYERS else set()
                 leaves |= _leaves(block_value, ('scenarios', name, block), atomic)
     return leaves
 
