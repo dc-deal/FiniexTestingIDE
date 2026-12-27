@@ -51,7 +51,7 @@ from python.framework.types.scenario_types.scenario_set_types import (
 from python.framework.types.scenario_types.window_set_types import WindowSet
 from python.framework.types.trading_env_types.order_types import OrderFeature
 from python.framework.types.trading_env_types.stress_test_types import StressTestConfig
-from python.framework.utils.config_merge_utils import (
+from python.framework.utils.config_check_utils import (
     allowlist_from,
     check_unknown_keys,
     validate_merged_config,

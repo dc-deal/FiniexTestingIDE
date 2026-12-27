@@ -23,7 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.framework.types.config_types.app_config_types import AppConfig
-from python.framework.utils.config_merge_utils import is_meta_key
+from python.framework.utils.config_check_utils import is_meta_key
 
 # Nothing is exempt, and the one candidate is worth naming because it looks like it should be.
 # `TradeSimulatorDefaults` is the base layer of a three-level cascade, and `account_currency` —

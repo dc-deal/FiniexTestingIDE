@@ -18,7 +18,7 @@ from python.configuration.cascade.config_merge_walk import base_layer, deep_merg
 from python.configuration.data_home import workspace_path
 from python.framework.exceptions.config_file_errors import ConfigFileReadError
 from python.framework.types.config_types.config_layer_types import ConfigLayer, WorkspaceTwinRead
-from python.framework.utils.config_merge_utils import is_config_isolation_active
+from python.framework.utils.config_check_utils import is_config_isolation_active
 
 
 def read_with_workspace_twin(

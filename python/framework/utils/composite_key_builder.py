@@ -30,8 +30,8 @@ from python.framework.types.composite_types import (
 )
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
 from python.framework.types.trading_env_types.stress_test_types import StressTestConfig
+from python.framework.utils.config_check_utils import is_meta_key
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
-from python.framework.utils.config_merge_utils import is_meta_key
 
 # The version of this projection, carried by every key it makes. Raised whenever the projection
 # changes what a key covers, so a key never reads alike across two projections.

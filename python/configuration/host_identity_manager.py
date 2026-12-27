@@ -35,7 +35,7 @@ from python.framework.types.config_types.host_identity_config_types import (
 )
 from python.framework.types.store_types import StoreId
 from python.framework.utils.atomic_file_utils import sync_file, sync_folder
-from python.framework.utils.config_merge_utils import is_config_isolation_active
+from python.framework.utils.config_check_utils import is_config_isolation_active
 from python.framework.utils.file_utils import create_directory
 
 # The identity file is the workspace copy under the data home; a test may point this at a file of its own.

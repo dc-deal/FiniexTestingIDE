@@ -346,7 +346,7 @@ that lays its layers out of its block's order.
 The steps and the one walk behind them live in `python/configuration/cascade/config_merge_walk.py`,
 beside the backtest's cascade (`backtest_cascade.py`, one merge method per block); the checks every
 loader needs with or without a cascade — unknown keys, types, documentation keys — stay in
-`python/framework/utils/config_merge_utils.py`.
+`python/framework/utils/config_check_utils.py`.
 
 ### Which layer set each value
 

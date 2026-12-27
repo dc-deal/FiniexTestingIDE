@@ -5,7 +5,7 @@ recording which layer set each value and what each step replaced.
 `deep_merge` merges values only; `base_layer`, `merge_layer`, `fill_layer` and `record_layer` lay a
 named configuration layer and record it; `trace_layers` names the layers of a block a model built from
 a file. The checks every loader needs with or without a cascade — unknown keys, types, meta keys —
-stay in `python/framework/utils/config_merge_utils.py`.
+stay in `python/framework/utils/config_check_utils.py`.
 """
 
 import copy

@@ -9,7 +9,7 @@ from pydantic import Field, field_validator
 
 from python.framework.constants.composite_constants import FLOOR_DOCUMENT_PATHS
 from python.framework.types.config_types.strict_config_model import StrictConfigModel
-from python.framework.utils.config_merge_utils import is_meta_key
+from python.framework.utils.config_check_utils import is_meta_key
 
 
 class CompositeTier(StrEnum):

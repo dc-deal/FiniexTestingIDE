@@ -1,5 +1,5 @@
 """
-FiniexTestingIDE - Config Merge Utilities
+FiniexTestingIDE - Config Check Utilities
 The checks every configuration loader needs, with or without a cascade: whether the workspace is
 isolated, which keys are documentation, unknown keys before a merge and types after it. The merge walk
 itself is python/configuration/cascade/config_merge_walk.py.

@@ -117,7 +117,7 @@ For System A:
    existing pattern (see
    [`market_config_loader.py`](../python/configuration/market_config_loader.py) as the most
    feature-complete example — it uses `list_merge_keys`).
-3. Add a Pydantic model under [`python/framework/types/config_types/`](../python/framework/types/config_types/) for schema + defaults. Validate the merged dict with `validate_merged_config()` from `config_merge_utils.py`.
+3. Add a Pydantic model under [`python/framework/types/config_types/`](../python/framework/types/config_types/) for schema + defaults. Validate the merged dict with `validate_merged_config()` from `config_check_utils.py`.
 4. If the config has a list-of-dicts that should merge element-wise (e.g. `brokers`), declare its identifier in `list_merge_keys` when calling `deep_merge`.
 
 For System B: place the file in the matching subfolder. The discovery logic in the consuming code (credentials cascade, profile finder, scenario set finder) handles the rest.

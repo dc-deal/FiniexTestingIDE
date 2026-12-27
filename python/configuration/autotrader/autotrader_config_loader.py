@@ -43,7 +43,7 @@ from python.framework.types.config_types.performance_tracking_config_types impor
 from python.framework.types.config_types.scenario_settings_config_types import (
     ScenarioSettingsConfig,
 )
-from python.framework.utils.config_merge_utils import (
+from python.framework.utils.config_check_utils import (
     allowlist_from,
     check_unknown_keys,
     without_meta_keys,
