@@ -266,5 +266,6 @@ Each test suite has its own documentation in [`tests/`](tests/).
 | [Config Directory Tests](tests/framework/config_directory_tests.md) | Every file that can start a run, read without running it — unreadable files as rows, precedence, the per-file cache, run figures |
 | [Fixture Catalog Tests](tests/framework/fixture_catalog_tests.md) | The runs a consumer pins — the catalog's completeness, the production record, and one real production carrying every asserted property |
 | [Golden Samples Tests](tests/framework/golden_samples_tests.md) | Every aggregate frozen from a fixture production, rebuilt through today's code and compared field by field — the proof the aggregation refactor moves no number |
-| [Documentation Article Tests](tests/framework/docs_articles_tests.md) | The committed glossary held to its articles, what the article loader refuses, the built entry, its links and its wrapping (#665) |
+| [Documentation Article Tests](tests/framework/docs_articles_tests.md) | The committed glossary held to its articles, what the article loader refuses, the built entry, its links and its wrapping, looking a term up (#665) |
+| [Documentation Consistency Tests](tests/framework/docs_consistency_tests.md) | Every link, heading, repository path, term reference and code target in the documentation held to what exists (#665) |
 | [Static Analysis Tests](tests/framework/static_analysis_tests.md) | Undefined-name gate (pyflakes) + the measured ruff/vulture backlog tier |

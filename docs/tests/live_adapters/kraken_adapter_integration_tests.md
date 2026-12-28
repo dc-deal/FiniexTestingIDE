@@ -219,7 +219,7 @@ When adding a new broker (e.g. MT5, #209), mirror this three-file structure exac
 > **Note (docs):** the broker-agnostic methodology (this section + *Layer & Relation
 > to the Live Field Study* above) currently lives in this Kraken doc. When the **2nd
 > adapter (MT5, #209)** lands, extract it into
-> `docs/tests/live_adapters/adapter_integration_overview.md` (a wrapper/overview doc) and
+> a wrapper/overview doc beside this one (`adapter_integration_overview.md`) and
 > leave thin per-broker docs (`kraken_…`, `mt5_…`) that reference it; cross-link
 > `adapter_development_guide.md` + #238. Do not create the wrapper prematurely (1 adapter today).
 

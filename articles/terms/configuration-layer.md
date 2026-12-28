@@ -6,6 +6,7 @@ qualifier: '`ConfigLayer`'
 audience:
 - algo
 - code
+code: python/framework/types/config_types/config_layer_types.py::ConfigLayer
 short_text: >-
   Any source a configuration value can come from: a model's default (`code_default`), a shipped
   file, the operator's workspace copy of it, a scenario set's own top level (`scenario_set`, for its

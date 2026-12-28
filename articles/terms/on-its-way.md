@@ -6,6 +6,7 @@ qualifier: '`Waiting for` on a stop''s panel, `on their way` in its lines'
 audience:
 - algo
 - code
+code: python/framework/types/trading_env_types/awaited_order_types.py::AwaitedOrder
 short_text: >-
   What a *session's stop* waits for: an order in the request processor's pipeline, or a resting
   order with an operation in flight or no reference yet.

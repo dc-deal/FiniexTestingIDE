@@ -164,7 +164,7 @@ Quote-currency balance seeding + authoritative resolution from the broker config
 
 ## test_config_fingerprint_utils.py
 
-**Location:** `tests/test_config_fingerprint_utils.py`
+**Location:** `tests/framework/test_config_fingerprint_utils.py`
 
 Tests for SHA256-based config fingerprinting used by discovery caches and generator-profile freshness validation.
 

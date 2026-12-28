@@ -45,6 +45,8 @@ class TestTheHeader:
         ('short_text: >-\n  A thing.\n', '', 'needs `short_text`'),
         ('article_kind: term', 'article_kind: document', 'belong to a term'),
         ('---\nid', 'id', 'no header'),
+        ('title: tick', 'title: tick\ncode: python/bar.py#L12', 'module.py::Symbol'),
+        ('title: tick', 'title: tick\ncode: Bar', 'module.py::Symbol'),
     ])
     def test_a_header_that_says_the_wrong_thing(self, add_term, old, new, named):
         path = add_term('tick', 'tick')

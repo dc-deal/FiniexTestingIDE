@@ -466,7 +466,7 @@ time **spans**, so the run-report's file count becomes a window — which collec
 which period. The version is a declaration (an operator-set collector input), not a measurement of
 how a field was obtained. See [discovery_system.md](../discovery_system.md).
 
-**Data flow**: Uses Channel C (main-process only, no subprocess serialization) — see [architecture_execution_layer.md](../architecture/architecture_execution_layer.md#batch-data-flow-main-process--subprocesses--reports).
+**Data flow**: Uses Channel C (main-process only, no subprocess serialization) — see [architecture_execution_layer.md](../architecture/architecture_execution_layer.md#batch-data-flow).
 
 ---
 

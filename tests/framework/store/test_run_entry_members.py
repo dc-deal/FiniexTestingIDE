@@ -20,6 +20,7 @@ from python.framework.constants.run_layout_constants import (
     RUN_TYPE_AUTOTRADER,
     RUN_TYPE_SIMULATION,
 )
+from python.framework.docs_articles.markdown_reader import read_heading_anchors
 from python.framework.reporting.io import artifact_specs
 from python.framework.reporting.io.report_artifact_io import ArtifactSpec
 from python.framework.store.entry_members.run_entry_members import (
@@ -41,7 +42,6 @@ from python.framework.types.store_member_types import (
     RunIndexColumn,
     SweepEntryMemberId,
 )
-from tests.shared.markdown_anchor_helpers import heading_anchors
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _RUN_TYPES = (RUN_TYPE_SIMULATION, RUN_TYPE_AUTOTRADER)
@@ -211,7 +211,7 @@ class TestWhatTheDeclarationPromises:
             path, _, anchor = member.doc.partition('#')
             doc = _PROJECT_ROOT / path
             assert doc.is_file(), f'{member.member_id}: {path} does not exist'
-            assert anchor in heading_anchors(doc), (
+            assert anchor in read_heading_anchors(doc.read_text(encoding='utf-8')), (
                 f'{member.member_id}: no heading #{anchor} in {path}')
 
 

@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from python.framework.docs_articles.markdown_reader import read_heading_anchors
 from python.framework.exceptions.store_errors import StoreCatalogError
 from python.framework.reporting.certificates.certificate_index import CertificateIndex
 from python.framework.store.abstract_store_index import (
@@ -29,7 +30,6 @@ from python.framework.types.store_types import (
     StoreId,
     StoreKind,
 )
-from tests.shared.markdown_anchor_helpers import heading_anchors
 
 
 class _ToyIndex(AbstractStoreIndex):
@@ -94,7 +94,7 @@ class TestCatalogCompleteness:
             doc = Path(path)
             assert doc.is_file(), f'{descriptor.store_id}: help link {path!r} is no file'
             if anchor:
-                assert anchor in heading_anchors(doc), (
+                assert anchor in read_heading_anchors(doc.read_text(encoding='utf-8')), (
                     f'{descriptor.store_id}: {doc} has no heading with the anchor #{anchor}')
 
     def test_a_special_store_states_why_it_is_special(self):

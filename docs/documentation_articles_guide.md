@@ -25,6 +25,13 @@ articles/documents/glossary.md ─┘        (the text around the terms)
 A test compares every built page with its articles, so a page edited by hand, or an article changed
 without a build, turns the suite red and names the command.
 
+To find the entry first, ask for it — by part of the word, or by the class or function it is about:
+
+```bash
+python python/cli/docs_build_cli.py find-term drawdown
+python python/cli/docs_build_cli.py find-term --code BookingPeriod
+```
+
 After a merge conflict in a built page, resolve the articles and build again; the page itself is
 never merged by hand.
 
@@ -55,6 +62,7 @@ Configured as `trading_model`, read at runtime as `spot_mode`. See
 | `qualifier` | Optional, for a term: what stands in brackets behind it — its name in the code, or which of several meanings this entry is |
 | `audience` | Who it is written for, one or more: `algo` writes an algorithm · `consumer` calls the API from outside · `code` develops this project |
 | `short_text` | For a term: its first sentence. It is shown alone where there is room for one sentence, so it has to be true and complete without the rest |
+| `code` | Optional, for a term: the one class or function it is about, as `python/…/module.py::Symbol`. Left out where a term is about several, or none |
 
 The first sentence stands in the header and the rest below it; the page joins the two. A term needs
 nothing below the header when one sentence says it all.
@@ -71,6 +79,28 @@ does not know, and names the file. Text under `short_text: >-` needs no quotes.
 Write a link from where the article lies — `../../docs/…` from a term — so the editor and GitHub
 follow it. The build rewrites it for the page. An address (`https://…`), a served route (`/api/v1/…`)
 and a heading of the same page (`#…`) stay as written.
+
+## What is held to the repository
+
+Links are the first thing to break when a file moves, and a broken one is often a sign that the text
+around it is out of date too. A test reads every page under `docs/`, every article, the readme and
+the contributor guide, and fails with a list of the places where
+
+- a link leads to a file, a heading or a served document that does not exist;
+- a link names a line (`…py#L120`). The next edit above that line moves it, and the link still opens
+  — on something else. Name the class or function instead:
+  ``[`TickLoop.run`](../python/…/tick_loop.py)``, which is checked too;
+- a path of this repository names no file, written as inline code or not. A pattern
+  (`docs/<name>.md`) and an example whose name starts with `my_` are left alone, and so are `data/`
+  and `user_configs/`, whose content differs per installation;
+- the route of a served document is written out and no such document is served;
+- a name in italics after "See" is neither a term of the glossary nor a heading or bold lead of the
+  same page;
+- an article's `code` names a class or function that is gone.
+
+Code blocks are not read, because an example in one may name files that do not exist. Links to
+websites are asked by a command rather than a test, since the answer depends on other people's
+servers: `python python/cli/docs_build_cli.py check-external-links`.
 
 ## What the build does to the text
 

@@ -144,9 +144,9 @@ For a broker named `example`:
 ```
 python/framework/trading_env/adapters/example_adapter.py     ← adapter class
 configs/brokers/example/example_broker_config.json           ← static symbol/broker specs
-configs/credentials/example_credentials.json                 ← placeholder
-user_configs/credentials/example_credentials.json            ← real credentials (gitignored)
-configs/autotrader_profiles/live/example_ethusd.json         ← AutoTrader profile
+configs/credentials/venues/example_credentials.json          ← placeholder
+user_configs/credentials/venues/example_credentials.json     ← real credentials (gitignored)
+configs/autotrader_profiles/observation/example_ethusd.json  ← AutoTrader profile, a dry run
 tests/live_adapters/test_example_adapter_order_lifecycle_dry.py
 tests/live_adapters/test_example_adapter_order_lifecycle_live.py
 tests/live_adapters/test_example_adapter_order_lifecycle_fill.py
@@ -253,9 +253,7 @@ Required `broker_info` fields: `company`, `server`, `trade_mode`, `leverage`, `h
 Required per-symbol fields: `volume_min`, `volume_max`, `volume_step`, `contract_size`, `tick_size`, `digits`, `trade_allowed`, `base_currency`, `quote_currency`.
 
 **`configs/market_config.json`** — connection settings, on the broker's own entry beside
-`dry_run`. There is no per-broker settings FILE: `configs/broker_settings/` was that once, was
-superseded by #252, and its last readers (the live-adapter tests) were repointed when it was
-removed. One authoritative copy, overridable through `user_configs/market_config.json`:
+`dry_run`. There is no per-broker settings FILE (#252): one authoritative copy, overridable through `user_configs/market_config.json`:
 
 ```json
 {

@@ -6,6 +6,7 @@ qualifier: '`OrderFeature`, `get_required_order_features`, `offered_order_featur
 audience:
 - algo
 - code
+code: python/framework/types/trading_env_types/order_types.py::OrderFeature
 short_text: >-
   What an order or a position carries beyond its type and a venue's API holds or does not: today a
   stop-loss and a take-profit level held for the position.

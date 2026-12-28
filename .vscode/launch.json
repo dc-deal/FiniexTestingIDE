@@ -37,6 +37,21 @@
                 "order": 2
             }
         },
+        {
+            "name": "📚 Docs: Check External Links",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/docs_build_cli.py",
+            "args": [
+                "check-external-links"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "00_search",
+                "order": 3
+            }
+        },
         // ====================================================
         // 🔬 SIMULATION RUNS
         // ====================================================
@@ -2379,6 +2394,23 @@
             "module": "pytest",
             "args": [
                 "tests/framework/docs_articles/",
+                "-v",
+                "--tb=short"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "13_pytest_validation",
+                "order": 1
+            }
+        },
+        {
+            "name": "🧩 Pytest: Documentation Consistency (All)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": [
+                "tests/framework/docs_consistency/",
                 "-v",
                 "--tb=short"
             ],

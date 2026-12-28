@@ -6,6 +6,7 @@ qualifier: '`DocArticle`'
 audience:
 - algo
 - code
+code: python/framework/types/doc_article_types.py::DocArticle
 short_text: >-
   One text file under `articles/` that documentation is built from: a glossary term or a whole
   document.

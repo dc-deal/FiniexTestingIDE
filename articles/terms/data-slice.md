@@ -6,6 +6,7 @@ qualifier: '`DataSliceEvent`'
 audience:
 - algo
 - code
+code: python/framework/types/loop_types/loop_event_types.py::DataSliceEvent
 short_text: >-
   The ticks of one *instant*, as one event of the loop core: in a backtest and in a mock session's
   replay, the ticks that arrived in one millisecond (#460); live, every arrival that waited on the

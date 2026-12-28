@@ -19,6 +19,9 @@ from python.framework.types.config_types.strict_config_model import StrictConfig
 # An id is a file name and a route segment, so it is hyphenated like the served documents' names.
 _ARTICLE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
+# A class or function by its module, never by a line: a line moves with the next edit above it.
+_CODE_TARGET = re.compile(r'[\w/]+\.py::[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?')
+
 
 class DocArticleKind(StrEnum):
     """What an article is built into."""
@@ -51,6 +54,8 @@ class DocArticleHeader(StrictConfigModel):
         audience: Who it is written for
         short_text: A term's first sentence, which stands alone wherever only one sentence is
             shown; None on a document
+        code: The one class or function a term is about, as `path::Symbol`; None where it is about
+            several or none
     """
     id: str
     article_kind: DocArticleKind
@@ -58,6 +63,7 @@ class DocArticleHeader(StrictConfigModel):
     qualifier: Optional[str] = None
     audience: List[DocAudience]
     short_text: Optional[str] = None
+    code: Optional[str] = None
 
     @field_validator('id')
     @classmethod
@@ -91,6 +97,22 @@ class DocArticleHeader(StrictConfigModel):
             raise ValueError('name at least one audience, and each only once')
         return value
 
+    @field_validator('code')
+    @classmethod
+    def _code_names_a_symbol(cls, value: Optional[str]) -> Optional[str]:
+        """
+        Refuse a code target that is not a module and a name in it.
+
+        Args:
+            value: The declared target
+
+        Returns:
+            The target unchanged
+        """
+        if value is not None and not _CODE_TARGET.fullmatch(value):
+            raise ValueError(f"'{value}' is not written as path/to/module.py::Symbol")
+        return value
+
     @model_validator(mode='after')
     def _the_kind_decides_the_fields(self) -> Self:
         """
@@ -101,8 +123,10 @@ class DocArticleHeader(StrictConfigModel):
         """
         if self.article_kind is DocArticleKind.TERM and not self.short_text:
             raise ValueError('a term needs `short_text`, its first sentence')
-        if self.article_kind is DocArticleKind.DOCUMENT and (self.short_text or self.qualifier):
-            raise ValueError('`short_text` and `qualifier` belong to a term, not to a document')
+        if self.article_kind is DocArticleKind.DOCUMENT and (
+                self.short_text or self.qualifier or self.code):
+            raise ValueError(
+                '`short_text`, `qualifier` and `code` belong to a term, not to a document')
         return self
 
     def get_term_names(self) -> List[str]:

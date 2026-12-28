@@ -151,7 +151,8 @@ tests/
 │   ├── algo_clock/        unit — wall-clock ban lint (decision logic/workers, CI plane)
 │   ├── algo_clock_validator/ unit — wall-clock ban, runtime startup validator: AST scan of loaded algos (CORE + user) + batch pre-flight (#359)
 │   ├── discovery_validity/ unit — the three discovery caches compare the config fingerprint they were already writing (#486 finding 57); a config change moves no bar file, so mtime alone kept serving a stale cache
-│   ├── docs_articles/     unit — the committed glossary held to its articles, what the article loader refuses, the entry, its links and its wrapping (#665)
+│   ├── docs_articles/     unit — the committed glossary held to its articles, what the article loader refuses, the entry, its links and its wrapping, looking a term up (#665)
+│   ├── docs_consistency/  unit — every link, heading, repository path, term reference and code target in the documentation exists (#665)
 │   ├── static_analysis/   unit — undefined-name gate (pyflakes) over python/ + tests/; the ruff/vulture backlog tier is measured, not gated
 │   ├── cache_transparency/ unit + integration — nothing an algo sees depends on the portfolio's lazy marking: the observer
 │   │                      probe's record with the cache on and off, a session read at its tick, the read-only algo mask (#653)
