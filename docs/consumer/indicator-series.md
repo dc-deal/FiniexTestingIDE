@@ -15,11 +15,11 @@ GET /api/v1/drawing-types
 
 The series themselves are served by the [recorded streams](/api/v1/docs/recorded-streams) routes:
 each drawing worker is a row of a unit's timeline, and the window serves its values in the field
-`indicator_series`, beside the state frames.
+`indicator_series`, beside the state frames. A unit is a session or one scenario of a backtest, and a
+series reads the same on both.
 
 **What is not here:** the decision logic's own drawings — signals, regimes, notes — and every other
-kind of drawing; they come later, under the same style vocabulary. A backtest's series are recorded
-but not served yet, like the rest of a backtest's streams over time.
+kind of drawing; they come later, under the same style vocabulary.
 
 ## The vocabulary as a schema
 

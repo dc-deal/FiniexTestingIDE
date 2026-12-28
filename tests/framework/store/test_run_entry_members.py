@@ -260,12 +260,21 @@ class TestARecordedStreamIsDeclaredOnce:
     a stream cannot be served without the time its pages are cut by.
     """
 
-    def test_every_kind_is_declared_by_exactly_one_stream(self):
+    @pytest.mark.parametrize('run_type', [RUN_TYPE_AUTOTRADER, RUN_TYPE_SIMULATION])
+    def test_every_kind_is_declared_by_exactly_one_stream_of_each_pipeline(self, run_type):
+        """A session's stream and a backtest scenario's (#579), and never two of one kind."""
         for kind in RecordedStreamKind:
             members = [member for member in RUN_ENTRY_MEMBERS
-                       if member.recorded_stream_kind is kind]
+                       if member.recorded_stream_kind is kind and member.is_written_by(run_type)]
             assert len(members) == 1, (kind, [member.member_id for member in members])
             assert members[0].shape is EntryMemberShape.STREAM, kind
+
+    def test_the_two_pipelines_streams_of_a_kind_are_read_alike(self):
+        """One reader serves both, so they share their time field, their order and their schema."""
+        for kind in RecordedStreamKind:
+            shapes = {(member.time_fields, member.time_ordered, member.schema_version)
+                      for member in RUN_ENTRY_MEMBERS if member.recorded_stream_kind is kind}
+            assert len(shapes) == 1, (kind, shapes)
 
     def test_a_recorded_stream_names_the_one_time_its_pages_are_cut_by(self):
         """
@@ -279,6 +288,15 @@ class TestARecordedStreamIsDeclaredOnce:
         for member in recorded:
             assert member.time_fields is not None and len(member.time_fields) == 1, (
                 member.member_id, member.time_fields)
+
+    def test_a_recorded_stream_says_whether_it_is_written_in_the_order_of_its_time(self):
+        """
+        A page of an ordered stream is bisected, one of any other is read whole and sorted (#579).
+        A stream wrongly read as ordered loses records between its pages, so nobody may leave it open.
+        """
+        undecided = [member.member_id for member in RUN_ENTRY_MEMBERS
+                     if member.recorded_stream_kind is not None and member.time_ordered is None]
+        assert undecided == []
 
 
 class TestTheDeclarationIsLight:

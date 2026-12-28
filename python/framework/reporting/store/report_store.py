@@ -21,9 +21,7 @@ from pydantic import BaseModel, ValidationError
 from python.configuration.app_config_manager import AppConfigManager
 from python.framework.constants.run_layout_constants import (
     INDICATOR_SERIES_SCHEMA_VERSION,
-    INDICATOR_SERIES_STREAM,
     STATE_FRAMES_SCHEMA_VERSION,
-    STATE_FRAMES_STREAM,
 )
 from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
 from python.framework.fixture_catalog.fixture_catalog import entry_ids
@@ -260,29 +258,52 @@ class ReportStore:
         ends = self._reader.read_stream_ends(run_id, RunEntryMemberId.STATE_FRAMES)
         if ends is None:
             return None
-        return self._state_frame_ends_of(run_id, ends)
+        return self._state_frame_ends_of(
+            self._state_frames_path(run_id, None), RunEntryMemberId.STATE_FRAMES, ends)
 
-    def get_state_frame_overview(self, run_id: str) -> Optional[StateFrameStreamOverview]:
+    def get_recorded_scenarios(self, run_id: str) -> List[str]:
         """
-        A run's state-frame stream at its two ends and by its trading days, from one read of its
-        file (#580) — a unit's timeline. Unreadable on the same terms as its two ends.
+        The scenarios of a backtest that recorded a stream over time (#579), sorted.
 
         Args:
             run_id: The run's identity
 
         Returns:
-            The overview, or None when the run records no state frames
+            Their names; empty for a session, a backtest that recorded none and an unknown run
         """
-        overview = self._reader.read_stream_overview(run_id, RunEntryMemberId.STATE_FRAMES)
+        directory = self._reader.directory(run_id)
+        if directory is None:
+            return []
+        return sorted({names['scenario'] for member_id in (
+            RunEntryMemberId.SCENARIO_STATE_FRAMES, RunEntryMemberId.SCENARIO_INDICATOR_SERIES)
+            for names in directory.names_of_files(member_id)})
+
+    def get_state_frame_overview(self, run_id: str, scenario: Optional[str] = None
+                                 ) -> Optional[StateFrameStreamOverview]:
+        """
+        A unit's state-frame stream at its two ends and by its trading days, from one read of its
+        file (#580) — a unit's timeline. Unreadable on the same terms as its two ends.
+
+        Args:
+            run_id: The run's identity
+            scenario: The backtest scenario, or None for a session's own stream
+
+        Returns:
+            The overview, or None when the unit records no state frames
+        """
+        member_id, names = _state_frames_member(scenario)
+        overview = self._reader.read_stream_overview(run_id, member_id, **names)
         if overview is None:
             return None
-        return StateFrameStreamOverview(ends=self._state_frame_ends_of(run_id, overview.ends),
-                                        days=overview.days)
+        return StateFrameStreamOverview(
+            ends=self._state_frame_ends_of(
+                self._state_frames_path(run_id, scenario), member_id, overview.ends),
+            days=overview.days)
 
-    def get_state_frame_page(self, run_id: str, window: StreamTimeWindow,
-                             limit: int) -> Optional[StateFramePage]:
+    def get_state_frame_page(self, run_id: str, window: StreamTimeWindow, limit: int,
+                             scenario: Optional[str] = None) -> Optional[StateFramePage]:
         """
-        One page of a run's state frames within a time window, each with its position in the
+        One page of a unit's state frames within a time window, each with its position in the
         stream (#580). Unreadable on the same terms as its two ends, and a frame on the page that
         does not fit the model makes it unreadable too.
 
@@ -290,15 +311,18 @@ class ReportStore:
             run_id: The run's identity
             window: The stretch to read
             limit: The most frames the page holds, at least one
+            scenario: The backtest scenario, or None for a session's own stream
 
         Returns:
-            The page, or None when the run records no state frames
+            The page, or None when the unit records no state frames
         """
-        page = self._reader.read_stream_page(run_id, RunEntryMemberId.STATE_FRAMES, window, limit)
+        member_id, names = _state_frames_member(scenario)
+        page = self._reader.read_stream_page(run_id, member_id, window, limit, **names)
         if page is None:
             return None
-        path = self._state_frames_path(run_id)
-        unit_name = self._state_frame_header_of(path, page.header, bool(page.records))[0]
+        path = self._state_frames_path(run_id, scenario)
+        unit_name = self._state_frame_header_of(
+            path, member_id, page.header, bool(page.records))[0]
         try:
             frames = [RecordedStateFrame.model_validate({**record, 'record_no': record_no})
                       for record, record_no in zip(page.records, page.record_nos)]
@@ -308,24 +332,31 @@ class ReportStore:
                               truncated=page.truncated, next_time=page.next_time,
                               newest_time=page.newest_time)
 
-    def get_indicator_series_workers(self, run_id: str) -> List[str]:
+    def get_indicator_series_workers(self, run_id: str,
+                                     scenario: Optional[str] = None) -> List[str]:
         """
-        The worker instances a session records an indicator series for (#379), sorted.
+        The worker instances a unit records an indicator series for (#379), sorted.
 
         Args:
             run_id: The run's identity
+            scenario: The backtest scenario, or None for a session's own stream
 
         Returns:
-            Their names; empty when the run records none or is unknown
+            Their names; empty when the unit records none or the run is unknown
         """
         directory = self._reader.directory(run_id)
         if directory is None:
             return []
+        if scenario is None:
+            return sorted(names['worker'] for names in
+                          directory.names_of_files(RunEntryMemberId.INDICATOR_SERIES))
         return sorted(names['worker'] for names in
-                      directory.names_of_files(RunEntryMemberId.INDICATOR_SERIES))
+                      directory.names_of_files(RunEntryMemberId.SCENARIO_INDICATOR_SERIES)
+                      if names['scenario'] == scenario)
 
-    def get_indicator_series_overview(self, run_id: str,
-                                      worker: str) -> Optional[IndicatorSeriesStreamOverview]:
+    def get_indicator_series_overview(self, run_id: str, worker: str,
+                                      scenario: Optional[str] = None
+                                      ) -> Optional[IndicatorSeriesStreamOverview]:
         """
         One worker's indicator series stream by its trading days, read without its records (#379).
         A header naming another stream or a schema this reader does not know, and records without
@@ -334,21 +365,24 @@ class ReportStore:
         Args:
             run_id: The run's identity
             worker: The worker instance
+            scenario: The backtest scenario, or None for a session's own stream
 
         Returns:
-            The overview, or None when the run records no series for that worker
+            The overview, or None when the unit records no series for that worker
         """
-        overview = self._reader.read_stream_overview(
-            run_id, RunEntryMemberId.INDICATOR_SERIES, worker=worker)
+        member_id, names = _indicator_series_member(worker, scenario)
+        overview = self._reader.read_stream_overview(run_id, member_id, **names)
         if overview is None:
             return None
         header = self._indicator_series_header_of(
-            run_id, worker, overview.ends.header, overview.ends.last is not None)
+            self._indicator_series_path(run_id, worker, scenario), member_id,
+            overview.ends.header, overview.ends.last is not None)
         return IndicatorSeriesStreamOverview(header=header, days=overview.days,
                                              truncated_tail=overview.ends.truncated_tail)
 
     def get_indicator_series_page(self, run_id: str, worker: str, window: StreamTimeWindow,
-                                  limit: int) -> Optional[IndicatorSeriesPage]:
+                                  limit: int, scenario: Optional[str] = None
+                                  ) -> Optional[IndicatorSeriesPage]:
         """
         One page of a worker's indicator series within a time window (#379). Unreadable on the
         same terms as its overview, and a bar that does not fit the model makes it unreadable too.
@@ -358,86 +392,90 @@ class ReportStore:
             worker: The worker instance
             window: The stretch to read
             limit: The most bars the page holds, at least one
+            scenario: The backtest scenario, or None for a session's own stream
 
         Returns:
-            The page, or None when the run records no series for that worker
+            The page, or None when the unit records no series for that worker
         """
-        page = self._reader.read_stream_page(
-            run_id, RunEntryMemberId.INDICATOR_SERIES, window, limit, worker=worker)
+        member_id, names = _indicator_series_member(worker, scenario)
+        page = self._reader.read_stream_page(run_id, member_id, window, limit, **names)
         if page is None:
             return None
-        header = self._indicator_series_header_of(run_id, worker, page.header, bool(page.records))
+        path = self._indicator_series_path(run_id, worker, scenario)
+        header = self._indicator_series_header_of(
+            path, member_id, page.header, bool(page.records))
         try:
             records = [IndicatorSeriesRecord.model_validate(record) for record in page.records]
         except ValidationError as e:
-            path = self._indicator_series_path(run_id, worker)
             raise ReportArtifactUnreadableError(path.name, str(path), str(e)) from e
         return IndicatorSeriesPage(header=header, records=records, matched=page.matched,
                                    truncated=page.truncated, next_time=page.next_time,
                                    newest_time=page.newest_time)
 
-    def _indicator_series_header_of(self, run_id: str, worker: str,
+    @staticmethod
+    def _indicator_series_header_of(path: Path, member_id: RunEntryMemberId,
                                     header: Optional[Dict[str, Any]],
                                     has_records: bool) -> Optional[IndicatorSeriesStreamHeader]:
         """
         What an indicator series stream's header says, held to its model.
 
         Args:
-            run_id: The run's identity
-            worker: The worker instance, for the message
+            path: The stream's file, for the message
+            member_id: The stream the header has to name
             header: Its header line, None when none was read
             has_records: Whether the stream holds a record
 
         Returns:
             The header, or None while the stream is opened and its header not yet on the disk
         """
-        path = self._indicator_series_path(run_id, worker)
         if header is None:
             if has_records:
                 raise ReportArtifactUnreadableError(
                     path.name, str(path), 'records without a header line')
             return None
-        if (header.get('stream') != INDICATOR_SERIES_STREAM
+        if (header.get('stream') != member_id.value
                 or header.get('schema_version') != INDICATOR_SERIES_SCHEMA_VERSION):
             raise ReportArtifactUnreadableError(
                 path.name, str(path),
                 f"a header naming stream {header.get('stream')!r}, schema "
-                f"{header.get('schema_version')!r}; this reader reads {INDICATOR_SERIES_STREAM!r}, "
+                f"{header.get('schema_version')!r}; this reader reads {member_id.value!r}, "
                 f'schema {INDICATOR_SERIES_SCHEMA_VERSION}')
         try:
             return IndicatorSeriesStreamHeader.model_validate(header)
         except ValidationError as e:
             raise ReportArtifactUnreadableError(path.name, str(path), str(e)) from e
 
-    def _indicator_series_path(self, run_id: str, worker: str) -> Path:
+    def _indicator_series_path(self, run_id: str, worker: str, scenario: Optional[str]) -> Path:
         """
         Where a worker's indicator series stream is written, for the message that it cannot be read.
 
         Args:
             run_id: The run's identity
             worker: The worker instance
+            scenario: The backtest scenario, or None for a session's own stream
 
         Returns:
             The stream's file
         """
-        return self._reader.directory(run_id).path_of(RunEntryMemberId.INDICATOR_SERIES,
-                                                      worker=worker)
+        member_id, names = _indicator_series_member(worker, scenario)
+        return self._reader.directory(run_id).path_of(member_id, **names)
 
-    def _state_frame_ends_of(self, run_id: str, ends: RunStreamEnds) -> StateFrameStreamEnds:
+    def _state_frame_ends_of(self, path: Path, member_id: RunEntryMemberId,
+                             ends: RunStreamEnds) -> StateFrameStreamEnds:
         """
         A state-frame stream's two ends as the routes read them — its header checked, its frames
         held to the model.
 
         Args:
-            run_id: The run's identity
+            path: The stream's file, for the message that it cannot be read
+            member_id: The stream the header has to name
             ends: The stream's two ends as read
 
         Returns:
             The two ends
         """
-        path = self._state_frames_path(run_id)
         unit_name, cadence_timeframe, cadence_s = self._state_frame_header_of(
-            path, ends.header, ends.last is not None)
+            path, member_id, ends.header, ends.last is not None)
         try:
             first = StateFrame.model_validate(ends.first) if ends.first is not None else None
             last = StateFrame.model_validate(ends.last) if ends.last is not None else None
@@ -447,21 +485,23 @@ class ReportStore:
                                     cadence_s=cadence_s, first=first, last=last,
                                     truncated_tail=ends.truncated_tail)
 
-    def _state_frames_path(self, run_id: str) -> Path:
+    def _state_frames_path(self, run_id: str, scenario: Optional[str]) -> Path:
         """
-        Where a run's state-frame stream is written, for the message that it cannot be read.
+        Where a unit's state-frame stream is written, for the message that it cannot be read.
 
         Args:
             run_id: The run's identity
+            scenario: The backtest scenario, or None for a session's own stream
 
         Returns:
             The stream's file
         """
-        return self._reader.directory(run_id).path_of(RunEntryMemberId.STATE_FRAMES)
+        member_id, names = _state_frames_member(scenario)
+        return self._reader.directory(run_id).path_of(member_id, **names)
 
     @staticmethod
-    def _state_frame_header_of(path: Path, header: Optional[Dict[str, Any]],
-                               has_records: bool
+    def _state_frame_header_of(path: Path, member_id: RunEntryMemberId,
+                               header: Optional[Dict[str, Any]], has_records: bool
                                ) -> Tuple[Optional[str], Optional[str], Optional[float]]:
         """
         What a state-frame stream's header says — the unit, and the cadence as a timeframe and in
@@ -470,6 +510,7 @@ class ReportStore:
 
         Args:
             path: The stream's file, for the message
+            member_id: The stream the header has to name
             header: Its header line, None when none was read
             has_records: Whether the stream holds a record
 
@@ -485,11 +526,11 @@ class ReportStore:
             return None, None, None
         stream = header.get('stream')
         version = header.get('schema_version')
-        if stream != STATE_FRAMES_STREAM or version != STATE_FRAMES_SCHEMA_VERSION:
+        if stream != member_id.value or version != STATE_FRAMES_SCHEMA_VERSION:
             raise ReportArtifactUnreadableError(
                 path.name, str(path),
                 f'its header names stream {stream!r} at schema_version {version!r}; this reader '
-                f'knows {STATE_FRAMES_STREAM!r} at {STATE_FRAMES_SCHEMA_VERSION}')
+                f'knows {member_id.value!r} at {STATE_FRAMES_SCHEMA_VERSION}')
         try:
             return (str(header['unit_name']), str(header['cadence_timeframe']),
                     float(header['cadence_s']))
@@ -575,3 +616,35 @@ def _figure_fields(figures: RunListFigures) -> Dict[str, Any]:
             'log_warning_count': figures.log_warning_count,
             'tick_timespan_seconds': figures.tick_timespan_seconds,
             'total_units': figures.total_units, 'failed_count': figures.failed_count}
+
+
+def _state_frames_member(scenario: Optional[str]) -> Tuple[RunEntryMemberId, Dict[str, str]]:
+    """
+    The stream a unit's state frames lie in.
+
+    Args:
+        scenario: The backtest scenario, or None for a session
+
+    Returns:
+        (the stream's member, the variable parts of its path)
+    """
+    if scenario is None:
+        return RunEntryMemberId.STATE_FRAMES, {}
+    return RunEntryMemberId.SCENARIO_STATE_FRAMES, {'scenario': scenario}
+
+
+def _indicator_series_member(worker: str, scenario: Optional[str]
+                             ) -> Tuple[RunEntryMemberId, Dict[str, str]]:
+    """
+    The stream a unit's indicator series of one worker lies in.
+
+    Args:
+        worker: The worker instance
+        scenario: The backtest scenario, or None for a session
+
+    Returns:
+        (the stream's member, the variable parts of its path)
+    """
+    if scenario is None:
+        return RunEntryMemberId.INDICATOR_SERIES, {'worker': worker}
+    return RunEntryMemberId.SCENARIO_INDICATOR_SERIES, {'scenario': scenario, 'worker': worker}

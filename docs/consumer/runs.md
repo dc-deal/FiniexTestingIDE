@@ -119,6 +119,10 @@ purpose. A live session writes its order events from its first order and its sta
 first pass, so a session that ended without its report still has them — counted as artifacts, it
 would read as reported. Ask for a stream whenever it is listed, whatever `artifacts` says.
 
+A backtest's state frames and indicator series are not listed here: this list names the files of the run,
+and those are one per scenario, recorded only where switched on. Ask the scenario's
+[recorded streams](/api/v1/docs/recorded-streams).
+
 ## `recording` — whether a session still records
 
 A session that is running and one that died before its report look alike everywhere else on a row:

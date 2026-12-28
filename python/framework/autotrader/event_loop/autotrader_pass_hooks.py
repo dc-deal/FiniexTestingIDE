@@ -106,12 +106,12 @@ class AutotraderPassHooks(AbstractLivePassHooks):
         self._known_worker_maxes: Dict[str, float] = {}
         self._known_decision_max: float = 0.0
 
-        # The DISPLAY's spot reference — the value the account started this session at, so
+        # The DISPLAY's reference — the value the account started this session at, so
         # a running P&L has something to be a P&L against. Deliberately NOT the risk
         # baseline since #356: that one survives restarts and may be a high-water mark, and
         # showing a drawdown against a peak while the P&L is shown against the session start
         # is two different questions in one column.
-        self._initial_spot_equity: float = 0.0
+        self._initial_equity: Optional[float] = None
 
     # === The loop core's hooks (#458) — this session's own steps inside a pass ===
 
@@ -148,11 +148,10 @@ class AutotraderPassHooks(AbstractLivePassHooks):
         # planned window advanced, the observer counted it
         self._market_watch.on_tick()
 
-        # Capture spot equity baseline on the session's first tick (first live price available);
+        # Capture the display's baseline on the session's first tick (first live price available);
         # a slice can hand several ticks at once (#461), so the loop's tick count is no witness
-        if first_tick and self._trading_model == TradingModel.SPOT:
-            first_price = tick.mid
-            self._initial_spot_equity = self._executor.portfolio.get_spot_equity(first_price)
+        if first_tick:
+            self._initial_equity = self._executor.portfolio.read_account_value()
         # #356 — the RISK baseline, which is a different question and answers it once:
         # `ensure_taken` does nothing when a record was restored from the predecessor, so
         # a restart mid-drawdown keeps the reference it had instead of re-anchoring at
@@ -278,13 +277,13 @@ class AutotraderPassHooks(AbstractLivePassHooks):
         """
         return self._rejection_count
 
-    def get_initial_spot_equity(self) -> float:
+    def get_initial_equity(self) -> Optional[float]:
         """
         Returns:
-            The account's value at the session's first price — the display's spot reference;
-            0.0 before the first tick and at margin
+            The account's value at the session's first price — the display's reference; None
+            before the first tick
         """
-        return self._initial_spot_equity
+        return self._initial_equity
 
     def get_ghost_pass_count(self) -> int:
         """

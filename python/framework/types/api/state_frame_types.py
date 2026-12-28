@@ -1,17 +1,17 @@
 """
 FiniexTestingIDE - State Frame Types
 
-What an AutoTrader session held and decided at one moment (#579 part A), one line of its
-`io/state_frames.jsonl`. Only the STATE — what can only be read off the session by computing it:
-the account's value, the open positions, the resting orders, the worker outputs and the decision.
-What stays constant for the run is on its routes (header, configuration, broker), and the event
-lists are too (trades, order events); a cursor selects from those without the frame.
+What a run held and decided at one moment (#579), one line of a session's `io/state_frames.jsonl` or
+of a backtest scenario's `io/state_frames_{scenario}.jsonl`. Only the STATE — what can only be read
+off the session by computing it: the account's value, the open positions, the resting orders, the
+worker outputs and the decision. What stays constant for the run is on its routes (header,
+configuration, broker), and the event lists are too (trades, order events); a cursor selects from
+those without the frame.
 
 A frame is taken on a cadence of the canonical clock, when a bar closes, when the decision sends an
 order, and once at the session's end. The same rows the routes serve are used for its positions and
-orders, so the frame written at shutdown agrees with the report by construction. #611 serves the
-latest frame of each unit of a run with its age, and #579 part B is to record the same frame in the
-simulation.
+orders, so the frame written at shutdown agrees with the report by construction. A session's latest
+frame is served with its age (#611), every unit's frames by time window (#580).
 """
 
 from dataclasses import dataclass

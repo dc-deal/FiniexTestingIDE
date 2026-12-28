@@ -158,7 +158,8 @@ class RunDirReader:
         """
         return read_stream_page(
             self.path_of(member_id, **names), lambda: self.day_record_paths(member_id, **names),
-            RUN_ENTRY_MEMBERS_BY_ID[member_id].time_fields or (), window, limit)
+            RUN_ENTRY_MEMBERS_BY_ID[member_id].time_fields or (), window, limit,
+            bool(RUN_ENTRY_MEMBERS_BY_ID[member_id].time_ordered))
 
     def read_stream_ends(self, member_id: RunEntryMemberId,
                          **names: str) -> Optional[RunStreamEnds]:
@@ -189,7 +190,8 @@ class RunDirReader:
         """
         return read_stream_union_overview(
             self.path_of(member_id, **names), lambda: self.day_record_paths(member_id, **names),
-            RUN_ENTRY_MEMBERS_BY_ID[member_id].time_fields or ())
+            RUN_ENTRY_MEMBERS_BY_ID[member_id].time_fields or (),
+            bool(RUN_ENTRY_MEMBERS_BY_ID[member_id].time_ordered))
 
     def day_record_paths(self, member_id: RunEntryMemberId, **names: str) -> List[Path]:
         """

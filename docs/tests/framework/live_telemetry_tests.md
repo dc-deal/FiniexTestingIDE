@@ -76,7 +76,7 @@ from its default, so a field added to the frame joins the renders.
 | Group | What it pins |
 |---|---|
 | the frame is full | every field of `AutoTraderDisplayStats` is set to something a panel renders |
-| every panel renders | each layout — one, two and three columns — shows each of its panels, a margin account's portfolio too, and the frame before the first snapshot; ages and uptime are measured against the frame's own clock and tick time; the Audit line takes the width it is given; an order partly filled shows `└─ filled/requested · PARTIAL` |
+| every panel renders | each layout — one, two and three columns — shows each of its panels, a margin account's portfolio too, a dash for an account not valued yet in both models, and the frame before the first snapshot; ages and uptime are measured against the frame's own clock and tick time; the Audit line takes the width it is given; an order partly filled shows `└─ filled/requested · PARTIAL` |
 | the tables span the full width | OPEN POSITIONS, ORDERS and TRADE HISTORY each stand on a row of their own below the columns, and at the narrowest width of each layout no size, price, state or fill range of theirs is cut — in a column they cut `0.0…`, `49800…`, `WATCH…` |
 | the Reason column | every `CloseReason` × `CloseType` × size at entry (larger, equal, unknown) gives its marker — `partial`, `remain` or the reason itself — and a trade filled in parts on each side gets its lines |
 | words are text | a venue's reason, the strategy's awareness, events and outputs, the producer's journal name and budget reason reach the screen as written, brackets included — a closing tag with no opener builds fine and fails only when **printed** |
@@ -101,7 +101,17 @@ arrives. Before #586 such a frame was swallowed without a word. The strategy's a
 the scenario's name reach the screen as written, brackets included. A screen that cannot be
 printed never reaches the live display: it is proven first and replaced, so the report of the
 failure — which the global logger prints through the display — and the batch's own logging keep
-working; held, it made every print in every thread raise.
+working; held, it made every print in every thread raise. The line shows the account's value, never
+the settled cash, with its change since the first price; an account not valued yet shows a dash, and
+the runtime is the run's, not the screen's (#579).
+
+---
+
+## A Watched Run Is the Same Run
+
+`tests/framework/live_telemetry/test_a_watched_run_is_the_same_run.py` — one scenario run without a
+screen and once with a frame at every tick, at margin and at spot: orders, order events, trades,
+portfolio statistics, booking periods and open positions are equal (#579).
 
 ---
 

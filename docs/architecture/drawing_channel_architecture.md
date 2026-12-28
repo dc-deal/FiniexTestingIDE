@@ -130,11 +130,11 @@ to — is said in the log and left out; a run where no worker draws opens no str
 footprint expects the stream when the switch is on and a worker draws. A backtest built from a
 session's records (#512) records its series exactly when the session did.
 
-A session's series is served through the recorded-streams routes: each stream is a row of the unit's
-timeline, and the window serves the series beside the state frames, as one entry per series of
-every drawing worker, keyed by its `layer`, with parallel `times` and `data` arrays. A chart draws a
-run's series only from what the run recorded: a run recorded before the drawing channel, with the
-recording off, or with a worker that declared nothing then, has none, whatever the worker declares
-today — and a worker that changes its declaration later leaves the series it drew before as they
-were, since the stream's header keeps the declaration the run drew with. A backtest's streams are not served yet — that comes with the
-backtest's state frames (#579 part B).
+A series is served through the recorded-streams routes, a session's and a backtest scenario's alike:
+each stream is a row of the unit's timeline, and the window serves the series beside the state
+frames, as one entry per series of every drawing worker, keyed by its `layer`, with parallel `times`
+and `data` arrays. A chart draws a run's series only from what the run recorded: a run recorded
+before the drawing channel, with the recording off, or with a worker that declared nothing then, has
+none, whatever the worker declares today — and a worker that changes its declaration later leaves
+the series it drew before as they were, since the stream's header keeps the declaration the run drew
+with.

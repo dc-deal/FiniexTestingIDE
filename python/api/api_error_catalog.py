@@ -52,17 +52,18 @@ INVALID_TIMESTAMP = ApiErrorKind(
 STATE_FRAMES_NOT_RECORDED = ApiErrorKind(
     404, 'state_frames_not_recorded',
     "Run '{run_id}' records no state frames — a session from before they were recorded, one with "
-    "the recording switched off (state_frames.enabled in its profile), or a backtest, whose frames "
-    "are not served even where its scenario records them")
+    "the recording switched off (state_frames.enabled in its profile), or a backtest, whose "
+    "scenarios' frames their units' recorded streams serve")
 STATE_FRAME_NOT_WRITTEN_YET = ApiErrorKind(
     404, 'state_frame_not_written_yet',
     "Run '{run_id}' has opened its streams and not written their first lines yet — its first "
     "state frame, or an indicator series' header — ask again after one cadence")
 STREAMS_NOT_RECORDED = ApiErrorKind(
     404, 'streams_not_recorded',
-    "Run '{run_id}' records no stream over time — neither state frames nor an indicator series. "
-    "A backtest's streams are not served yet, and a session from before its streams were recorded "
-    "or with the recording switched off has none")
+    "This unit of run '{run_id}' has recorded no stream over time — neither state frames nor an "
+    "indicator series. A backtest records them only where its scenario asks for them, and while it "
+    "runs, a scenario whose turn has not come has none yet; a session from before its streams were "
+    "recorded or with the recording switched off has none")
 UNIT_NOT_FOUND = ApiErrorKind(
     404, 'unit_not_found', "Run '{run_id}' records no unit named '{unit_name}'")
 

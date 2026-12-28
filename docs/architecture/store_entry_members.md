@@ -46,9 +46,10 @@ its own address for the same identity, and a caller that asks by identity does n
 Three things are derived from it, and none of them keeps a list of its own:
 
 - **The run list.** `artifacts` lists the files of `io/` the reporting writes at the run's end;
-  `stream_files` lists the served streams. Both are allow-lists: a file no member declares for the
-  column is listed in neither. A test pins what each column serves, because a change there changes
-  what a consumer of the run list reads.
+  `stream_files` lists the served streams that a run holds once — a backtest's streams per scenario
+  are reached through the scenario's recorded streams instead. Both are
+  allow-lists: a file no member declares for the column is listed in neither. A test pins what each
+  column serves, because a change there changes what a consumer of the run list reads.
 - **The pruner.** The directories a run directory holds are the first parts of the member paths;
   they go with their run and are never an orphan of their own.
 - **The census.** A suite that makes a real sweep and real mock sessions and reads what they left
@@ -237,9 +238,9 @@ behind its `write_strategy_files` parameter.
 | [`trade_history_csv`](reporting_pipeline.md#report-sections--domain--migration-status) | `io/trade_history.csv` | report output | at end | at end | `artifacts` | — |
 | [`order_events`](order_event_stream.md#storage) | `io/order_events.jsonl` | stream · v2 | at end — a scenario recorded an order event | at start — the session got through its startup checks | `stream_files` | `…/order-events` |
 | [`state_frames`](live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream) | `io/state_frames.jsonl` | stream · v1 | — | at start — the profile records state frames | `stream_files` | `…/state-frames/latest` · `…/units/{unit_name}/recorded-streams` · `…/units/{unit_name}/recorded-streams/window` |
-| [`scenario_state_frames`](live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream) | `io/state_frames_{scenario}.jsonl` | stream · v1 | as it runs — the scenario records state frames | — | — | — |
+| [`scenario_state_frames`](live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream) | `io/state_frames_{scenario}.jsonl` | stream · v1 | as it runs — the scenario records state frames | — | — | `…/units/{unit_name}/recorded-streams` · `…/units/{unit_name}/recorded-streams/window` |
 | [`indicator_series`](drawing_channel_architecture.md#the-indicator-series-stream) | `io/indicator_series_{worker}.jsonl` | stream · v1 | — | at start — the profile records indicator series and a worker declares one | `stream_files` | `…/units/{unit_name}/recorded-streams` · `…/units/{unit_name}/recorded-streams/window` |
-| [`scenario_indicator_series`](drawing_channel_architecture.md#the-indicator-series-stream) | `io/indicator_series_{scenario}/{worker}.jsonl` | stream · v1 | as it runs — the scenario records indicator series and a worker declares one | — | — | — |
+| [`scenario_indicator_series`](drawing_channel_architecture.md#the-indicator-series-stream) | `io/indicator_series_{scenario}/{worker}.jsonl` | stream · v1 | as it runs — the scenario records indicator series and a worker declares one | — | — | `…/units/{unit_name}/recorded-streams` · `…/units/{unit_name}/recorded-streams/window` |
 | [`tick_stream_events`](../autotrader/autotrader_architecture.md#what-a-session-records) | `io/tick_stream_events.jsonl` | stream · v1 | — | at start — the session reads its ticks from a venue | — | — |
 | [`diagnostics_rows`](diagnostics_csv_sink.md#lifecycle-framework-owned) | `diagnostics/{sink}.jsonl` | stream · v1 | — | as it runs — the logic declared a diagnostics sink | — | — |
 | [`trades`](../autotrader/autotrader_architecture.md#what-a-session-records) | `io/trades.jsonl` | stream · v1 | — | at start — the session reached its event loop | — | — |
@@ -278,7 +279,10 @@ directory.
    its `served_route` when a route below a run serves the file. A test holds the declared routes
    to the routes the API mounts. A stream a unit's timeline and window serve declares its
    `recorded_stream_kind` instead of a route of its own (#580); a test holds every kind to exactly
-   one stream, and that stream to the one time field its pages are cut by.
+   one stream per run type — a session's and a backtest's, read alike — and that stream to the one
+   time field its pages are cut by. A stream whose records are written in the order of that time
+   declares `time_ordered`, and a page of it is found without reading the file whole
+   ([Day Records](run_stream_day_records.md)).
 3. Where a pipeline writes it only sometimes, have that pipeline's report coordinator judge it at
    the close — an expectation in its `_footprint_expectations`, so a run that did not write it
    reads as skipped with the reason, or as failed. A member nobody judges reads as unknown, and

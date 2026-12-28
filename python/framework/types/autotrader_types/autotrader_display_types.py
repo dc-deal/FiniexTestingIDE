@@ -352,8 +352,7 @@ class AutoTraderDisplayStats:
     config_hash: str = ''
     deployment_id: str = ''
 
-    # Equity + spot balances (spot mode populated, margin mode equity only)
-    equity: float = 0.0
+    # What a spot account holds, None at margin
     spot_balances: Optional[Dict[str, float]] = None
 
     # Open Positions
@@ -379,9 +378,6 @@ class AutoTraderDisplayStats:
 
     # Last market price (mid = (bid+ask)/2 of last tick)
     last_price: float = 0.0
-
-    # Account currency (which side of the pair the account holds)
-    account_currency: str = 'USD'
 
     # Symbol currencies (from SymbolSpec — no string splitting heuristic)
     base_currency: str = ''

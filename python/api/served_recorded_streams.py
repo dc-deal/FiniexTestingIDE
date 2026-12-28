@@ -3,12 +3,13 @@ A unit's recorded streams as the API serves them (#580): its timeline — each s
 count and the time of its first and latest record, and whether the session still records — and a
 window of its records, a page at a time.
 
-A unit records its state frames and, where its workers draw, one indicator series per worker
-(#379). The timeline lists each stream as a row, with the stream's own time field, so a client draws
-the axis from it; the verdict on the recording comes from the function the latest-frame route serves
-it from, so the two cannot disagree. The window merges the records of all the unit's streams by
-their time, so one page and one `next_from` serve them all: the limit counts every record served,
-and a page never ends inside a millisecond or past the first record a stream left out.
+A unit — a session, or one scenario of a backtest (#579) — records its state frames and, where its
+workers draw, one indicator series per worker (#379). The timeline lists each stream as a row, with
+the stream's own time field, so a client draws the axis from it; the verdict on the recording comes
+from the function the latest-frame route serves it from, so the two cannot disagree. The window
+merges the records of all the unit's streams by their time, so one page and one `next_from` serve
+them all: the limit counts every record served, and a page never ends inside a millisecond or past
+the first record a stream left out.
 """
 
 from dataclasses import dataclass
@@ -242,6 +243,5 @@ def _extent(kind: RecordedStreamKind, name: str, time_field: str, days: List[Str
     return RecordedStreamExtent(
         stream_kind=kind, stream_name=name, record_time_field=time_field,
         record_count=sum(day.record_count for day in days),
-        first_record_time=firsts[0] if firsts else None,
-        last_record_time=lasts[-1] if lasts else None,
+        first_record_time=min(firsts, default=None), last_record_time=max(lasts, default=None),
         cadence_timeframe=cadence_timeframe, cadence_s=cadence_s, truncated_tail=truncated_tail)

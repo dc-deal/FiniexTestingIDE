@@ -406,7 +406,7 @@ RUN_ENTRY_MEMBERS: Tuple[EntryMember, ...] = (
         'docs/architecture/live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream',
         index_column=RunIndexColumn.STREAM_FILES, schema_version=STATE_FRAMES_SCHEMA_VERSION,
         served_route='state-frames/latest', time_fields=('frame_time',),
-        day_record=RunEntryMemberId.STATE_FRAMES_DAY,
+        day_record=RunEntryMemberId.STATE_FRAMES_DAY, time_ordered=True,
         recorded_stream_kind=RecordedStreamKind.STATE_FRAMES),
     EntryMember(
         RunEntryMemberId.SCENARIO_STATE_FRAMES, f'{IO_SUBDIR}/{SCENARIO_STATE_FRAMES_FILE_PATTERN}',
@@ -415,7 +415,8 @@ RUN_ENTRY_MEMBERS: Tuple[EntryMember, ...] = (
                           'the scenario records state frames'),),
         EntryMemberWriteMode.APPEND_LINES,
         'docs/architecture/live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream',
-        schema_version=STATE_FRAMES_SCHEMA_VERSION, time_fields=('frame_time',)),
+        schema_version=STATE_FRAMES_SCHEMA_VERSION, time_fields=('frame_time',), time_ordered=True,
+        recorded_stream_kind=RecordedStreamKind.STATE_FRAMES),
     EntryMember(
         RunEntryMemberId.INDICATOR_SERIES, f'{IO_SUBDIR}/{INDICATOR_SERIES_FILE_PATTERN}',
         EntryMemberShape.STREAM, "a drawing worker's outputs, one value per closed bar",
@@ -424,7 +425,7 @@ RUN_ENTRY_MEMBERS: Tuple[EntryMember, ...] = (
         EntryMemberWriteMode.APPEND_LINES, _DOC_INDICATOR_SERIES,
         index_column=RunIndexColumn.STREAM_FILES, schema_version=INDICATOR_SERIES_SCHEMA_VERSION,
         time_fields=('bar_time',), day_record=RunEntryMemberId.INDICATOR_SERIES_DAY,
-        recorded_stream_kind=RecordedStreamKind.INDICATOR_SERIES),
+        time_ordered=False, recorded_stream_kind=RecordedStreamKind.INDICATOR_SERIES),
     EntryMember(
         RunEntryMemberId.SCENARIO_INDICATOR_SERIES,
         f'{IO_SUBDIR}/{SCENARIO_INDICATOR_SERIES_FILE_PATTERN}', EntryMemberShape.STREAM,
@@ -432,7 +433,8 @@ RUN_ENTRY_MEMBERS: Tuple[EntryMember, ...] = (
         (EntryMemberWrite(RUN_TYPE_SIMULATION, EntryMemberMoment.AS_IT_RUNS,
                           'the scenario records indicator series and a worker declares one'),),
         EntryMemberWriteMode.APPEND_LINES, _DOC_INDICATOR_SERIES,
-        schema_version=INDICATOR_SERIES_SCHEMA_VERSION, time_fields=('bar_time',)),
+        schema_version=INDICATOR_SERIES_SCHEMA_VERSION, time_fields=('bar_time',),
+        time_ordered=False, recorded_stream_kind=RecordedStreamKind.INDICATOR_SERIES),
     EntryMember(
         RunEntryMemberId.TICK_STREAM_EVENTS, f'{IO_SUBDIR}/{TICK_STREAM_EVENTS_FILE}',
         EntryMemberShape.STREAM, 'the tick stream\'s outages and the trades it refused',
@@ -459,7 +461,7 @@ RUN_ENTRY_MEMBERS: Tuple[EntryMember, ...] = (
         EntryMemberWriteMode.APPEND_LINES,
         'docs/autotrader/autotrader_architecture.md#what-a-session-records',
         schema_version=TRADES_SCHEMA_VERSION, time_fields=('exit_time',),
-        day_record=RunEntryMemberId.TRADES_DAY),
+        day_record=RunEntryMemberId.TRADES_DAY, time_ordered=True),
 
     # --- The session's streams sealed per trading day (#476), in days/
     _day_record(RunEntryMemberId.ORDER_EVENTS_DAY, f'{IO_SUBDIR}/{ORDER_EVENTS_FILE}',

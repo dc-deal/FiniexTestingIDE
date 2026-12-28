@@ -91,8 +91,10 @@ worker and of the decision; and the memory the session's process held.
 **Two drawdowns, two questions.** `account_drawdown_pct` is how far `equity` lies below the
 account's running peak, in percent of that peak — the same curve and the same peak the
 [portfolio](/api/v1/docs/portfolio)'s drawdown periods are measured against, the peak being raised by
-every tick, so a chart's underwater curve drawn from the frames agrees with them. A frame written at a
-new high before the session sampled it reads 0, and it is null where `equity` is, and before the
+every tick, so a chart's underwater curve drawn from the frames agrees with them at every frame. Each
+frame is a sample at its own pass, never the deepest point since the frame before: a trough between
+two frames is on no frame, and the periods' `trough_at` and `depth_pct` say where the deepest ones
+lie. A frame written at a new high before the session sampled it reads 0, and it is null where `equity` is, and before the
 account's first valuation. `safety_drawdown_pct` is the circuit breaker's reading: the decline against
 the baseline its configuration names, which can be a fixed starting value rather than the peak; null
 on a session without a breaker. The two differ by design and are never subtracted.
@@ -135,7 +137,7 @@ writing it. That line is left out and the frame before it is served.
 | Status | `error` | meaning |
 |---|---|---|
 | 404 | `run_not_found` | no such run in the run index |
-| 404 | `state_frames_not_recorded` | the run records no state frames: a session from before they were recorded, one with the recording switched off, or a backtest — whose frames are not served even where its scenario records them |
+| 404 | `state_frames_not_recorded` | the run records no state frames: a session from before they were recorded, one with the recording switched off, or a backtest — its scenarios' frames are on their units' [recorded streams](/api/v1/docs/recorded-streams) |
 | 404 | `state_frame_not_written_yet` | the session has opened its stream but not written its first frame yet — ask again after one cadence |
 | 409 | `artifact_unreadable` | the stream, or the end classification, exists but cannot be read |
 

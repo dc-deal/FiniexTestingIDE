@@ -44,7 +44,9 @@ def _sim_progress_frame() -> LiveScenarioStats:
             symbol='EURUSD',
             ticks_processed=120,
             balance=10100.0,
-            initial_balance=10000.0,
+            account_currency='USD',
+            equity=10100.0,
+            initial_equity=10000.0,
             total_trades=3,
             winning_trades=2,
             losing_trades=1,
@@ -62,7 +64,7 @@ def _sim_progress_frame() -> LiveScenarioStats:
 
 def _live_session_frame() -> AutoTraderDisplayStats:
     return AutoTraderDisplayStats(
-        core=LiveCoreSnapshot(symbol='BTCUSD', balance=250.0, initial_balance=250.0),
+        core=LiveCoreSnapshot(symbol='BTCUSD', balance=250.0, equity=250.0, initial_equity=250.0),
         session_start=datetime.now(timezone.utc),
         dry_run=True,
         broker_type='kraken_spot',

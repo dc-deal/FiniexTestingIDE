@@ -123,6 +123,20 @@ class TestEveryPanelRenders:
         assert 'PORTFOLIO' in text
         assert render_reports == []
 
+    @pytest.mark.parametrize('trading_model', ['margin', 'spot'])
+    def test_an_account_not_valued_yet_shows_a_dash(self, dashboard, dashboard_frame, connection,
+                                                    frame_time, render_reports, trading_model):
+        """Before the first price the value is unknown, and the balance is not it."""
+        frame = dataclasses.replace(
+            dashboard_frame, trading_model=trading_model,
+            core=dataclasses.replace(dashboard_frame.core, equity=None, initial_equity=None))
+
+        text = _export(dashboard.render(frame, connection, frame_time, _WIDE), _WIDE)
+
+        assert 'Net P&L:  —' in text
+        assert ('not valued yet' in text) is (trading_model == 'spot')
+        assert render_reports == []
+
     def test_before_the_first_snapshot(self, dashboard, connection, frame_time, render_reports):
         text = _export(dashboard.render(None, connection, frame_time, _TWO), _TWO)
 

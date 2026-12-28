@@ -202,6 +202,11 @@ class EntryMember:
             stream declares them
         day_record: The member a session's stream is sealed into at each trading-day boundary
             (#476), or None when it is not sealed
+        time_ordered: Whether every record is written no earlier in time than the one before it, so
+            a page is found by bisecting the file rather than parsing it. An indicator series is
+            not: a bar of 30 minutes closes after the last bar of 5 minutes inside it and carries
+            the earlier opening instant. Declared either way by every stream served by pages; None
+            says nobody decided, and such a stream is read whole
         recorded_stream_kind: The kind of stream a unit's timeline and window serve it as (#580),
             or None when they do not serve it
     """
@@ -217,6 +222,7 @@ class EntryMember:
     served_route: Optional[str] = None
     time_fields: Optional[Tuple[str, ...]] = None
     day_record: Optional[RunEntryMemberId] = None
+    time_ordered: Optional[bool] = None
     recorded_stream_kind: Optional[RecordedStreamKind] = None
 
     def placeholders(self) -> Tuple[str, ...]:

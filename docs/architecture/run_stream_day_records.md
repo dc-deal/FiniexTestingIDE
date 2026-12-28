@@ -150,11 +150,23 @@ local disk and about 210 ms on this container's bridged drive, where each status
 milliseconds — before each day was asked once, 3.2 ms and 1,056 ms.
 
 **A page** (`RunDirReader.read_stream_page`) reads a window up to a limit — what a unit's window over
-the API serves (#580). A stream's records come in the order of their time, because its writer stamps
-them from a clock that only moves forward, so a page is a run of consecutive records and the read
-stops at the day that fills it; the days after it are only counted, a whole day inside the window
-from its footer, a day the window ends in from its time column. Three rules make walking a stream
-page by page meet every record once:
+the API serves (#580). How it finds its records depends on whether the stream is written in the order
+of their time, which the stream's declaration says (`time_ordered`):
+
+- **In the order of time** — state frames and trades, stamped from a clock that only moves forward. A
+  page is a run of consecutive records: the read stops at the day that fills it, and the days after it
+  are only counted, a whole day inside the window from its footer, a day the window ends in from its
+  time column. In the stream's own file the window's two edges are found by bisection, so only the
+  lines probed and served are parsed. That matters for a backtest, which writes one file per scenario
+  however long it is (#579): a page of 2,000 from a file
+  of 41,424 frames took 2.9 s parsed whole and 0.24 s with the edges bisected (measured 2026-12-28 on
+  this container's local disk).
+- **In another order** — indicator series. A bar is recorded when it closes and carries the instant it
+  opened, so on a worker that draws two timeframes a longer bar follows shorter ones that opened after
+  it. Such a stream is read whole within the window and sorted by time before the page is cut; cut as
+  if it were in order, a page skipped the longer bars.
+
+Three rules make walking a stream page by page meet every record once:
 
 - **A record is numbered by its position in the whole stream**, from 1: the sealed days' footer counts
   before it, then its place. A record keeps its number when its day is sealed, so the number

@@ -3,8 +3,9 @@ FiniexTestingIDE - Recorded Stream Types
 
 What a unit of a run recorded over time, as the API serves it (#580): its timeline — each stream
 with its record count and the time of its first and latest record — and a window of its records, a
-page at a time. Today a unit records its state frames; drawings and algo events (#379) and a
-strategy's tables (#589) join as streams of their own — rows of the timeline, lists of the window —
+page at a time. A unit is a session, or one scenario of a backtest (#579). It records its state
+frames and its workers' indicator series; algo events (#379) and a strategy's tables (#589) join as
+streams of their own — rows of the timeline, lists of the window —
 without reshaping either.
 """
 
@@ -46,15 +47,15 @@ class RecordedStreamExtent(BaseModel):
 
 class UnitRecordedStreams(BaseModel):
     """
-    A unit's timeline (#580): every stream it records with its extent, and whether the session
+    A unit's timeline (#580): every stream it records with its extent, and whether the unit
     still records — the verdict the latest-frame route gives, from the same function.
 
     Args:
         run_id: The run
         unit_name: The unit
         served_at: When the answer was made, on the API server's wall clock
-        recording: Whether the session still records; None before its first frame, or where it is
-            not judged — a replay before its end
+        recording: Whether the unit still records; None before its first frame, or where it is
+            not judged — a replay or a backtest's scenario before its end
         key: What makes one stream's row unique
         streams: One row per stream the unit records
     """

@@ -9,7 +9,7 @@ cause.
 import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterator, List, Optional
 from unittest.mock import patch
 
 import pytest
@@ -20,6 +20,7 @@ from python.api.endpoints.reports_router import MAX_WINDOW_RECORDS
 from python.framework.constants.run_layout_constants import (
     IO_SUBDIR,
     RUN_TYPE_AUTOTRADER,
+    RUN_TYPE_SIMULATION,
     STATE_FRAMES_FILE,
 )
 from python.framework.reporting.io.run_stream_sealer import RunStreamSealer
@@ -27,7 +28,7 @@ from python.framework.reporting.store.report_store import ReportStore
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.store.entry_members.run_entry_members import RUN_ENTRY_MEMBERS
 from python.framework.store.entry_members.run_entry_writer import RunEntryWriter
-from python.framework.types.api.report_types import RunHeader
+from python.framework.types.api.report_types import DataWindow, RunHeader
 from python.framework.types.api.state_frame_types import StateFrame, StateFrameCause
 from python.framework.types.chart_types.indicator_series_entry_types import IndicatorSeriesLayer
 from python.framework.types.chart_types.indicator_series_types import Plot, PriceFormat, ValueRange
@@ -113,7 +114,8 @@ def _three_days(root: Path, written_at: datetime) -> List[datetime]:
 
 def _write_series(root: Path, bar_times: List[datetime], worker: str = 'rsi_fast',
                   with_header: bool = True,
-                  higher_bar_times: Optional[List[datetime]] = None) -> None:
+                  higher_bar_times: Optional[List[datetime]] = None,
+                  sealer: Optional[RunStreamSealer] = None) -> None:
     """
     An indicator series stream of the session — one worker's RSI on M5, one value per bar, and
     where asked a second series of the same worker on M30.
@@ -124,8 +126,10 @@ def _write_series(root: Path, bar_times: List[datetime], worker: str = 'rsi_fast
         worker: The worker instance
         with_header: False opens the stream without its header line, as the moment before it lands
         higher_bar_times: The M30 bars' opening instants of a second series; None for none
+        sealer: Seals each trading day as the bars' closes pass midnight; None seals nothing
     """
-    writer = RunEntryWriter(root / 'autotrader' / 'my_profile' / _RUN, RUN_TYPE_AUTOTRADER)
+    writer = RunEntryWriter(root / 'autotrader' / 'my_profile' / _RUN, RUN_TYPE_AUTOTRADER,
+                            streams=sealer)
     layers = [IndicatorSeriesLayer(
         title='RSI', price_format=PriceFormat(precision=2),
         range=ValueRange(min_value=0, max_value=100), plots=(Plot(id='rsi_value'),),
@@ -144,7 +148,15 @@ def _write_series(root: Path, bar_times: List[datetime], worker: str = 'rsi_fast
                for index, moment in enumerate(bar_times)]
     records += [(moment, 'M30', {'rsi_higher': 50.0 + index})
                 for index, moment in enumerate(higher_bar_times or [])]
-    for moment, timeframe, values in sorted(records, key=lambda record: record[0]):
+    # A bar is recorded when it closes, so the M30 bar follows the M5 bars inside it (#579)
+    minutes = {'M5': 5, 'M30': 30}
+    by_close = sorted((moment + timedelta(minutes=minutes[timeframe]), moment, timeframe, values)
+                      for moment, timeframe, values in records)
+    day = bar_times[0].date()
+    for closed_at, moment, timeframe, values in by_close:
+        if sealer is not None and closed_at.date() > day:
+            sealer.seal(day, closed_at.date())
+            day = closed_at.date()
         assert stream.write({'bar_time': moment.isoformat(), 'timeframe': timeframe,
                              'values': values})
     stream.close()
@@ -162,6 +174,28 @@ def _iso(moment: datetime) -> str:
 
 def _parse(text: str) -> datetime:
     return datetime.fromisoformat(text.replace('Z', '+00:00'))
+
+
+def _walk(client: TestClient, url: str, limit: int) -> Iterator[dict]:
+    """
+    A unit's window page by page, each from where the last one ended.
+
+    Args:
+        client: The API client
+        url: The window's route
+        limit: The most records a page holds
+
+    Returns:
+        The pages; one that does not move past the page before it fails the test
+    """
+    params: Dict[str, object] = {'limit': limit}
+    while True:
+        page = client.get(url, params=params).json()
+        yield page
+        if not page['truncated']:
+            return
+        assert page['next_from'] != params.get('from'), 'the next page starts where this one did'
+        params['from'] = page['next_from']
 
 
 def _follow(client: TestClient, held: Dict[int, datetime], counts: List[int]) -> None:
@@ -543,6 +577,42 @@ class TestTheIndicatorSeries:
         assert [_parse(moment) for moment in higher['times']] == [bars[0]]
         assert higher['data'] == {'rsi_higher': [50.0]}
 
+    @pytest.mark.parametrize('sealed', [False, True])
+    @pytest.mark.parametrize('limit', [1, 2, 4, 5, 100])
+    def test_walking_the_pages_meets_every_bar_of_a_worker_on_two_timeframes(
+            self, client, tmp_path, limit, sealed):
+        """
+        The higher bar carries the earliest opening instant and stands last in the file: cut in
+        the order written, the first page ended before it and every later one began after it.
+        Sealed, a bar opened before midnight and closed after it lies in the next day's record.
+        """
+        run_dir = _run_dir(tmp_path)
+        start = datetime(2026, 12, 1, 23, 20, tzinfo=timezone.utc)
+        bars = [start + timedelta(minutes=5 * index) for index in range(12)]
+        _write_series(tmp_path, bars, higher_bar_times=[bars[0], bars[6]],
+                      sealer=RunStreamSealer(RecordingLogger()) if sealed else None)
+        assert (run_dir / 'days').is_dir() == sealed
+        seen: Dict[str, List[datetime]] = {'M5': [], 'M30': []}
+        for page in _walk(client, f'{_BASE}/window', limit):
+            for entry in page['indicator_series']:
+                seen[entry['timeframe']] += [_parse(moment) for moment in entry['times']]
+
+        assert seen == {'M5': bars, 'M30': [bars[0], bars[6]]}
+        (row,) = client.get(_BASE).json()['streams']
+        assert _parse(row['last_record_time']) == bars[-1]
+
+    def test_the_latest_record_is_the_newest_bar_not_the_last_line(self, client, tmp_path):
+        _run_dir(tmp_path)
+        bars = self._bars(6)
+        _write_series(tmp_path, bars, higher_bar_times=[bars[0]])
+
+        (row,) = client.get(_BASE).json()['streams']
+        window = client.get(f'{_BASE}/window').json()['window']
+
+        assert (_parse(row['first_record_time']), _parse(row['last_record_time'])) == (
+            bars[0], bars[-1])
+        assert _parse(window['to']) == bars[-1] + timedelta(milliseconds=1)
+
     @pytest.mark.parametrize('limit', [1, 2, 5, 13])
     def test_walking_the_pages_meets_every_record_of_every_stream_once(
             self, client, tmp_path, limit):
@@ -551,17 +621,12 @@ class TestTheIndicatorSeries:
         _write_series(tmp_path, bars)
         frames_seen: List[int] = []
         bars_seen: List[datetime] = []
-        params: Dict[str, object] = {'limit': limit}
-        while True:
-            page = client.get(f'{_BASE}/window', params=params).json()
+        for page in _walk(client, f'{_BASE}/window', limit):
             frames_seen += [frame['record_no'] for frame in page['state_frames']]
             for entry in page['indicator_series']:
                 bars_seen += [_parse(moment) for moment in entry['times']]
             assert page['returned'] == (len(page['state_frames']) + sum(
                 len(entry['times']) for entry in page['indicator_series']))
-            if not page['truncated']:
-                break
-            params['from'] = page['next_from']
 
         assert frames_seen == list(range(1, len(frame_times) + 1))
         assert bars_seen == bars
@@ -585,3 +650,135 @@ class TestTheIndicatorSeries:
 
         assert answer.status_code == 404 and answer.json()['error'] == 'unit_not_found'
 
+
+_BACKTEST = '20261202_090000_cd34ef56'
+
+
+class TestABacktestsScenarios:
+    """
+    Each scenario of a backtest is a unit with streams of its own (#579): served by the same two
+    routes, in the same shapes, one file per scenario and stream.
+    """
+
+    @staticmethod
+    def _url(unit_name: str) -> str:
+        return f'/api/v1/reports/runs/{_BACKTEST}/units/{unit_name}/recorded-streams'
+
+    @staticmethod
+    def _backtest(root: Path, declares_windows: bool = True) -> RunEntryWriter:
+        """
+        Register a backtest of three scenarios: `february` and `march` record, `april` does not.
+
+        Args:
+            root: The test's tree
+            declares_windows: False registers it as a run from before the windows were recorded
+
+        Returns:
+            The run's writer
+        """
+        run_dir = root / 'scenario_sets' / 'my_set' / _BACKTEST
+        (run_dir / IO_SUBDIR).mkdir(parents=True)
+        windows = [DataWindow(unit_name=name, start_date='2026-02-01T00:00:00+00:00')
+                   for name in ('february', 'march', 'april')]
+        RunIndex(_index(root)).register_run(
+            RunHeader(run_id=_BACKTEST, start_time=datetime(2026, 12, 2, 9, tzinfo=timezone.utc),
+                      run_type=RUN_TYPE_SIMULATION, run_name='my_set',
+                      ticks_from=TicksFrom.ARCHIVE,
+                      data_windows=windows if declares_windows else None), run_dir)
+        return RunEntryWriter(run_dir, RUN_TYPE_SIMULATION)
+
+    @staticmethod
+    def _record(writer: RunEntryWriter, scenario: str, day: date, count: int,
+                ended: bool = True) -> List[datetime]:
+        """A scenario's frames, a minute apart, and its RSI on M5; the frame times."""
+        frames = writer.open_stream(
+            RunEntryMemberId.SCENARIO_STATE_FRAMES, _BACKTEST, None, stops='-', scenario=scenario,
+            header_fields={'unit_name': scenario, 'cadence_timeframe': 'M1', 'cadence_s': 60.0})
+        now = datetime.now(timezone.utc)
+        times = _write_frames(frames, day, count, now)
+        if ended:
+            assert frames.write({**_frame(times[-1], now), 'written_for': 'shutdown'})
+            times.append(times[-1])
+        frames.close()
+        layer = IndicatorSeriesLayer(title='RSI', plots=(Plot(id='rsi_value'),),
+                                     layer='worker:rsi_fast', pane='rsi_fast', timeframe='M5')
+        series = writer.open_stream(
+            RunEntryMemberId.SCENARIO_INDICATOR_SERIES, _BACKTEST, None, stops='-',
+            scenario=scenario, worker='rsi_fast',
+            header_fields={'unit_name': scenario, 'worker': 'rsi_fast', 'cadence_timeframe': 'M5',
+                           'series': [layer.model_dump(mode='json')]})
+        for moment in times[::5]:
+            assert series.write({'bar_time': moment.isoformat(), 'timeframe': 'M5',
+                                 'values': {'rsi_value': 50.0}})
+        series.close()
+        return times
+
+    def test_each_scenario_serves_its_own_streams(self, client, tmp_path):
+        writer = self._backtest(tmp_path)
+        february = self._record(writer, 'february', date(2026, 2, 2), 10)
+        march = self._record(writer, 'march', date(2026, 3, 2), 20)
+
+        for name, times in (('february', february), ('march', march)):
+            timeline = client.get(self._url(name)).json()
+            window = client.get(f'{self._url(name)}/window').json()
+
+            rows = {row['stream_kind']: row for row in timeline['streams']}
+            assert timeline['unit_name'] == window['unit_name'] == name
+            assert set(rows) == _declared_kinds()
+            assert rows['state_frames']['record_count'] == len(times)
+            assert rows['state_frames']['stream_name'] == 'state_frames'
+            assert rows['indicator_series']['stream_name'] == 'rsi_fast'
+            assert [_parse(frame['frame_time']) for frame in window['state_frames']] == times
+            assert [_parse(moment) for moment in window['indicator_series'][0]['times']] == (
+                times[::5])
+
+    @pytest.mark.parametrize('ended, verdict', [(True, 'ended'), (False, None)])
+    def test_its_recording_is_judged_only_at_its_end(self, client, tmp_path, ended, verdict):
+        self._record(self._backtest(tmp_path), 'february', date(2026, 2, 2), 3, ended=ended)
+
+        assert client.get(self._url('february')).json()['recording'] == verdict
+
+    @pytest.mark.parametrize('limit', [1, 3, 7])
+    def test_walking_its_pages_meets_every_frame_once(self, client, tmp_path, limit):
+        times = self._record(self._backtest(tmp_path), 'february', date(2026, 2, 2), 25)
+        seen: List[int] = []
+        for page in _walk(client, f"{self._url('february')}/window", limit):
+            seen += [frame['record_no'] for frame in page['state_frames']]
+
+        assert seen == list(range(1, len(times) + 1))
+
+    @pytest.mark.parametrize('suffix', ['', '/window'])
+    @pytest.mark.parametrize('unit_name, error', [
+        ('april', 'streams_not_recorded'),
+        ('may', 'unit_not_found'),
+        ('%2E%2E', 'unit_not_found'),
+        ('february.jsonl', 'unit_not_found'),
+    ])
+    def test_a_unit_without_a_stream_names_why(self, client, tmp_path, suffix, unit_name, error):
+        self._record(self._backtest(tmp_path), 'february', date(2026, 2, 2), 3)
+
+        answer = client.get(f'{self._url(unit_name)}{suffix}')
+
+        assert answer.status_code == 404 and answer.json()['error'] == error
+
+    @pytest.mark.parametrize('declares_windows', [True, False])
+    def test_a_backtest_that_recorded_nothing_says_so(self, client, tmp_path, declares_windows):
+        self._backtest(tmp_path, declares_windows)
+
+        answer = client.get(self._url('february'))
+
+        assert answer.status_code == 404 and answer.json()['error'] == 'streams_not_recorded'
+
+    def test_a_run_from_before_the_windows_still_knows_what_it_recorded(self, client, tmp_path):
+        self._record(self._backtest(tmp_path, declares_windows=False), 'february',
+                     date(2026, 2, 2), 3)
+
+        assert client.get(self._url('february')).status_code == 200
+        assert client.get(self._url('march')).json()['error'] == 'unit_not_found'
+
+    def test_the_latest_frame_route_stays_a_sessions(self, client, tmp_path):
+        self._record(self._backtest(tmp_path), 'february', date(2026, 2, 2), 3)
+
+        answer = client.get(f'/api/v1/reports/runs/{_BACKTEST}/state-frames/latest')
+
+        assert answer.json()['error'] == 'state_frames_not_recorded'

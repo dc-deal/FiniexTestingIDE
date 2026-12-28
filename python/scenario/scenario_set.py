@@ -16,6 +16,7 @@ own files cost 13.48 ms each across the bridged mount, against 0.67 ms for a thi
 on the container's own disk (§42).
 """
 
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -159,6 +160,7 @@ class ScenarioSet:
         # ScenarioSet creates its own loggers
         self._run_timestamp = datetime.now(
             timezone.utc)
+        self._run_started_monotonic = time.monotonic()
         # Minted ONCE here and handed to every logger of this run — they must share a directory.
         # The owner dir is passed so a taken id is re-minted rather than silently joined.
         self._run_id = mint_run_id(self._run_timestamp, self._log_root / self.scenario_set_name)
@@ -358,6 +360,11 @@ class ScenarioSet:
     def run_timestamp(self) -> datetime:
         """Expose run_timestamp for easy access"""
         return self._run_timestamp
+
+    @property
+    def run_started_monotonic(self) -> float:
+        """The run's start on the monotonic clock, what a runtime on this machine is counted from."""
+        return self._run_started_monotonic
 
     @property
     def log_root(self) -> Path:

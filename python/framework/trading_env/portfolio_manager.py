@@ -1624,6 +1624,31 @@ class PortfolioManager:
         self._ensure_positions_updated()
         return self._calculate_equity()
 
+    def read_account_value(self) -> Optional[float]:
+        """
+        The account's value as `get_account_value` defines it — computed, nothing written.
+
+        For a reader that must not move the run it shows, a screen above all. At margin
+        `get_account_value` accrues swaps and marks the open positions, and clears the flag that
+        asks for the mark: read between a fill and the next tick, it would change what a booking
+        period sealed in that gap reads. The price is that a swap due since the last pass is not
+        in this figure yet.
+
+        Returns:
+            The account value, or None while the holdings or a position have no price
+        """
+        if self._spot_mode:
+            if self._current_tick is None:
+                return None
+            return self.get_spot_equity(self._current_tick.mid)
+        value = self.balance
+        for position in self.open_positions.values():
+            valuation = self.value_position(position)
+            if valuation is None:
+                return None
+            value += valuation.unrealized_pnl
+        return value
+
     def _extend_equity_curve(self, equity: Optional[float] = None) -> Optional[float]:
         """
         Add one point to the equity curve and carry the running maximum and drawdown.

@@ -1,11 +1,12 @@
 # A unit's recorded streams over time
 
 A run's report shows how it ended; what it held and decided on the way there is recorded as it
-goes, one record at a time — a session's state frames, written once a minute and at every order,
+goes, one record at a time — its state frames, written once a minute and at every order,
 and, where its workers draw, each worker's indicator series, one value per closed bar. These two
 routes serve those records over time, per unit of a run: a timeline to draw the axis from, and a
 window to read the records of all its streams a page at a time. A finished run and a running session answer
-alike — the records the session is still writing are part of every answer.
+alike — the records the session is still writing are part of every answer — and a backtest's scenario
+answers in the same shapes, so one chart draws both.
 
 **Routes**
 
@@ -21,9 +22,15 @@ series mean — the [indicator series](/api/v1/docs/indicator-series); the repor
 writes when it ends.
 
 Reached with a grant on the `reports` surface — `reports:<run_id>`, or `reports:*` for every run.
-A unit is a session in an AutoTrader run, named as its streams name it (`unit_name` on the state
-frames route). A backtest's streams over time are not served yet, not even the state frames and
-series its scenario can record.
+
+**A unit** is the session in an AutoTrader run, named as its streams name it (`unit_name` on the
+state frames route), and one scenario in a backtest, by the scenario's name — the `unit_name` of its
+entry in `data_windows` on the [run list](/api/v1/docs/runs). Percent-encode the name in the path.
+
+**A backtest records its streams only where it is asked to.** Its state frames and its indicator
+series are each a switch in the scenario's configuration, both off unless set: a scenario without
+them answers `streams_not_recorded`. The run list does not name a backtest's recorded streams, so ask
+the scenario's timeline.
 
 ## The timeline
 
@@ -61,12 +68,12 @@ the window.
 
 | Field | Meaning |
 |---|---|
-| `recording` | whether the session still records — `current`, `stopped` or `ended` — the verdict the state frames route gives; null before the first frame, for a replay before its end, and for a unit that records no state frames |
+| `recording` | whether the unit still records — `current`, `stopped` or `ended` — the verdict the state frames route gives; null before the first frame, for a replay and for a backtest's scenario before their end, and for a unit that records no state frames |
 | `stream_kind` | what the stream is — `state_frames` or `indicator_series`; more kinds join as the run records more |
 | `stream_name` | which stream of its kind — a kind a unit records several of tells them apart by name, so a row is keyed by both (`key`); a unit's state frames are one stream, `state_frames`; an indicator series is named for its worker instance |
-| `record_time_field` | the field of each record its time is read from — `frame_time` for state frames, the session's own clock; `bar_time` for an indicator series, the opening instant of the bar its value belongs to |
+| `record_time_field` | the field of each record its time is read from — `frame_time` for state frames, the run's own clock — in a backtest the simulated one; `bar_time` for an indicator series, the opening instant of the bar its value belongs to |
 | `record_count` | how many records the stream holds; 0 when its header is written and no record yet |
-| `first_record_time`, `last_record_time` | the time of its first and latest record; null when it holds none |
+| `first_record_time`, `last_record_time` | the earliest and the latest time among its records; null when it holds none |
 | `cadence_timeframe`, `cadence_s` | the cadence it is written on — for an indicator series the finest timeframe its worker draws on, a record at each bar that closes; null for a stream written per event |
 | `truncated_tail` | a last line cut off mid-write was left out |
 
@@ -136,7 +143,7 @@ instant a state frame comes before an indicator series' bar.
 | 400 | `invalid_range` | `from` is not earlier than `to` |
 | 400 | `invalid_timestamp` | `from` or `to` is not ISO-8601 |
 | 404 | `run_not_found` | no run of that id |
-| 404 | `streams_not_recorded` | the run records no stream over time — neither state frames nor an indicator series; a backtest's are not served yet |
+| 404 | `streams_not_recorded` | the unit has recorded no stream over time — neither state frames nor an indicator series: not switched on, a run from before the streams were recorded, or, in a backtest still running, a scenario whose turn has not come |
 | 404 | `unit_not_found` | the run records no unit of that name |
-| 404 | `state_frame_not_written_yet` | the session opened its streams and none has written its header yet |
+| 404 | `state_frame_not_written_yet` | the unit opened its streams and none has written its header yet |
 | 409 | `artifact_unreadable` | a stream cannot be read |

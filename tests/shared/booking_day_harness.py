@@ -26,8 +26,8 @@ from python.framework.decision_logic.core.test_probes.deterministic_probe import
 from python.framework.logging.scenario_logger import ScenarioLogger
 from python.framework.process.process_event_loop import execute_event_loop
 from python.framework.testing.mock_broker_adapter import MockBrokerAdapter, MockExecutionMode
-from python.framework.trading_env.decision_event_dispatcher import DecisionEventDispatcher
 from python.framework.trading_env.broker_config import BrokerConfig
+from python.framework.trading_env.decision_event_dispatcher import DecisionEventDispatcher
 from python.framework.trading_env.decision_trading_api import DecisionTradingApi
 from python.framework.trading_env.live.live_trade_executor import LiveTradeExecutor
 from python.framework.trading_env.simulation.trade_simulator import TradeSimulator
@@ -41,8 +41,8 @@ from python.framework.types.live_types.live_stats_config_types import LiveStatsE
 from python.framework.types.market_types.market_data_types import TickData, arrival_slices
 from python.framework.types.persistence_types import BaselineKind
 from python.framework.types.process_data_types import (
-    ProcessScenarioConfig,
     ProcessEventLoopResult,
+    ProcessScenarioConfig,
 )
 from python.framework.types.run_results_types import BookingPeriod
 from python.framework.types.trading_env_types.broker_types import BrokerType
@@ -201,6 +201,7 @@ def simulation_result(ticks: List[TickData], spot_mode: bool,
                       state_frames: Optional[Any] = None,
                       indicator_series: Optional[Any] = None,
                       inbound_latency_ms: Tuple[int, int] = (1, 1),
+                      live_queue: Optional[queue.Queue] = None,
                       **config_options: Any) -> ProcessEventLoopResult:
     """
     Run the simulation's event loop over the ticks.
@@ -215,6 +216,7 @@ def simulation_result(ticks: List[TickData], spot_mode: bool,
         indicator_series: The indicator series recorder the loop feeds, or None for none
         inbound_latency_ms: The seeded order latency's range; by default the least a run accepts,
             1 ms, so an order fills in an instant of its own 1 ms after the one it was sent in
+        live_queue: Where the loop hands a progress frame per tick; none when None
         config_options: Further scenario settings, by name
 
     Returns:
@@ -234,14 +236,15 @@ def simulation_result(ticks: List[TickData], spot_mode: bool,
         config=ProcessScenarioConfig(
             name='booking_parity', symbol=SYMBOL, scenario_index=0,
             start_time=ticks[0].timestamp, broker_type=BrokerType.KRAKEN_SPOT,
-            live_stats_config=LiveStatsExportConfig(enabled=False), **config_options),
+            live_stats_config=LiveStatsExportConfig(
+                enabled=live_queue is not None, update_interval_ms=0), **config_options),
         worker_coordinator=(orchestrator or _orchestrator)(logic),
         trade_simulator=simulator,
         bar_rendering_controller=BarRenderingController(logger=logger),
         decision_logic=logic,
         scenario_logger=logger,
         ticks=tuple(ticks),
-        live_queue=None,
+        live_queue=live_queue,
         decision_event_dispatcher=(
             DecisionEventDispatcher(logic, simulator, logger) if decision_events else None),
         state_frames=state_frames,

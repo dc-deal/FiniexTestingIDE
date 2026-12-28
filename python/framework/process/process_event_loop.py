@@ -138,7 +138,7 @@ def execute_event_loop(
         last_decision: Optional[Decision] = None
 
         live_setup = process_live_setup(
-            scenario_logger, config, ticks, live_queue)
+            scenario_logger, config, ticks, trade_simulator.portfolio, live_queue)
         live_update_count = 0
 
         event_loop_error: Exception = None

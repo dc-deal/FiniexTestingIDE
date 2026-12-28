@@ -16,13 +16,16 @@ Driven directly against the PortfolioManager — no ticks, no latency, no scenar
 quantity is the subject.
 """
 
+import copy
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Callable, Dict, Optional
 
 import pytest
 
 from python.framework.exceptions.algo_clock_errors import ClockNotInjectedError
 from python.framework.factory.broker_config_factory import BrokerConfigFactory
+from python.framework.process.process_live_export import process_live_setup
 from python.framework.trading_env.portfolio_manager import PortfolioManager
 from python.framework.types.market_types.market_data_types import TickData
 from python.framework.types.persistence_types import AccountDrawdownCarryOver
@@ -145,6 +148,56 @@ class TestSpotAnswersNoneRatherThanGuessing:
 
         assert portfolio.get_account_value() == pytest.approx(
             portfolio.get_spot_equity(_ENTRY))
+
+
+class TestAScreenReadsItWithoutMovingTheRun:
+    """
+    `read_account_value` is the same number, and nothing is written (#579).
+
+    A screen reads the account whenever its throttle lets it. The marking read accrues swaps,
+    marks the positions and clears the flag that asks for the mark, so a run watched and a run
+    not watched could seal a booking period on different figures.
+    """
+
+    @pytest.mark.parametrize('spot_mode', [False, True], ids=['margin', 'spot'])
+    @pytest.mark.parametrize('move', [-0.0100, 0.0100], ids=['loss', 'gain'])
+    def test_it_is_the_account_value(self, spot_mode, move):
+        portfolio = _portfolio(spot_mode=spot_mode, initial_balances=(
+            {'USD': 5_000.0, 'EUR': 5_000.0} if spot_mode else None))
+        _open_long(portfolio)
+        portfolio.mark_dirty(TickData(
+            timestamp=_CLOCK, symbol=_SYMBOL, bid=_ENTRY + move, ask=_ENTRY + move + 0.0002))
+
+        read = portfolio.read_account_value()
+
+        assert read != pytest.approx(_BALANCE)
+        assert read == pytest.approx(portfolio.get_account_value())
+
+    @pytest.mark.parametrize('spot_mode', [False, True], ids=['margin', 'spot'])
+    def test_it_writes_nothing(self, spot_mode):
+        portfolio = _portfolio(spot_mode=spot_mode, initial_balances=(
+            {'USD': 5_000.0, 'EUR': 5_000.0} if spot_mode else None))
+        position = _open_long(portfolio)
+        # A price past every extreme so far: the marking read would record it on the position
+        portfolio.mark_dirty(TickData(
+            timestamp=_CLOCK, symbol=_SYMBOL, bid=_ENTRY - 0.0100, ask=_ENTRY - 0.0100))
+        before = copy.deepcopy(position)
+
+        portfolio.read_account_value()
+
+        assert position == before
+        assert portfolio._positions_dirty is True, (
+            'the request for a mark is gone, so the next reader takes the old one for current')
+
+    @pytest.mark.parametrize('spot_mode', [False, True], ids=['margin', 'spot'])
+    def test_an_open_position_without_a_price_has_no_value(self, spot_mode):
+        portfolio = _portfolio(spot_mode=spot_mode)
+        portfolio.open_positions['p1'] = Position(
+            position_id='p1', symbol=_SYMBOL, direction=OrderDirection.LONG, lots=_LOTS,
+            original_lots=_LOTS, entry_price=_ENTRY, entry_time=_CLOCK,
+            entry_tick_value=1.0, digits=5, contract_size=100000)
+
+        assert portfolio.read_account_value() is None
 
 
 class TestTheDrawdownSeriesAndTheBreakerShareIt:
@@ -547,3 +600,27 @@ class TestTheLedgerReductionOverADeployment:
 
         assert row_1 + row_2 > max(row_1, row_2), (
             'the rows overlap by construction, so a sum counts the inherited decline twice')
+
+
+class TestTheProgressScreensStartingValue:
+    """
+    What a backtest's progress line measures the change against (#579): the account's value at the
+    scenario's first price — at spot the holdings it starts with included, at margin its balance.
+    """
+
+    @pytest.mark.parametrize('spot_mode, holdings, expected', [
+        (True, {'USD': 1_000.0, 'EUR': 500.0}, 1_000.0 + 500.0 * 1.2),
+        (False, None, _BALANCE),
+    ], ids=['spot', 'margin'])
+    def test_it_is_the_account_at_the_first_price(self, spot_mode, holdings, expected):
+        ticks = tuple(TickData(timestamp=_CLOCK, symbol=_SYMBOL, bid=price - 0.0001,
+                               ask=price + 0.0001) for price in (1.2, 1.5))
+        portfolio = _portfolio(spot_mode=spot_mode, initial_balances=holdings)
+        portfolio.mark_dirty(ticks[0])
+        config = SimpleNamespace(
+            live_stats_config=SimpleNamespace(enabled=True, update_interval_ms=300))
+
+        setup = process_live_setup(NullLogger(), config, ticks, portfolio, SimpleNamespace())
+
+        assert setup.initial_equity == pytest.approx(expected)
+        assert portfolio.read_account_value() == pytest.approx(expected)

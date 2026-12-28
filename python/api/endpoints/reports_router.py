@@ -37,6 +37,7 @@ from python.framework.constants.recorded_stream_constants import (
     UNIT_RECORDED_STREAMS_ROUTE,
     UNIT_RECORDED_STREAMS_WINDOW_ROUTE,
 )
+from python.framework.constants.run_layout_constants import RUN_TYPE_SIMULATION
 from python.framework.exceptions.api_errors import ApiException
 from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
 from python.framework.reporting.io.artifact_specs import (
@@ -322,7 +323,7 @@ def get_unit_recorded_streams(run_id: str, unit_name: str,
     """
     A unit's timeline (#580): every stream it records, with its record count and the time of its
     first and latest record, and whether the session still records — made to be asked every second
-    or two while a session runs.
+    or two while a session runs. A unit is a session, or one scenario of a backtest (#579).
 
     Args:
         run_id: The run's id (<timestamp>_<hash>), resolved through the run index
@@ -336,9 +337,10 @@ def get_unit_recorded_streams(run_id: str, unit_name: str,
     run = next((info for info in store.list_runs() if info.run_id == run_id), None)
     if run is None:
         raise api_error(RUN_NOT_FOUND, run_id=run_id)
-    frames = store.get_state_frame_overview(run_id)
-    series = [(worker, store.get_indicator_series_overview(run_id, worker))
-              for worker in store.get_indicator_series_workers(run_id)]
+    scenario = _recorded_scenario(store, run, unit_name)
+    frames = store.get_state_frame_overview(run_id, scenario)
+    series = [(worker, store.get_indicator_series_overview(run_id, worker, scenario))
+              for worker in store.get_indicator_series_workers(run_id, scenario)]
     series = [(worker, overview) for worker, overview in series if overview is not None]
     if frames is None and not series:
         raise api_error(STREAMS_NOT_RECORDED, run_id=run_id)
@@ -385,12 +387,14 @@ def get_unit_recorded_streams_window(
     if since is not None and until is not None and since >= until:
         raise api_error(INVALID_RANGE)
     store = ReportStore()
-    if not any(info.run_id == run_id for info in store.list_runs()):
+    run = next((info for info in store.list_runs() if info.run_id == run_id), None)
+    if run is None:
         raise api_error(RUN_NOT_FOUND, run_id=run_id)
+    scenario = _recorded_scenario(store, run, unit_name)
     window = StreamTimeWindow(since=since, until=until)
-    frames = store.get_state_frame_page(run_id, window, limit)
-    series = [(worker, store.get_indicator_series_page(run_id, worker, window, limit))
-              for worker in store.get_indicator_series_workers(run_id)]
+    frames = store.get_state_frame_page(run_id, window, limit, scenario)
+    series = [(worker, store.get_indicator_series_page(run_id, worker, window, limit, scenario))
+              for worker in store.get_indicator_series_workers(run_id, scenario)]
     series = [(worker, page) for worker, page in series if page is not None]
     if frames is None and not series:
         raise api_error(STREAMS_NOT_RECORDED, run_id=run_id)
@@ -398,6 +402,35 @@ def get_unit_recorded_streams_window(
         frames.unit_name if frames is not None else None, [page.header for _, page in series]))
     return describe_recorded_streams_window(
         frames, series, run_id, unit_name, since, until, limit, datetime.now(timezone.utc))
+
+
+def _recorded_scenario(store: ReportStore, run: RunInfo, unit_name: str) -> Optional[str]:
+    """
+    The scenario a backtest's unit is, once it is known to have recorded a stream (#579). The name
+    is held against the names the run's own files carry before any path is built from it.
+
+    A scenario the run declared and that recorded nothing is a unit without a stream — for good
+    where it asked for none, for the moment where its turn has not come yet. A run from before the
+    windows were recorded declares no unit; where it recorded no stream either, nothing speaks
+    against the name.
+
+    Args:
+        store: The report store
+        run: The run's row in the run list
+        unit_name: The unit asked for
+
+    Returns:
+        The scenario, or None for a session, whose streams name their unit themselves
+    """
+    if run.group != RUN_TYPE_SIMULATION:
+        return None
+    recorded = store.get_recorded_scenarios(run.run_id)
+    if unit_name in recorded:
+        return unit_name
+    declared = [window.unit_name for window in run.data_windows or []]
+    if unit_name in declared or not (declared or recorded):
+        raise api_error(STREAMS_NOT_RECORDED, run_id=run.run_id)
+    raise api_error(UNIT_NOT_FOUND, run_id=run.run_id, unit_name=unit_name)
 
 
 def _recorded_unit(frames_unit: Optional[str],

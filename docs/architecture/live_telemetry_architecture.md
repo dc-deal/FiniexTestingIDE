@@ -18,10 +18,21 @@ CAPTURE (per pipeline, throttled ~300ms)        MODEL (shared core)            P
 
 | Type | Home | Role |
 |---|---|---|
-| `LiveCoreSnapshot` | `framework/types/live_types/live_core_snapshot_types.py` | the subset BOTH frames share: `symbol`, `ticks_processed`, `balance`, `initial_balance`, `total_trades`, `winning_trades`, `losing_trades`, `last_awareness` |
-| `LiveScenarioStats` | `framework/types/live_types/live_scenario_stats_types.py` | **sim** frame: `core` + batch-progress envelope (`progress_percent`, `total_ticks`, in-time tracking, `portfolio_dirty_flag`) + optional detailed exports (`portfolio_stats`, `current_bars`) |
+| `LiveCoreSnapshot` | `framework/types/live_types/live_core_snapshot_types.py` | the subset BOTH frames share: `symbol`, `ticks_processed`, `account_currency`, `balance`, `equity`, `initial_equity`, `total_trades`, `winning_trades`, `losing_trades`, `last_awareness` |
+| `LiveScenarioStats` | `framework/types/live_types/live_scenario_stats_types.py` | **sim** frame: `core` + batch-progress envelope (`progress_percent`, `total_ticks`, in-time tracking, the run's start on both clocks) + optional detailed exports (`portfolio_stats`, `current_bars`) |
 | `LiveStatusFrame` | same unit | **sim** lightweight status-only update (warmup / lifecycle), carried on the same queue |
 | `AutoTraderDisplayStats` | `framework/types/autotrader_types/autotrader_display_types.py` | **AutoTrader** frame: `core` + rich session state (positions, orders, trades, clipping, safety, rejections, drift, reconcile, api_perf, events, pulse) |
+
+**The account on a frame.** `balance` is settled cash — at spot the quote currency alone, so a bot
+that holds the base asset shows a small balance and has lost nothing. `equity` is what the account is
+worth, and the change on every screen is `equity` against `initial_equity`, the value at the first
+price. Both are None until that price exists, and a screen shows a dash. A simulation's frame reads
+the value through `PortfolioManager.read_account_value()`, which marks no position and accrues no swap: a run
+that is watched records the same as one that is not.
+
+**The runtime** counts from the run's start on the monotonic clock, which the batch hands to the
+screen — not from the moment the screen opened. The frame carries the start as `run_started_at`, in
+UTC, for a reader in another process.
 
 The shared core is **composed** (a `core: LiveCoreSnapshot` field on each frame), not collapsed —
 the two pipelines stay separate, exactly like the report pipeline's `RunUnit`. A run is a list of
@@ -186,7 +197,9 @@ backtest's frame carries no reconciliation, no circuit breaker (`safety_blocked`
 reading) and no memory reading. Its heartbeats run on simulated time, so a cadence slot inside a quiet
 stretch is filled only when the decision logic asks for heartbeats; a live session fills it on its own
 heartbeat, and the divergence report compares the slots both sides hold (#512). A backtest of a session's
-window switches the frames on with the cadence the session recorded with.
+window switches the frames on with the cadence the session recorded with. The unit's recorded-streams
+routes serve them, by scenario name, as they serve a session's; the latest-frame route and the run
+list's `recording` stay a session's, because a backtest is not checked in on.
 
 **Served while it is written (#611).** `GET /api/v1/reports/runs/{run_id}/state-frames/latest`
 reads the stream's two ends — its header, its first frame and its last complete line — never the

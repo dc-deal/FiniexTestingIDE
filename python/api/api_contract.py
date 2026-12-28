@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 75
+API_CONTRACT_VERSION = 76
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,9 +36,14 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'run header: rendered_config_layers_id (new) — the identity of a frozen document naming, at '
-    "each value of the run's rendered configuration, the configuration layer that set it; null on "
-    'a run recorded before it, and where the configuration or its layers could not be rendered, '
-    'traced or frozen. Its content is not served yet',
+    "recorded streams, timeline and window: a backtest's scenario is a unit (a broadened meaning) — "
+    'its state frames and indicator series are served under its scenario name, in the shapes a '
+    "session's are; a scenario records them only where its configuration asks for them, which none "
+    'does unless switched on',
+    'recorded streams: streams_not_recorded (a broadened meaning) — it says that the unit asked for '
+    'recorded none; for a scenario of a backtest still running it can mean that its turn has not come',
+    'recorded streams, corrected: a worker that draws on two timeframes no longer loses bars between '
+    "the window's pages, and the timeline's first_record_time and last_record_time and the window's "
+    'to name the earliest and the newest bar rather than the first and last one written',
 ]
 

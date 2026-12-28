@@ -27,7 +27,7 @@ tests/autotrader/loop_cadence/
 ├── test_replay_axis.py             ← #461: a replay stamps at the loop's position, live at the wall clock
 ├── test_event_loop_seams.py        ← #461: a sealed day books its rows, then writes the carry-over
 ├── test_sealed_day_booking.py      ← #476: a sealed day reaches the ledger, then the carry-over and the day records
-├── test_spot_display_baseline.py   ← #461: a first slice of several ticks still captures the spot P&L baseline
+├── test_spot_display_baseline.py   ← #461: a first slice of several ticks still captures the spot P&L baseline; #579: a margin session measures against its value at the first price
 ├── test_session_log_rotator.py     ← #476: one session log file per trading day
 ├── test_timers_start_again.py      ← #461: a reconcile or a save starts its timer again, whichever gate ran it
 └── test_session_log_retention.py   ← #357: the rotated files that are removed, and the ones that stay

@@ -25,6 +25,7 @@ vLog = get_global_logger()
 def process_live_setup(logger: ScenarioLogger,
                        config: ProcessScenarioConfig,
                        ticks: Tuple[TickData, ...],
+                       portfolio: PortfolioManager,
                        live_queue: Optional[Queue] = None) -> ProcessLiveSetup:
     # === LIVE UPDATE SETUP ===
     live_enabled = (
@@ -44,7 +45,10 @@ def process_live_setup(logger: ScenarioLogger,
             update_interval_ms=config.live_stats_config.update_interval_ms,
             first_tick=ticks[0],
             live_enabled=live_enabled,
-            tick_count=tick_count
+            tick_count=tick_count,
+            # Before the first fill, so the holdings are the ones the scenario started with
+            initial_equity=(portfolio.get_spot_equity(ticks[0].mid) if portfolio.is_spot_mode()
+                            else portfolio.initial_balance)
         )
 
     return ProcessLiveSetup(
@@ -77,13 +81,15 @@ def process_live_export(live_setup: ProcessLiveSetup,
 
     if time_since_last >= (live_setup.update_interval_ms / 1000.0) or is_last_tick:
         # === BUILD CORE FRAME ===
-        # Basic portfolio (direct access — safe after get_portfolio_statistics!).
+        # Basic portfolio, read without marking a position: the screen never moves the run.
         # AwarenessChannel is ephemeral (~0 cost).
         core = LiveCoreSnapshot(
             symbol=config.symbol,
             ticks_processed=tick_idx + 1,
+            account_currency=portfolio.account_currency,
             balance=portfolio.balance,
-            initial_balance=portfolio.initial_balance,
+            equity=portfolio.read_account_value(),
+            initial_equity=live_setup.initial_equity,
             total_trades=portfolio.get_total_trades(),
             winning_trades=portfolio.get_winning_trades(),
             losing_trades=portfolio.get_losing_trades(),
@@ -100,7 +106,7 @@ def process_live_export(live_setup: ProcessLiveSetup,
             current_tick_time=tick.timestamp.isoformat(),
             tick_timespan_seconds=(
                 tick.timestamp - first_tick.timestamp).total_seconds(),
-            portfolio_dirty_flag=portfolio._positions_dirty,
+            run_started_at=config.run_timestamp,
         )
 
         # === CONDITIONAL EXPORTS ===
@@ -110,12 +116,10 @@ def process_live_export(live_setup: ProcessLiveSetup,
             portfolio_stats_obj = portfolio.get_portfolio_statistics()
             frame.portfolio_stats = portfolio_stats_obj  # full
             # after refreshing we override the current values on the core.
-            # portfolio_dirty_flag will be false now.
             core.balance = portfolio_stats_obj.current_balance
             core.total_trades = portfolio_stats_obj.total_trades
             core.winning_trades = portfolio_stats_obj.winning_trades
             core.losing_trades = portfolio_stats_obj.losing_trades
-            frame.portfolio_dirty_flag = portfolio._positions_dirty
 
         # 2. Current Bars
         if config.live_stats_config.export_current_bars:

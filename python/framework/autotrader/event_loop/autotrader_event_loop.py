@@ -470,7 +470,7 @@ class AutotraderEventLoop:
                     safety=self._safety.get_display_state(),
                     recent_rejections=self._hooks.get_recent_rejections(),
                     total_rejections=self._hooks.get_rejection_count(),
-                    initial_spot_equity=self._hooks.get_initial_spot_equity())
+                    initial_equity=self._hooks.get_initial_equity())
                 try:
                     self._display_queue.put_nowait(display_stats)
                 except queue.Full:
@@ -687,7 +687,7 @@ class AutotraderEventLoop:
             safety=self._safety.get_display_state(),
             recent_rejections=self._hooks.get_recent_rejections(),
             total_rejections=self._hooks.get_rejection_count(),
-            initial_spot_equity=self._hooks.get_initial_spot_equity())
+            initial_equity=self._hooks.get_initial_equity())
         try:
             self._display_queue.put(final_stats, timeout=1.0)
         except queue.Full:
@@ -736,7 +736,7 @@ class AutotraderEventLoop:
                 safety=self._safety.get_display_state(),
                 recent_rejections=self._hooks.get_recent_rejections(),
                 total_rejections=self._hooks.get_rejection_count(),
-                initial_spot_equity=self._hooks.get_initial_spot_equity())
+                initial_equity=self._hooks.get_initial_equity())
             stats.is_pulse = True
             stats.seconds_since_last_tick = seconds_since
 

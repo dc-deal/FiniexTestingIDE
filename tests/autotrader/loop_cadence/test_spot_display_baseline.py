@@ -1,8 +1,9 @@
 """
-Loop Cadence — The Spot Dashboard's P&L Baseline (#461)
+Loop Cadence — The Dashboard's P&L Baseline (#461, #579)
 
-A spot session's dashboard measures its P&L against the account's full value at the session's
-first price: the quote currency plus the base holding at that tick's mid. It is captured on the
+A session's dashboard measures its P&L against the account's full value at the session's first
+price: at spot the quote currency plus the base holding at that tick's mid, at margin the balance.
+It is captured on the
 session's first tick. Since #461 a slice can hand the loop several ticks at once — a backlog, a
 Kraken frame — so the loop's tick count is no witness of the first tick; a baseline gated on it
 was never captured when the first slice held more than one tick, and the dashboard fell back to the
@@ -32,7 +33,7 @@ def _first_frame_baseline(frames: queue.Queue) -> float:
     while True:
         frame = frames.get_nowait()
         if isinstance(frame, AutoTraderDisplayStats):
-            return frame.core.initial_balance
+            return frame.core.initial_equity
 
 
 def test_a_first_slice_of_several_ticks_still_captures_the_baseline(monkeypatch):
@@ -46,3 +47,13 @@ def test_a_first_slice_of_several_ticks_still_captures_the_baseline(monkeypatch)
     loop.run()
 
     assert _first_frame_baseline(frames) == _USD + _BTC * ticks[0].mid
+
+
+def test_a_margin_session_measures_against_its_value_at_the_first_price():
+    ticks = ticks_across_midnight()[:5]
+    frames: queue.Queue = queue.Queue()
+    loop = autotrader_loop(ticks, spot_mode=False, display_queue=frames)
+
+    loop.run()
+
+    assert _first_frame_baseline(frames) == _USD

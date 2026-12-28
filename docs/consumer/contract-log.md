@@ -33,6 +33,28 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 76 — 2026-12-28 (#579)
+
+A backtest's scenario is a unit with recorded streams of its own: its state frames and its workers'
+indicator series are served over time by the two routes that serve a session's.
+
+- [Recorded streams](/api/v1/docs/recorded-streams): **the timeline and the window** (a broadened
+  meaning) — `unit_name` is a scenario's name on a backtest, as `data_windows` on the run list gives
+  it. Same shapes, same paging, same keys. A scenario records only where its configuration switches
+  the recording on; off is the default, so most backtests have none.
+- **`recording`** on such a timeline — `ended` once the scenario's last frame is written, null before.
+- **`streams_not_recorded`** (a broadened meaning) — the unit asked for recorded none. While a
+  backtest runs, a scenario whose turn has not come answers so too.
+
+**Corrected, for sessions as well.** A worker that draws on two timeframes writes each bar when it
+closes, so a longer bar follows shorter ones that opened after it. The window's pages could skip such
+a bar, and the timeline's `last_record_time` and the window's resolved `to` named the last bar written
+instead of the newest. Every bar is now met once, and both times are the newest bar's.
+
+The latest-frame route, and `stream_files` and `recording` on the run list, stay a session's.
+
+No field or route added or removed; two meanings broadened.
+
 ## Version 75 — 2026-12-24 (#674)
 
 A run records, beside the configuration it ran with, which configuration layer set each value of
@@ -96,32 +118,13 @@ the hold over it ends by itself once the order has ended.
 
 One value's meaning changed and two broadened; nothing added or removed.
 
-## Version 71 — 2026-12-06
-
-An AutoTrader session records the backtest its profile names as the one that tested its strategy,
-and what its start found when it held its strategy against it — once, on the run header, so the
-record stays true when the backtest's file changes later.
-
-- [Run header](/api/v1/docs/run-header): **`twin_pairing`** (new) — a block: `state` (`same`,
-  `different`, `not_checked`, `not_declared`), `tested_by` (the set's file name), `set_config_id` (the
-  set's content identity, the key to join its backtests on), `set_rendered_config_id` (its rendered
-  document, frozen), `set_composite_strategy` and `session_composite_strategy`, `reason`, `left_out` and
-  `strategy_changes`.
-- `GET /api/v1/validation-checks`: **`twin_pairing_different`**,
-  **`twin_pairing_not_checked`**, **`twin_pairing_not_declared`** (new) — a pairing that is not the
-  same, and a missing one on a profile whose `run_purpose` is `regular` (a dry run included), as a
-  finding of the session.
-
-**A run recorded before this contract**, and every backtest, carries `twin_pairing` as null.
-
-One block and three checks added; nothing changed or removed.
-
-## Versions 70 and earlier
+## Versions 71 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 71** — 2026-12-06: An AutoTrader session records the backtest its profile names as the one that tested its strategy, and what its start found when it compared the two — `twin_pairing` (new) on the [run header](/api/v1/docs/run-header), null on a backtest and on a run recorded before this contract; `GET /api/v1/validation-checks` gains `twin_pairing_different`, `twin_pairing_not_checked` and `twin_pairing_not_declared`.
 - **Version 70** — 2026-11-30 (#615): A run names the rules its results are grouped under, frozen when it starts — `composite_definition_id`, `composite_definition_fingerprint` (the section for the run's kind) and `composite_key_version` (new) on the [run header](/api/v1/docs/run-header); a run recorded before this contract carries all three as null.
 - **Version 69** — 2026-11-26 (#652): A session also holds its entries when its start finds a fill of its own its record does not hold, or cannot finish reading the venue's closed orders — `rejection_reason: entries_held` (a broadened meaning, a third cause) on [order history](/api/v1/docs/order-history); the hold lasts until an operator lifts it at a start they watch.
 - **Version 68** — 2026-11-24 (#605): A broker row says how its venue decides a resting order — `stop_trigger_basis` (new: `last` or `bid_ask`, the price that fires a stop) and `limit_fill_evidence` (new: `public_trade` or `quote`, what proves a resting limit filled) on [broker](/api/v1/docs/broker); a row recorded before this contract carries neither.

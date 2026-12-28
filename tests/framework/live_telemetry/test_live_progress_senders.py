@@ -156,10 +156,12 @@ def _export(live_setup: ProcessLiveSetup) -> bool:
         Whether the export sent (or tried to send) a frame
     """
     tick = SimpleNamespace(timestamp=_START + timedelta(seconds=5))
-    portfolio = SimpleNamespace(balance=10010.0, initial_balance=10000.0,
+    portfolio = SimpleNamespace(balance=10010.0, account_currency='USD',
+                                read_account_value=lambda: 10012.0,
                                 get_total_trades=lambda: 1, get_winning_trades=lambda: 1,
-                                get_losing_trades=lambda: 0, _positions_dirty=False)
+                                get_losing_trades=lambda: 0)
     config = SimpleNamespace(symbol='BTCUSD', name='scenario_a', scenario_index=0,
+                             run_timestamp=_START,
                              live_stats_config=SimpleNamespace(export_portfolio_stats=False,
                                                                export_current_bars=False))
     workers = SimpleNamespace(decision_logic=SimpleNamespace(get_last_awareness=lambda: None))
@@ -180,7 +182,7 @@ def _live_setup(live_queue: _Queue) -> ProcessLiveSetup:
     """
     return ProcessLiveSetup(live_queue=live_queue, last_update_time=0.0, update_interval_ms=0,
                             first_tick=SimpleNamespace(timestamp=_START), live_enabled=True,
-                            tick_count=10)
+                            tick_count=10, initial_equity=10000.0)
 
 
 class TestAScenarioFrame:
@@ -193,6 +195,9 @@ class TestAScenarioFrame:
 
         assert len(live_queue.frames) == 1
         assert live_queue.frames[0].progress_percent == 50.0
+        assert live_queue.frames[0].core.equity == 10012.0
+        assert live_queue.frames[0].core.equity_change() == 12.0
+        assert live_queue.frames[0].run_started_at == _START
         assert reports == []
 
     def test_a_full_queue_skips_the_frame_and_tries_again_next_time(self, monkeypatch):

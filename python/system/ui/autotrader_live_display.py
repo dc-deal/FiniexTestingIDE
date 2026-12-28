@@ -44,6 +44,7 @@ from python.framework.types.autotrader_types.autotrader_display_types import (
 from python.framework.types.autotrader_types.display_label_cache import DisplayLabelCache
 from python.framework.types.autotrader_types.shutdown_status_types import ShutdownStatus
 from python.framework.types.decision_logic_types import AwarenessLevel, DecisionLogicAction
+from python.framework.types.live_types.live_core_snapshot_types import LiveCoreSnapshot
 from python.framework.types.signal_data_types import SignalTransportState
 from python.framework.types.trading_env_types.order_types import CloseType, OrderDirection
 from python.system.ui.render_failure_reporter import RenderFailureReporter
@@ -832,14 +833,6 @@ class AutoTraderLiveDisplay:
 
     def _build_margin_portfolio_panel(self, stats: AutoTraderDisplayStats) -> Panel:
         """Portfolio state (margin): account context, balance, P&L."""
-        # Include unrealized P&L from open positions
-        unrealized = sum(p.unrealized_pnl for p in stats.open_positions)
-        net_pnl = stats.core.balance - stats.core.initial_balance + unrealized
-        pnl_pct = (net_pnl / stats.core.initial_balance *
-                   100) if stats.core.initial_balance > 0 else 0.0
-        pnl_color = 'green' if net_pnl >= 0 else 'red'
-        pnl_sign = '+' if net_pnl >= 0 else ''
-
         quote_currency = stats.quote_currency
         base_currency = stats.base_currency
 
@@ -847,7 +840,7 @@ class AutoTraderLiveDisplay:
 
         # Dual-currency balance display
         # account_currency tells us which side we hold — the other is estimated from price
-        if stats.account_currency == quote_currency:
+        if stats.core.account_currency == quote_currency:
             # e.g. USD account trading SOLUSD: show USD, estimate SOL equivalent
             balance_line = f'Balance:  {stats.core.balance:,.6f} {quote_currency}'
             if stats.last_price > 0:
@@ -865,42 +858,57 @@ class AutoTraderLiveDisplay:
                 secondary_line = ''
 
         lines = [
-            f'Account:  [bold]{stats.account_currency}[/bold]  [dim]{market_label} | {stats.trading_model} ({stats.broker_type})[/dim]',
+            f'Account:  [bold]{stats.core.account_currency}[/bold]  [dim]{market_label} | {stats.trading_model} ({stats.broker_type})[/dim]',
             balance_line,
         ]
         if secondary_line:
             lines.append(secondary_line)
         lines += [
-            f'Net P&L:  [{pnl_color}]{pnl_sign}{net_pnl:,.6f} ({pnl_sign}{pnl_pct:.2f}%)[/{pnl_color}]',
+            f'Net P&L:  {self._net_pnl_text(stats.core)}',
             f'Trades:   {stats.core.winning_trades}W / {stats.core.losing_trades}L',
         ]
         return Panel('\n'.join(lines), title='[bold]PORTFOLIO[/bold]', box=box.ROUNDED)
+
+    @staticmethod
+    def _net_pnl_text(core: LiveCoreSnapshot) -> str:
+        """
+        The change of the account's value since the first price, a dash before it is known.
+
+        Args:
+            core: The frame's shared core
+
+        Returns:
+            Rich markup
+        """
+        change = core.equity_change()
+        if change is None:
+            return '[dim]—[/dim]'
+        change_pct = core.equity_change_pct()
+        color, sign = ('green', '+') if change >= 0 else ('red', '')
+        share = f'{sign}{change_pct:.2f}%' if change_pct is not None else '—'
+        return f'[{color}]{sign}{change:,.6f} ({share})[/{color}]'
 
     def _build_spot_portfolio_panel(self, stats: AutoTraderDisplayStats) -> Panel:
         """Portfolio state (spot): equity line + dual-balance breakdown."""
         quote_currency = stats.quote_currency
         base_currency = stats.base_currency
 
-        # P&L based on equity change from initial balance (real portfolio value)
-        net_pnl = stats.equity - stats.core.initial_balance
-        pnl_pct = (net_pnl / stats.core.initial_balance *
-                   100) if stats.core.initial_balance > 0 else 0.0
-        pnl_color = 'green' if net_pnl >= 0 else 'red'
-        pnl_sign = '+' if net_pnl >= 0 else ''
-
         market_label = self._market_label(stats.broker_type)
 
+        equity_text = (f'[bold]{stats.core.equity:,.6f} {stats.core.account_currency}[/bold]'
+                       if stats.core.equity is not None else '[dim]— (not valued yet)[/dim]')
+
         # Account role label: which side does account_currency sit on?
-        if stats.account_currency == quote_currency:
+        if stats.core.account_currency == quote_currency:
             role = 'quote'
-        elif stats.account_currency == base_currency:
+        elif stats.core.account_currency == base_currency:
             role = 'base'
         else:
             role = '?'
 
         lines = [
-            f'Account:  [bold]{stats.account_currency}[/bold] ({role})  [dim]{market_label} | {stats.trading_model} ({stats.broker_type})[/dim]',
-            f'Equity:   [bold]{stats.equity:,.6f} {stats.account_currency}[/bold]',
+            f'Account:  [bold]{stats.core.account_currency}[/bold] ({role})  [dim]{market_label} | {stats.trading_model} ({stats.broker_type})[/dim]',
+            f'Equity:   {equity_text}',
         ]
 
         # Dual-balance breakdown with cross-conversion
@@ -921,7 +929,7 @@ class AutoTraderLiveDisplay:
             lines.append(f'  {base_currency}:    {base_amount:>14,.6f}')
 
         lines += [
-            f'Net P&L:  [{pnl_color}]{pnl_sign}{net_pnl:,.6f} ({pnl_sign}{pnl_pct:.2f}%)[/{pnl_color}]',
+            f'Net P&L:  {self._net_pnl_text(stats.core)}',
             f'Trades:   {stats.core.winning_trades}W / {stats.core.losing_trades}L',
         ]
         return Panel('\n'.join(lines), title='[bold]PORTFOLIO[/bold]', box=box.ROUNDED)

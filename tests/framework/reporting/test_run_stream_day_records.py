@@ -447,7 +447,7 @@ class TestReadingTheStreamAsOne:
             return reader.day_record_paths(RunEntryMemberId.TRADES)
 
         overview = read_stream_union_overview(writer.path_of(RunEntryMemberId.TRADES),
-                                              seal_then_list, ('exit_time',))
+                                              seal_then_list, ('exit_time',), True)
 
         assert [(row.trading_day, row.source, row.record_count) for row in overview.days] == [
             (_DAY_1, StreamDaySource.SEALED, 3)]
@@ -733,9 +733,11 @@ class TestReadingAPage:
         # Ending on the day's last record, the window does not hold the whole day: it is counted
         # by its times rather than its footer
         until = start + timedelta(minutes=6) if where == 'counted_day' else None
+        # The running file is parsed only where a line is probed or served, so its page reaches it
+        limit = 10 if where == 'running_file' else 1
 
         with pytest.raises(ReportArtifactUnreadableError, match='carries no time'):
-            _page(tmp_path, 1, until=until)
+            _page(tmp_path, limit, until=until)
 
 
 class TestWhatAReadCosts:
@@ -792,9 +794,10 @@ class TestWhatAReadCosts:
             day_path.unlink()
             return listed
 
-        overview = read_stream_union_overview(hot_path, list_then_take_back, fields)
+        overview = read_stream_union_overview(hot_path, list_then_take_back, fields, True)
         ends = read_stream_union_ends(hot_path, list_then_take_back)
-        page = read_stream_page(hot_path, list_then_take_back, fields, StreamTimeWindow(), 10)
+        page = read_stream_page(hot_path, list_then_take_back, fields, StreamTimeWindow(), 10,
+                                True)
         lines = read_stream_union(hot_path, list_then_take_back, fields)
 
         assert [(row.source, row.record_count) for row in overview.days] == [

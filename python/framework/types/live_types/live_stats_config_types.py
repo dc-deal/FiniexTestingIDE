@@ -10,6 +10,9 @@ from python.framework.types.market_types.market_data_types import TickData
 class ProcessLiveSetup:
     """
     Config initialization for live view
+
+    Args:
+        initial_equity: The account's value at the scenario's first price, None without a display
     """
     live_queue: Optional[Queue] = None
     last_update_time: float = 0
@@ -17,6 +20,7 @@ class ProcessLiveSetup:
     first_tick: Optional[TickData] = None
     live_enabled: bool = False
     tick_count: int = 0
+    initial_equity: Optional[float] = None
 
 
 class ScenarioStatus(Enum):

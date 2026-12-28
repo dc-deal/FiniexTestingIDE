@@ -1038,21 +1038,21 @@ identifies the record in every answer — two state frames may share an instant 
 its day is sealed, and the newest one equals the timeline's `record_count`. Derived when read, not
 written into the record.
 
-**recorded stream** (`stream_kind`, `stream_name` on a unit's recorded-streams timeline) — A stream a
-run records over time for one of its units and serves by time window: today a session's *state
-frames*; drawings, algo events and a strategy's tables are to join. Not the run list's *stream
-files*, which names files, and not the producer's *stream state*. See
-[recorded streams](consumer/recorded-streams.md).
+**recorded stream** (`stream_kind`, `stream_name` on a unit's recorded-streams timeline) — A stream
+a run records over time for one of its units — a session, or one scenario of a backtest — and serves
+by time window: its *state frames* and its *indicator series*; algo events and a strategy's tables
+are to join. Not the run list's *stream files*, which names files, and not the producer's *stream
+state*. See [recorded streams](consumer/recorded-streams.md).
 
-**recording** (`recording` wherever a session's state frames are served) — Whether a session is
-still recording its *state frames*, as the route judges it when it answers — never a yes or no:
-`current` when the latest frame is younger than three of its cadences, `stopped` when it is older
-and not the last one (the session hangs or its process died; the activity list tells which),
-`ended` when the latest frame is the one written at the session's end. Null for a session replaying
-recorded data before its end, whose frames come at replay speed. The run list carries the same
-verdict on every row that records state frames, and a unit's recorded-streams timeline beside its
-streams. Not the staleness contract's `stale`, which judges
-the session's INPUTS and travels inside the frame. See [state frames](consumer/state-frames.md).
+**recording** (`recording` wherever a unit's state frames are served) — Whether a unit is still
+recording its *state frames*, as the route judges it when it answers — never a yes or no: `current`
+when the latest frame is younger than three of its cadences, `stopped` when it is older and not the
+last one (the session hangs or its process died; the activity list tells which), `ended` when the
+latest frame is the one written at the unit's end. Null before the end of a session replaying
+recorded data and of a backtest's scenario, whose frames come at replay speed. The run list carries
+the same verdict on every row that records state frames, and a unit's recorded-streams timeline
+beside its streams. Not the staleness contract's `stale`, which judges the session's INPUTS and
+travels inside the frame. See [state frames](consumer/state-frames.md).
 
 **refused at the first tick** (`refused_at_first_tick`) — A live-adapter session that stopped at its
 first tick because its *warmup history* could not be completed there: the venue had not yet
@@ -1226,13 +1226,13 @@ producer's envelope with the stamp of its receipt. A *broker-truth snapshot* is 
 the venue returned: its open orders and positions. The *config snapshot* names the configuration
 file a run started from.
 
-**state frame** (`io/state_frames.jsonl`, `state_frames` in a profile) — What an AutoTrader
-session held and decided at one moment: its account, its open positions and resting orders, every
-worker output and its decision. Written on a cadence of the canonical clock, when a bar closes,
-when the decision sends an order, and once at the end (#579) — the live side of a comparison with
-a backtest, which unlike the backtest cannot be run again. Its latest frame is served with its
-age while the session runs (#611, see *recording*). Not the dashboard's *frame*, which is built only
-while a display runs and keeps only the latest. See
+**state frame** (`io/state_frames.jsonl`, `state_frames` in a profile; per scenario in a backtest
+that switches it on) — What a run held and decided at one moment: its account, its open positions
+and resting orders, every worker output and its decision. Written on a cadence of the canonical
+clock, when a bar closes, when the decision sends an order, and once at the end (#579). A session's
+are the live side of a comparison with a backtest, which unlike the backtest cannot be run again;
+its latest frame is served with its age while it runs (#611, see *recording*). Not the dashboard's
+*frame*, which is built only while a display runs and keeps only the latest. See
 [Live Telemetry](architecture/live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream).
 
 **stop** — Never used alone where its meanings could meet. A *stop order* rests until the price
@@ -1284,7 +1284,9 @@ an order, which its order events record. See
 
 **stream files** (`stream_files` on the run list) — The files a run keeps beside its report
 artifacts and that the API serves while it runs — such as the order-event stream, which a live
-session writes as it runs and a backtest with its report, or a session's state frames. Kept apart
+session writes as it runs and a backtest with its report, or a session's state frames. A backtest's
+state frames and indicator series are not among them: the list names one file per run, and those are
+one per scenario, found on the scenario's *recorded streams*. Kept apart
 from `artifacts`, whose emptiness marks a run that never reached its report. A session's other
 records — its warmup history, its tick stream record — are neither: listed nowhere on the run list.
 The run store declares which of its *entry members* are stream files. Not the producer's stream
