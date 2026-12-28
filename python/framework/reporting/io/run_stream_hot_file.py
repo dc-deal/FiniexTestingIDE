@@ -161,4 +161,5 @@ def record_without_time(path: Path) -> ReportArtifactUnreadableError:
         The error, to raise
     """
     return ReportArtifactUnreadableError(
-        path.name, str(path), 'a record carries no time, so it cannot be placed on a page')
+        path.name, str(path), 'a record carries no time, so it cannot be placed on a page',
+        served_cause='a record carries no time, so it cannot be placed on a page')

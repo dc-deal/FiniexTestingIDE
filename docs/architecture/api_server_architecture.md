@@ -355,7 +355,8 @@ small middleware serves `HEAD` as the `GET` it asks about.
 
 ### Error responses
 
-All errors return structured JSON — no raw FastAPI tracebacks:
+Every answer that is not a success is the same structured JSON, whoever raised it — the two
+exceptions, a refused preflight and a malformed `Range`, are named in the served document:
 ```json
 {"error": "symbol_not_found", "detail": "No symbol 'XYZ' for broker 'mt5' in the bar index"}
 ```
@@ -363,13 +364,21 @@ All errors return structured JSON — no raw FastAPI tracebacks:
 **`error` is for a program, `detail` is for a person.** A consumer branches on the code and may
 show the sentence as it comes: it names what happened and, where the remedy is a setting, the
 setting — never a field of a response or the code behind it (contract 10; a test refuses a
-backtick in any of them).
+backtick in any of them). An unreadable record names the fields that no longer match, because they
+are the fault; what it may say comes from `ReportArtifactUnreadableError.get_served_cause()`, and its
+full message, with the path and the quoted record, goes to the server's log.
 
 **`error` names the CAUSE, never only the status.** One absence usually has several causes, and a
 consumer renders each differently — so there is no bare `not_found` (contract 6). Every code is
 declared once, with its status and its sentence, in `python/api/api_error_catalog.py`; a route
 raises `api_error(KIND, …)` and never an `ApiException` with a literal. The authentication codes
 are the shared `finiex_auth` package's own closed vocabulary (`AuthErrorCode`).
+
+**What no route raises becomes an entry in one place**, `python/api/api_error_answers.py`: the
+framework's own refusals (a malformed request, an unknown path, a wrong method), an unreadable
+record, a store index somebody else holds. A fault nobody named is answered by
+`UnhandledFaultMiddleware` instead, because an application-wide exception handler runs outside every
+middleware and its answer would carry neither the contract header nor the CORS headers.
 
 **The table of codes lives in [`consumer/errors.md`](../consumer/errors.md)**, because the people
 who branch on them are the ones who cannot read this repository.

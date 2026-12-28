@@ -23,7 +23,12 @@ from python.framework.constants.run_layout_constants import (
     INDICATOR_SERIES_SCHEMA_VERSION,
     STATE_FRAMES_SCHEMA_VERSION,
 )
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.exceptions.report_artifact_errors import (
+    HEADER_OF_ANOTHER_STREAM,
+    RECORDS_WITHOUT_HEADER,
+    WRITTEN_IN_ANOTHER_FORMAT,
+    ReportArtifactUnreadableError,
+)
 from python.framework.fixture_catalog.fixture_catalog import entry_ids
 from python.framework.fixture_catalog.fixture_production_store import (
     PRODUCTION_RECORD_FILE,
@@ -431,7 +436,8 @@ class ReportStore:
         if header is None:
             if has_records:
                 raise ReportArtifactUnreadableError(
-                    path.name, str(path), 'records without a header line')
+                    path.name, str(path), 'records without a header line',
+                    served_cause=RECORDS_WITHOUT_HEADER)
             return None
         if (header.get('stream') != member_id.value
                 or header.get('schema_version') != INDICATOR_SERIES_SCHEMA_VERSION):
@@ -439,7 +445,9 @@ class ReportStore:
                 path.name, str(path),
                 f"a header naming stream {header.get('stream')!r}, schema "
                 f"{header.get('schema_version')!r}; this reader reads {member_id.value!r}, "
-                f'schema {INDICATOR_SERIES_SCHEMA_VERSION}')
+                f'schema {INDICATOR_SERIES_SCHEMA_VERSION}',
+                served_cause=(HEADER_OF_ANOTHER_STREAM if header.get('stream') != member_id.value
+                              else WRITTEN_IN_ANOTHER_FORMAT))
         try:
             return IndicatorSeriesStreamHeader.model_validate(header)
         except ValidationError as e:
@@ -521,7 +529,8 @@ class ReportStore:
         if header is None:
             if has_records:
                 raise ReportArtifactUnreadableError(
-                    path.name, str(path), 'records without a header line')
+                    path.name, str(path), 'records without a header line',
+                    served_cause=RECORDS_WITHOUT_HEADER)
             # Opened, and its header not yet on the disk: no frame yet
             return None, None, None
         stream = header.get('stream')
@@ -530,7 +539,9 @@ class ReportStore:
             raise ReportArtifactUnreadableError(
                 path.name, str(path),
                 f'its header names stream {stream!r} at schema_version {version!r}; this reader '
-                f'knows {member_id.value!r} at {STATE_FRAMES_SCHEMA_VERSION}')
+                f'knows {member_id.value!r} at {STATE_FRAMES_SCHEMA_VERSION}',
+                served_cause=(HEADER_OF_ANOTHER_STREAM if stream != member_id.value
+                              else WRITTEN_IN_ANOTHER_FORMAT))
         try:
             return (str(header['unit_name']), str(header['cadence_timeframe']),
                     float(header['cadence_s']))
@@ -592,13 +603,8 @@ class ReportStore:
         try:
             header = directory.read_header()
         except ValidationError as e:
-            # The reason is served, so it names the run and the fields that failed and never a
-            # value: Pydantic's own text quotes the input, and a header's input holds paths.
-            failed = ', '.join('.'.join(str(part) for part in error['loc']) or error['type']
-                               for error in e.errors()[:5])
-            raise ReportArtifactUnreadableError(
-                directory.path_of(RunEntryMemberId.HEADER).name, f'run {run_id}',
-                f'fields that do not match: {failed}') from e
+            path = directory.path_of(RunEntryMemberId.HEADER)
+            raise ReportArtifactUnreadableError(path.name, str(path), str(e)) from e
         return served_run_header(header)
 
 

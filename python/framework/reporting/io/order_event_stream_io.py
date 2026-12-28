@@ -25,7 +25,10 @@ from python.framework.constants.run_layout_constants import (
     ORDER_EVENTS_SCHEMA_VERSION,
     ORDER_EVENTS_STREAM,
 )
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.exceptions.report_artifact_errors import (
+    WRITTEN_IN_ANOTHER_FORMAT,
+    ReportArtifactUnreadableError,
+)
 from python.framework.reporting.io.jsonl_stream_writer import JsonlStreamWriter
 from python.framework.reporting.io.run_stream_appender import stream_header
 from python.framework.types.api.report_types import (
@@ -277,7 +280,8 @@ def order_events_of(
         raise ReportArtifactUnreadableError(
             name, location,
             f"schema_version {header.get('schema_version')!r}, this reader knows "
-            f'{ORDER_EVENTS_SCHEMA_VERSION}')
+            f'{ORDER_EVENTS_SCHEMA_VERSION}',
+            served_cause=WRITTEN_IN_ANOTHER_FORMAT)
     rows: List[OrderEventRow] = []
     truths: List[BrokerTruthRow] = []
     truncated = stream.truncated_tail

@@ -397,12 +397,15 @@ def _day_end_record(day: SealedStreamDay, first: bool) -> Optional[Dict[str, Any
     text = first_text if first else last_text
     if text is None:
         return None
+    damaged = f"its {'first' if first else 'last'} record is damaged"
     try:
         record = json.loads(text)
     except json.JSONDecodeError as e:
-        raise ReportArtifactUnreadableError(day.path.name, str(day.path), str(e)) from e
+        raise ReportArtifactUnreadableError(day.path.name, str(day.path), str(e),
+                                            served_cause=damaged) from e
     if not isinstance(record, dict):
-        raise ReportArtifactUnreadableError(day.path.name, str(day.path), 'not a JSON object')
+        raise ReportArtifactUnreadableError(day.path.name, str(day.path), 'not a JSON object',
+                                            served_cause=damaged)
     return record
 
 

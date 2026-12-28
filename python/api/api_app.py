@@ -18,16 +18,15 @@ from typing import Dict, List
 
 from fastapi import Depends, FastAPI, Query, Request, Response, Security
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 
 from python.api.api_auth_setup import setup_api_auth
 from python.api.api_contract import API_CONTRACT_VERSION, API_PREFIX, CHANGES, CONTRACT_HEADER
+from python.api.api_error_answers import register_error_answers
 from python.api.api_error_catalog import (
-    ARTIFACT_UNREADABLE,
     IDENTITY_UNBOUND,
     PICTURE_NOT_FOUND,
-    STORE_INDEX_BUSY,
     api_error,
 )
 from python.api.api_route_documents import describes
@@ -44,6 +43,7 @@ from python.api.endpoints import (
 from python.api.head_request_middleware import HeadRequestMiddleware
 from python.api.link_header_middleware import LinkHeaderMiddleware
 from python.api.polled_route_access_filter import PolledRouteAccessFilter
+from python.api.unhandled_fault_middleware import UnhandledFaultMiddleware
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.data_home import describe_data_home
 from python.configuration.host_identity_manager import HostIdentityManager
@@ -51,12 +51,9 @@ from python.framework.activities.activity_registry_reader import ActivityRegistr
 from python.framework.constants.recorded_stream_constants import UNIT_RECORDED_STREAMS_ROUTE
 from python.framework.docs_search.docs_corpus import DOCS_ROOT
 from python.framework.docs_search.docs_search_index import docs_search_index
-from python.framework.exceptions.api_errors import ApiException
-from python.framework.exceptions.file_lock_errors import FileLockHeldError
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
-from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.store.abstract_store_index import set_process_lock_wait_s
 from python.framework.store.session_store_roots import session_store_roots
+from python.framework.types.api.api_error_types import ApiErrorResponse
 from python.framework.types.api.api_identity_types import ApiConsumerIdentity
 from python.framework.types.api.api_types import (
     ApiContractResponse,
@@ -203,9 +200,6 @@ def _describe_the_api(app: FastAPI, app_version: str) -> List[str]:
 # drive — and short of tying up a worker thread every route needs (#650)
 API_INDEX_LOCK_WAIT_S = 10.0
 
-# What a busy index answer tells a client to wait before it asks again
-STORE_INDEX_RETRY_AFTER_S = 5
-
 
 def create_app() -> FastAPI:
     """
@@ -258,6 +252,10 @@ def create_app() -> FastAPI:
         openapi_url='/openapi.json' if interactive else None,
         docs_url='/docs' if interactive else None,
         redoc_url='/redoc' if interactive else None,
+        # Every route's schema names the one shape a refusal has. A declared default also keeps
+        # the framework from adding its own model for a malformed request, which is never served
+        responses={'default': {'model': ApiErrorResponse,
+                               'description': 'Any refusal: its cause and a sentence'}},
     )
     # What the machine routes read, built once per application (#595, #603)
     app.state.machine_reader = machine_reader
@@ -273,6 +271,9 @@ def create_app() -> FastAPI:
     # What each caller holds, for the routes that name a thing by a query parameter (#674)
     app.state.token_registry = auth.registry
 
+    # Added first, which makes it the innermost: an unhandled fault becomes an ordinary answer
+    # before the middleware around it adds its headers
+    app.add_middleware(UnhandledFaultMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -312,30 +313,7 @@ def create_app() -> FastAPI:
         response.headers[CONTRACT_HEADER] = str(API_CONTRACT_VERSION)
         return response
 
-    @app.exception_handler(ApiException)
-    async def api_exception_handler(request: Request, exc: ApiException) -> JSONResponse:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={'error': exc.error, 'detail': exc.detail},
-            headers=exc.headers,
-        )
-
-    @app.exception_handler(ReportArtifactUnreadableError)
-    async def artifact_unreadable_handler(
-        request: Request, exc: ReportArtifactUnreadableError,
-    ) -> JSONResponse:
-        # One answer for every route that reads a stored artifact: a record that no longer matches
-        # its model is a known condition, never an unexplained server error
-        return await api_exception_handler(request, api_error(ARTIFACT_UNREADABLE, reason=str(exc)))
-
-    @app.exception_handler(FileLockHeldError)
-    async def store_index_busy_handler(request: Request, exc: FileLockHeldError) -> JSONResponse:
-        # A store index another process held past the server's wait (#650). The holder's note names a
-        # process and its command line: it stays in this server's log and is never served
-        get_global_logger().warning(f'⚠️ {request.url.path} answered 503: {exc}')
-        index = exc.path.stem.replace('_', ' ')
-        return await api_exception_handler(request, api_error(
-            STORE_INDEX_BUSY, headers={'Retry-After': str(STORE_INDEX_RETRY_AFTER_S)}, index=index))
+    register_error_answers(app)
 
     @app.get('/api/v1/health', response_model=HealthResponse,
              openapi_extra=describes('server'))

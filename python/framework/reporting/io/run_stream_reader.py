@@ -221,7 +221,8 @@ def parse_stream_line(line: bytes, path: Path, complete: bool, where: str) -> Op
     try:
         text = line.decode('utf-8')
     except UnicodeDecodeError as e:
-        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not UTF-8: {e}') from e
+        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not UTF-8: {e}',
+                                            served_cause=f'{where} is damaged') from e
     if not text.strip():
         return None
     try:
@@ -229,9 +230,11 @@ def parse_stream_line(line: bytes, path: Path, complete: bool, where: str) -> Op
     except json.JSONDecodeError as e:
         if not complete:
             return None
-        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: {e}') from e
+        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: {e}',
+                                            served_cause=f'{where} is damaged') from e
     if not isinstance(record, dict):
-        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not a JSON object')
+        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not a JSON object',
+                                            served_cause=f'{where} is damaged')
     return record
 
 

@@ -104,6 +104,21 @@ takes its name as a query parameter, which the auth walk cannot see, so `TestAGr
 (`test_api_auth.py`) holds it: the list serves and counts only what the caller holds, the entry is
 refused without its grant whether or not the file exists, and both are open while gating is off.
 
+## One shape for every refusal (`test_error_answers.py`)
+
+Asked over real requests, because half of these answers are made by the web framework and stand in no
+route. Every answer is held to exactly `error` and `detail` and to the contract header.
+
+| Class | What it holds |
+|---|---|
+| `TestAMalformedRequest` | 422 `invalid_request`: every fault in one sentence, each naming the parameter, what it takes and what was sent; a long value is repeated only in part |
+| `TestARequestNoRouteAnswers` | an unknown path is `route_not_found`, a wrong method `method_not_allowed` with its `Allow` header |
+| `TestAFaultNobodyNamed` | an unhandled fault is `internal_error` with the contract and the CORS header, its text only in the log; so is any other status the framework raises |
+| `TestABarFileThatIsGone` | a bar file the index lists and the disk does not hold is `bar_file_missing`, on both routes that read one |
+| `TestARecordThatCannotBeRead` | the 409 of an unreadable record names the run, the record and the failing field; a stored key, a stored value and the server's path stay in the log. Another format version, a file of another stream and a damaged line say so |
+| `TestWhatAnUnreadableRecordMaySay` | a field the model does not know is not named, because its name comes out of the record; a failed read is not called damaged content, and a damaged end of a sealed day says which end |
+| `TestTheSchemaNamesTheOneShape` | every operation of the schema declares the envelope, and the framework's own error model stands nowhere |
+
 ## Error vocabulary (`test_api_error_catalog.py`)
 
 Every error the API answers with is declared once in `python/api/api_error_catalog.py` (a

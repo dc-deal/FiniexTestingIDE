@@ -33,6 +33,28 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 78 — 2026-12-28 (#572)
+
+Every refusal has the one shape `{"error": …, "detail": …}`, whoever raised it, and a refusal over a
+stored record no longer says where the server keeps it.
+
+- [Errors](/api/v1/docs/errors): **`invalid_request`** (new, 422) — a parameter that is missing or of
+  the wrong kind. The status stays 422. The body was the web framework's own, `detail` a list of
+  objects and no `error`; now `detail` is one sentence naming each parameter, what it takes and what
+  was sent.
+- [Errors](/api/v1/docs/errors): **`route_not_found`** (new, 404) and **`method_not_allowed`** (new,
+  405, with its `Allow` header) — these carried a `detail` and no `error`.
+- [Errors](/api/v1/docs/errors): **`internal_error`** (new, 500) — a fault on this side that no other
+  cause names. It was plain text, without the contract header, and a browser on another origin could
+  not read it at all.
+- [Market data](/api/v1/docs/market-data): **`bar_file_missing`** (new, 404) on the bars and on the
+  average true range — the index lists the timeframe and its bar file is gone. It was a bare 500.
+- [Errors](/api/v1/docs/errors): **`artifact_unreadable`** (its `detail` changed) — it names the run,
+  the record inside the run and the fields that no longer match, on every route that reads a record.
+  It used to hold a path of the server and the stored text the parser had quoted.
+
+Five causes added, one sentence changed; no successful answer moved.
+
 ## Version 77 — 2026-12-28 (#674)
 
 A configuration is named by its path in the project instead of by its file name, because file names
@@ -114,27 +136,13 @@ picture — and an account can name one of them as its profile picture.
 
 Two routes and one field added; nothing removed, no meaning changed.
 
-## Version 73 — 2026-12-14 (#674)
-
-A backtest can be given a stress variant — a small file that names a scenario set as its base and
-lays a stress test over every scenario of it — and such a run's configuration is the variant and its
-base together.
-
-- [Config](/api/v1/docs/config): **`config`** (a broadened meaning) — for a stress variant run, the
-  variant file with the base's whole content under `base_scenario_set_content`; its `scenarios` are
-  there, not at the top.
-- [Config](/api/v1/docs/config), the [run header](/api/v1/docs/run-header) and [runs](/api/v1/docs/runs):
-  **`config_id`** (a broadened meaning) — for such a run, the id of the variant and its base
-  together; it moves when only the base changes. `config_snapshot` names the variant file.
-
-Every other run is served as before. Two meanings broadened; nothing added or removed.
-
-## Versions 72 and earlier
+## Versions 73 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 73** — 2026-12-14 (#674): A backtest can be given a stress variant, a small file that names a scenario set as its base and lays a stress test over every scenario of it, and such a run's configuration is the variant and its base together — `config` (a broadened meaning: the base stands under `base_scenario_set_content`) on [config](/api/v1/docs/config), `config_id` (a broadened meaning) there, on the [run header](/api/v1/docs/run-header) and on [runs](/api/v1/docs/runs).
 - **Version 72** — 2026-12-06 (#652): A session whose start found a market buy of its own still working at the venue follows that order, and the hold over it ends by itself once the order has ended — `rejection_reason: entries_held` (a changed meaning of its third cause) on [order history](/api/v1/docs/order-history), `adopted` on [order events](/api/v1/docs/order-events) and `orders_adopted` on [execution stats](/api/v1/docs/execution-stats) (a broadened meaning: such an order counts too).
 - **Version 71** — 2026-12-06: An AutoTrader session records the backtest its profile names as the one that tested its strategy, and what its start found when it compared the two — `twin_pairing` (new) on the [run header](/api/v1/docs/run-header), null on a backtest and on a run recorded before this contract; `GET /api/v1/validation-checks` gains `twin_pairing_different`, `twin_pairing_not_checked` and `twin_pairing_not_declared`.
 - **Version 70** — 2026-11-30 (#615): A run names the rules its results are grouped under, frozen when it starts — `composite_definition_id`, `composite_definition_fingerprint` (the section for the run's kind) and `composite_key_version` (new) on the [run header](/api/v1/docs/run-header); a run recorded before this contract carries all three as null.

@@ -14,6 +14,7 @@ import pandas as pd
 from fastapi import APIRouter, Query, Response
 
 from python.api.api_error_catalog import (
+    BAR_FILE_MISSING,
     BROKER_NOT_FOUND,
     COVERAGE_REPORT_UNAVAILABLE,
     INVALID_LIMIT,
@@ -100,6 +101,29 @@ def _require_broker_symbol(index: BarsIndexManager, broker: str, symbol: str) ->
         raise api_error(SYMBOL_NOT_FOUND, symbol=symbol, broker=broker)
 
 
+def _read_rendered_bars(index: BarsIndexManager, broker: str, symbol: str,
+                        timeframe: str) -> pd.DataFrame:
+    """
+    Every bar the archive holds for one timeframe of a symbol.
+
+    Args:
+        index: The loaded bar index
+        broker: The broker
+        symbol: The symbol
+        timeframe: The timeframe
+
+    Returns:
+        The bar file's rows; a timeframe the index does not list, and a file it lists that is not
+        on the disk, are refused with a cause of their own
+    """
+    bar_file = index.get_bar_file(broker, symbol, timeframe)
+    if bar_file is None:
+        raise api_error(TIMEFRAME_NOT_RENDERED, broker=broker, symbol=symbol, timeframe=timeframe)
+    try:
+        return pd.read_parquet(bar_file)
+    except FileNotFoundError as e:
+        raise api_error(BAR_FILE_MISSING, broker=broker, symbol=symbol, timeframe=timeframe) from e
+
 
 @router.get('/brokers/{broker}/symbols/{symbol}/coverage', response_model=CoverageResponse,
             openapi_extra=describes('market-data'))
@@ -174,11 +198,7 @@ def get_bars(
     index = _load_index()
     _require_broker_symbol(index, broker, symbol)
 
-    bar_file = index.get_bar_file(broker, symbol, timeframe)
-    if bar_file is None:
-        raise api_error(TIMEFRAME_NOT_RENDERED, broker=broker, symbol=symbol, timeframe=timeframe)
-
-    df = pd.read_parquet(bar_file)
+    df = _read_rendered_bars(index, broker, symbol, timeframe)
     mask = (df['timestamp'] >= from_utc) & (df['timestamp'] <= to_utc)
     matched = df[mask]
 
@@ -347,11 +367,7 @@ def get_atr(
     index = _load_index()
     _require_broker_symbol(index, broker, symbol)
 
-    bar_file = index.get_bar_file(broker, symbol, timeframe)
-    if bar_file is None:
-        raise api_error(TIMEFRAME_NOT_RENDERED, broker=broker, symbol=symbol, timeframe=timeframe)
-
-    df = pd.read_parquet(bar_file)
+    df = _read_rendered_bars(index, broker, symbol, timeframe)
 
     # The lead-in: enough history before `from` for the smoothing to have shed its seed.
     # Taken by ROW COUNT, not by a calendar offset — a calendar window silently under-delivers

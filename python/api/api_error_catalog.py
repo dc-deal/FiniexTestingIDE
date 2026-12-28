@@ -4,7 +4,8 @@ The API's error vocabulary — every answer that is not a success, declared once
 Each entry pairs an HTTP status with the CAUSE a consumer renders and the sentence it reads. The
 code is for a program to branch on; the sentence is written for the PERSON reading the answer, so
 a consumer may show it as it comes — it names what happened and, where the remedy is a setting,
-the setting, never a field of a response or the code behind it. Before
+the setting, never a field of a response or the code behind it. One declared exception: an
+unreadable record names the fields that no longer match, because they are the fault. Before
 this catalog the codes were string literals at the raising line: the same `run_not_found` sentence
 stood in two routes, the same `invalid_limit` in two more, and eight different absences on the
 bars and broker routes shared one bare `not_found` — a code that tells a consumer a status it
@@ -39,7 +40,11 @@ ARTIFACT_NOT_PRODUCED = ApiErrorKind(
     "Run '{run_id}' has {artifact_count} report section(s), but not {section}: this kind of run "
     "does not produce it, or it ended without anything to put in it. The run list shows which "
     "sections it has")
-ARTIFACT_UNREADABLE = ApiErrorKind(409, 'artifact_unreadable', '{reason}')
+ARTIFACT_UNREADABLE = ApiErrorKind(
+    409, 'artifact_unreadable',
+    "The record '{artifact}'{run} cannot be read by this server — it was most likely written by an "
+    "older schema. A backtest can be run again; a session's record cannot, and stays as it was "
+    'written. Cause: {cause}')
 CONFIG_SNAPSHOT_MISSING = ApiErrorKind(
     404, 'config_snapshot_missing',
     "Run '{run_id}' declares a configuration snapshot that was never filed")
@@ -81,6 +86,10 @@ COVERAGE_REPORT_UNAVAILABLE = ApiErrorKind(
     "No coverage report for '{broker}/{symbol}' — the coverage cache holds none for it yet")
 NO_BARS_IN_RANGE = ApiErrorKind(
     404, 'no_bars_in_range', "No bars for '{broker}/{symbol}' in the requested range")
+BAR_FILE_MISSING = ApiErrorKind(
+    404, 'bar_file_missing',
+    "The bar index lists '{broker}/{symbol}' at timeframe '{timeframe}', but its bar file is "
+    'missing — rendering the bars again, or a rebuild of the bar index, sets it right')
 INVALID_TIMEFRAME = ApiErrorKind(
     400, 'invalid_timeframe', "Timeframe '{timeframe}' is not valid. Valid: {valid}")
 INVALID_LIMIT = ApiErrorKind(
@@ -141,6 +150,21 @@ STORE_INDEX_BUSY = ApiErrorKind(
     'The {index} is being written by another process and did not come free in time; try again in '
     'a few seconds')
 
+# --- Requests no route answered, and faults no route named ------------------------------------
+
+INVALID_REQUEST = ApiErrorKind(422, 'invalid_request', '{faults}')
+ROUTE_NOT_FOUND = ApiErrorKind(
+    404, 'route_not_found',
+    "This server has no route '{path}'. GET /api/v1/docs lists the documents that describe its "
+    'routes')
+METHOD_NOT_ALLOWED = ApiErrorKind(
+    405, 'method_not_allowed', "The route '{path}' does not answer {method}; the Allow header "
+    'names what it answers')
+INTERNAL_ERROR = ApiErrorKind(
+    500, 'internal_error',
+    'A fault on this side ended the request; the server has logged it. The same request may meet '
+    'it again')
+
 # --- Identity ---------------------------------------------------------------------------------
 
 IDENTITY_UNBOUND = ApiErrorKind(
@@ -153,7 +177,7 @@ API_ERRORS: Tuple[ApiErrorKind, ...] = (
     ARTIFACT_UNREADABLE, CONFIG_SNAPSHOT_MISSING, RUN_HEADER_MISSING, INVALID_TIMESTAMP,
     STATE_FRAMES_NOT_RECORDED, STATE_FRAME_NOT_WRITTEN_YET, STREAMS_NOT_RECORDED, UNIT_NOT_FOUND,
     BROKER_NOT_FOUND, SYMBOL_NOT_FOUND, NO_BARS_INDEXED, TIMEFRAME_NOT_RENDERED,
-    COVERAGE_REPORT_UNAVAILABLE, NO_BARS_IN_RANGE, INVALID_TIMEFRAME, INVALID_LIMIT,
+    COVERAGE_REPORT_UNAVAILABLE, NO_BARS_IN_RANGE, BAR_FILE_MISSING, INVALID_TIMEFRAME, INVALID_LIMIT,
     INVALID_PERIOD, INVALID_RANGE, MARKET_TYPE_NOT_CONFIGURED,
     DEPLOYMENT_NOT_FOUND, SWEEP_NOT_FOUND, SWEEP_OBJECTIVE_UNRANKABLE,
     CONFIG_FILE_NOT_FOUND,
@@ -161,6 +185,7 @@ API_ERRORS: Tuple[ApiErrorKind, ...] = (
     PICTURE_NOT_FOUND,
     ACTIVITY_REGISTRY_UNREADABLE,
     STORE_INDEX_BUSY,
+    INVALID_REQUEST, ROUTE_NOT_FOUND, METHOD_NOT_ALLOWED, INTERNAL_ERROR,
     IDENTITY_UNBOUND,
 )
 

@@ -156,7 +156,9 @@ The list is in **alphabetical** order, not by duration. The server's own timefra
 each name's length in minutes — see [the server's routes](/api/v1/docs/server) — if you need them
 ordered.
 
-A symbol that is in the index but holds no bars answers `404 no_bars_indexed`.
+A symbol that is in the index but holds no bars answers `404 no_bars_indexed`. A timeframe
+whose bar file is gone although the index lists it answers `404 bar_file_missing`: a fault in the
+archive on this side, not in your request.
 
 ## ATR, and the two things it declares
 

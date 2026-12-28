@@ -11,7 +11,10 @@ from typing import List, Tuple
 from pydantic import ValidationError
 
 from python.framework.constants.run_layout_constants import STATE_FRAMES_SCHEMA_VERSION
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.exceptions.report_artifact_errors import (
+    WRITTEN_IN_ANOTHER_FORMAT,
+    ReportArtifactUnreadableError,
+)
 from python.framework.store.entry_members.run_entry_reader import RunEntryReader
 from python.framework.types.api.state_frame_types import StateFrame
 from python.framework.types.divergence_capture_types import RecordedFrames
@@ -41,7 +44,8 @@ def state_frames_of(stream: RunStreamLines, name: str,
         raise ReportArtifactUnreadableError(
             name, location,
             f"schema_version {header.get('schema_version')!r}, this reader knows "
-            f'{STATE_FRAMES_SCHEMA_VERSION}')
+            f'{STATE_FRAMES_SCHEMA_VERSION}',
+            served_cause=WRITTEN_IN_ANOTHER_FORMAT)
     frames: List[StateFrame] = []
     truncated = stream.truncated_tail
     last = len(stream.records) - 1

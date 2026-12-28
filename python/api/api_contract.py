@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 77
+API_CONTRACT_VERSION = 78
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,17 +36,15 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'configuration_name (new, nullable) on the run header, the run list and a run\'s '
-    'configuration: which file the run was started from, by its path in the project '
-    '(`configs/scenario_sets/my_set.json`); config_snapshot stays the file name alone. Null on a '
-    'run recorded before it whose file is not known any more',
-    'GET /directory: a row is keyed by configuration_name, which replaces file, folder and '
-    'shadowed. Two files of one name are two rows, each with its own runs, and no longer make '
-    'each other unreadable',
-    'GET /directory/entry?configuration_name=… (new) replaces GET /directory/{file}; the name is '
-    'the exact one the list gives. A directory grant names that path too, '
-    '`directory:configs/scenario_sets/my_set.json`',
-    'GET /directory: a token holding single configurations sees those rows only, and count '
-    'counts them',
+    'A malformed request answers 422 as {"error": "invalid_request", "detail": …}, like every other '
+    'refusal; it had a body of its own, with a list under detail and no error. detail names each '
+    'parameter, what it takes and what was sent',
+    'An unknown path answers 404 route_not_found and a method a route does not take 405 '
+    'method_not_allowed (both new; there was no error field before)',
+    'A fault on the server\'s side that no other cause names answers 500 internal_error (new), as '
+    'JSON and with the contract header; it was plain text without either',
+    'The bars and the ATR route answer 404 bar_file_missing (new) where the index lists a bar file '
+    'that is gone; it was a bare 500',
+    'artifact_unreadable: detail names the run, the record and the fields that no longer match, and '
+    'holds neither a path of the server nor a stored value any more',
 ]
-

@@ -18,7 +18,7 @@ the application root rather than under `/api/v1`, and it is switched off as soon
 configured. These routes are content, carry no interactivity, and are always on.
 """
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
 from python.api.api_error_catalog import (
@@ -110,7 +110,9 @@ def search_documents(
     )
 
 
-@router.get('/docs/{name}', response_class=PlainTextResponse, openapi_extra=describes('docs'),
+# `Response` and not the text class: the schema takes the media type of every declared answer from
+# this class, and a refusal of this route is JSON like any other
+@router.get('/docs/{name}', response_class=Response, openapi_extra=describes('docs'),
             responses={200: {'content': {'text/markdown': {}},
                              'description': 'The document, as markdown'}})
 def get_document(name: str) -> PlainTextResponse:
