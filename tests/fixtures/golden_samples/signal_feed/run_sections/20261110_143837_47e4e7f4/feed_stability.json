@@ -6,7 +6,7 @@
       "domain": "signal",
       "stale_seconds": 2406.131,
       "episode_count": 1,
-      "origins": [
+      "disturbance_origins": [
         "stress-injected"
       ],
       "fresh_ticks": 19415,
@@ -19,7 +19,7 @@
           "stale_from": "2026-08-11T01:20:32.219000+00:00",
           "stale_to": "2026-08-11T02:00:38.350000+00:00",
           "duration_seconds": 2406.131,
-          "origin": "stress-injected",
+          "disturbance_origin": "stress-injected",
           "label": "crypto sentiment feed dies for an hour"
         }
       ],
@@ -30,7 +30,7 @@
       "domain": "signal",
       "stale_seconds": 2408.306,
       "episode_count": 1,
-      "origins": [
+      "disturbance_origins": [
         "stress-injected"
       ],
       "fresh_ticks": 15367,
@@ -43,7 +43,7 @@
           "stale_from": "2026-08-11T01:20:14.823000+00:00",
           "stale_to": "2026-08-11T02:00:23.129000+00:00",
           "duration_seconds": 2408.306,
-          "origin": "stress-injected",
+          "disturbance_origin": "stress-injected",
           "label": "forex macro sentiment feed dies for an hour"
         }
       ],
@@ -54,7 +54,7 @@
       "domain": "tick",
       "stale_seconds": 603.227,
       "episode_count": 1,
-      "origins": [
+      "disturbance_origins": [
         "stress-injected"
       ],
       "fresh_ticks": 19860,
@@ -67,7 +67,7 @@
           "stale_from": "2026-08-11T03:00:00.238000+00:00",
           "stale_to": "2026-08-11T03:10:03.465000+00:00",
           "duration_seconds": 603.227,
-          "origin": "stress-injected",
+          "disturbance_origin": "stress-injected",
           "label": "kraken tick feed freezes"
         }
       ],
@@ -78,7 +78,7 @@
       "domain": "tick",
       "stale_seconds": 92.082,
       "episode_count": 1,
-      "origins": [
+      "disturbance_origins": [
         "stress-injected"
       ],
       "fresh_ticks": 19804,
@@ -91,7 +91,7 @@
           "stale_from": "2026-08-11T03:00:00.023000+00:00",
           "stale_to": "",
           "duration_seconds": 92.082,
-          "origin": "stress-injected",
+          "disturbance_origin": "stress-injected",
           "label": "mt5 tick feed freezes"
         }
       ],

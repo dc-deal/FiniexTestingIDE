@@ -45,14 +45,14 @@ class SignalSummary(AbstractBatchSummarySection):
     def _render_source_block(self, unit: SignalSourceRow, renderer: ConsoleRenderer) -> None:
         """Render one source's archive plane: provenance, cadence, coverage."""
         indent = '   '
-        origin = self._format_origin(unit.data_origin)
+        nature = self._format_nature(unit.data_nature)
         fingerprint = f'#{unit.config_fingerprint}' if unit.config_fingerprint else 'unknown'
         # A prompt bump is a SERIES BREAK: different prompts score the same news differently.
         # 'mixed' therefore means this run spans two series, which a reader must see before
         # comparing its numbers against another run's.
         prompt = f' · Prompt: v{unit.prompt_version}' if unit.prompt_version else ''
         print(f'{indent}📡 Source: {unit.source}')
-        print(f'{indent}   Origin:   {origin} · Config: {fingerprint}{prompt}')
+        print(f'{indent}   Data:     {nature} · Config: {fingerprint}{prompt}')
 
         # A feed's cadence is the producer's own reported interval, not a median: a
         # session that received three envelopes has no sample to measure.
@@ -141,11 +141,11 @@ class SignalSummary(AbstractBatchSummarySection):
                   f'largest {usage.max_clamp_correction_ms:,.0f} ms — the producer\'s '
                   f'stamp stepped backwards and the gate held the line')
 
-    def _format_origin(self, origin: str) -> str:
-        """Origin label — synthetic data is marked, absence means unknown."""
-        if origin == 'synthetic':
+    def _format_nature(self, nature: str) -> str:
+        """Real or generated — synthetic data is marked, absence means unknown."""
+        if nature == 'synthetic':
             return '🧪 SYNTHETIC — generated data, not a market record'
-        return origin or 'unknown'
+        return nature or 'unknown'
 
     def _date(self, iso: str) -> str:
         """Date part of an ISO timestamp ('' stays empty)."""

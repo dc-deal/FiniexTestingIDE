@@ -2,12 +2,11 @@
 Coverage and bars endpoints.
 
 GET /api/v1/brokers/{broker}/symbols/{symbol}/coverage
-GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps?origin_class=<class>&since=<iso>
+GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps?data_origin_class=<class>&since=<iso>
 GET /api/v1/brokers/{broker}/symbols/{symbol}/bars?timeframe=M30&from=<iso>&to=<iso>&limit=<n>
 GET /api/v1/brokers/{broker}/symbols/{symbol}/indicators/atr?timeframe=M5&from=&to=&period=14
 """
 
-from dataclasses import asdict
 from typing import Optional
 
 import pandas as pd
@@ -146,7 +145,8 @@ def get_coverage(broker: str, symbol: str) -> CoverageResponse:
         start=min(start_times).isoformat(),
         end=max(end_times).isoformat(),
         timeframes=sorted(stats.keys()),
-        origin_classes=joined_distinct([origin_class.value for origin_class in origin.origin_classes]),
+        data_origin_classes=joined_distinct(
+            [origin_class.value for origin_class in origin.origin_classes]),
         collected_since=origin.collected_since.isoformat() if origin.collected_since else None,
     )
 
@@ -234,7 +234,7 @@ def get_bars(
 def get_gaps(
     broker: str,
     symbol: str,
-    origin_class: Optional[OriginClass] = Query(None),
+    data_origin_class: Optional[OriginClass] = Query(None),
     since: Optional[str] = Query(None, description='ISO-8601; naive reads as UTC'),
 ) -> CoverageGapsResponse:
     """
@@ -247,7 +247,7 @@ def get_gaps(
     says whose silence a gap is: a venue's published history holds tens of thousands of gaps in
     which nobody traded, and our own collection a few in which the collector was down.
 
-    The filters narrow `gaps` only: `origin_class` to the gaps in data of that origin, `since`
+    The filters narrow `gaps` only: `data_origin_class` to the gaps in data of that origin, `since`
     to the gaps that start at or after it. `gap_counts` and `gaps_by_year` always describe the
     whole archive.
 
@@ -258,7 +258,7 @@ def get_gaps(
     Args:
         broker: Broker type identifier
         symbol: Trading symbol
-        origin_class: Only the gaps in data of this origin class
+        data_origin_class: Only the gaps in data of this origin class
         since: Only the gaps that start at or after this instant (ISO-8601; naive reads as UTC;
             anything else is refused with a 400)
 
@@ -278,7 +278,7 @@ def get_gaps(
     since_utc = ensure_utc_aware(since_at) if since_at is not None else None
     served = [
         gap for gap in report.gaps
-        if (origin_class is None or gap.origin_class == origin_class)
+        if (data_origin_class is None or gap.origin_class == data_origin_class)
         and (since_utc is None or (gap.gap_start is not None and ensure_utc_aware(gap.gap_start) >= since_utc))
     ]
 
@@ -289,7 +289,11 @@ def get_gaps(
         end=report.end_time.isoformat(),
         gap_counts={k: v for k, v in report.gap_counts.items() if v},
         gaps_by_year=[
-            GapYearResponse(**asdict(row)) for row in report.summary_by_year_and_origin()
+            GapYearResponse(
+                year=row.year, data_origin_class=row.origin_class, short=row.short,
+                moderate=row.moderate, large=row.large,
+                hours_without_data=row.hours_without_data)
+            for row in report.summary_by_year_and_origin()
         ],
         gaps=[
             GapResponse(
@@ -298,8 +302,8 @@ def get_gaps(
                 seconds=gap.gap_seconds,
                 category=gap.category,
                 reason=gap.reason,
-                origin_class=gap.origin_class,
-                origin_class_after=gap.origin_class_after,
+                data_origin_class=gap.origin_class,
+                data_origin_class_after=gap.origin_class_after,
             )
             for gap in served
         ],

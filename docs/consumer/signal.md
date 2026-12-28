@@ -63,7 +63,7 @@ the producer did not stamp it — never that the value was constant.
 
 | Field | What it says |
 |---|---|
-| `data_origin` | `live` or `synthetic`; `mixed` where the series holds both |
+| `data_nature` | whether the producer's output was real or generated: `live` or `synthetic`; `mixed` where the series holds both |
 | `config_fingerprint` | the producer's input-configuration hash |
 | `prompt_version` | the producer's prompt generation |
 

@@ -56,7 +56,7 @@ a description of a row rather than as a contract — see [row keys](/api/v1/docs
 | `stale_from` / `stale_to` | when the source was seen to go stale, and when it recovered |
 | `duration_seconds` | the measured length of the outage |
 | `unit` / `symbol` | the run unit that observed it, and that unit's symbol |
-| `origin` | `live-real` or `stress-injected` |
+| `disturbance_origin` | `live-real` or `stress-injected` |
 | `label` | the fault event's label — empty for a real outage |
 
 **An empty `stale_to` means the source never recovered.** The run ended inside the outage. Render
@@ -68,8 +68,8 @@ clock in a live session, on the run's own clock in a replay, and
 at once, so the subtraction can come out different there. The measured figure is the authoritative
 one.
 
-`origins` on the row lists the distinct origins across its episodes, so a source that saw both a
-real outage and an injected one says so in one field.
+`disturbance_origins` on the row lists the distinct ones across its episodes, so a source that saw both
+a real outage and an injected one says so in one field.
 
 ## One outage, many episodes
 

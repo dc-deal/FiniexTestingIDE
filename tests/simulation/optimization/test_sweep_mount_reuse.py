@@ -39,8 +39,8 @@ def _kpis_by_hash(rows):
     return {
         row.param_hash: (row.status, round(row.net_pnl, 6),
                          row.total_trades, round(row.win_rate, 6),
-                         row.data_format_versions, row.origin_classes,
-                         row.origin_evidence_grades, row.price_bases,
+                         row.data_format_versions, row.data_origin_classes,
+                         row.data_origin_evidence_grades, row.price_bases,
                          row.input_files, row.unstamped_input_files)
         for row in rows
     }

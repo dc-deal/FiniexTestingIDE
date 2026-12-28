@@ -97,7 +97,7 @@ log name it.
 A `major` row is not necessarily more urgent than a `minor` one. It is more *attributable*:
 somebody wrote the rule that fired, and `GET /api/v1/validation-checks` serves what every check id
 means — its title and a sentence. `check` and `domain` are also empty on artifacts written before a
-warning carried its origin.
+warning named the check that raised it.
 
 `scope` is `run` for a run-wide notice, or the unit's name. The unit's name is the join into every
 other section — see [row keys](/api/v1/docs/row-keys).

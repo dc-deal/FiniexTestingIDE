@@ -242,7 +242,7 @@ def _broker_report() -> BrokerReport:
 
 def _signal_report() -> SignalReport:
     return SignalReport(run_id=_RUN_ID, units=[SignalSourceRow(
-        source='crypto_sentiment_mock', data_origin='synthetic',
+        source='crypto_sentiment_mock', data_nature='synthetic',
         config_fingerprint='mock-1e9e9fc4', cadence_seconds=597.0, snapshot_count=1091,
         trigger_reasons={'scheduled': 1008, 'breaking': 83},
         usages=[SignalUsageRow(
@@ -254,11 +254,11 @@ def _feed_stability_report() -> FeedStabilityReport:
     return FeedStabilityReport(run_id=_RUN_ID, 
         units=[FeedStabilitySourceRow(
             source='kraken_spot', domain='tick', stale_seconds=900.0, episode_count=1,
-            origins=['stress-injected'], fresh_ticks=900, stale_ticks=100,
+            disturbance_origins=['stress-injected'], fresh_ticks=900, stale_ticks=100,
             episodes=[FeedStabilityEpisodeRow(
                 unit='btc_run', symbol='BTCUSD',
                 stale_from='2026-04-30T06:15:00+00:00', stale_to='',
-                duration_seconds=900.0, origin='stress-injected', label='w1')])],
+                duration_seconds=900.0, disturbance_origin='stress-injected', label='w1')])],
         episode_count=1, stale_seconds=900.0, stress_injected_count=1, source_count=1)
 
 
@@ -569,7 +569,7 @@ def test_feed_stability_returns(client):
     assert response.status_code == 200
     body = response.json()
     assert body['units'][0]['source'] == 'kraken_spot'
-    assert body['units'][0]['episodes'][0]['origin'] == 'stress-injected'
+    assert body['units'][0]['episodes'][0]['disturbance_origin'] == 'stress-injected'
     assert body['episode_count'] == 1
 
 

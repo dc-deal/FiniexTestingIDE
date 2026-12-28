@@ -168,18 +168,19 @@ that before trusting the order:
   defaults were merged in under the scenario set. Equal hashes mean the same settings. No
   configuration id covers that layer, so this fingerprint is all a backtest keeps of it. Empty on
   a row written before it existed.
-- `input_plane` · `data_format_versions` · `origin_classes` · `origin_evidence_grades` ·
-  `price_bases` — what kind of data the run read, over all its scenarios, as
-  [scenario details](/api/v1/docs/scenario-details) says it per scenario; `input_files` counts the
-  files it read and `unstamped_input_files` those whose origin no stamp attests, whatever their
-  class. A venue's published history carries its converter's stamp and does not count there, but no
+- `input_plane` · `data_format_versions` · `data_origin_classes` · `data_origin_evidence_grades` ·
+  `price_bases` — what kind of data the run read, over all its scenarios, as [scenario
+  details](/api/v1/docs/scenario-details) says it per scenario; `input_files` counts the files it
+  read and `unstamped_input_files` those whose data origin no stamp attests, whatever their class. A
+  venue's published history carries its converter's stamp and does not count there, but no
   measurement may rest on it either: a parity measurement reads only production data its producer
   stamped. On a row with `logic_version` 21 or older the count held the files that were not
   production data stamped by their producer. `server_clock_rules` names the server clock rules the
   tick files' times were converted with, empty where no file stated one, and
   `external_warmup_timeframes` the bar timeframes whose warmup reached back into a venue's published
-  history. They say what kind of data and how much, never which files. `features_beyond_venue` names the order features the run was allowed beyond what its
-  venue's API holds, empty for every other row. Empty, and the counts null, on a row written before they existed.
+  history. They say what kind of data and how much, never which files. `features_beyond_venue` names
+  the order features the run was allowed beyond what its venue's API holds, empty for every other
+  row. Empty, and the counts null, on a row written before they existed.
 - `exclusivity_violated_at` — null on every combination: it is a session's, set when its start found
   its account's declared exclusivity false, and a backtest meets no venue at its start.
 - `rendered_config_id` · `broker_config_id` — what the combination ran with: the run-config

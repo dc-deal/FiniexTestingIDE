@@ -577,13 +577,13 @@ class SignalCoverageReport:
         report.append(
             f'Cadence:      {format_duration(self.cadence_seconds)} (measured median)')
 
-        origin = self.get_data_origin()
-        if origin == 'synthetic':
-            report.append('Origin:       🧪 SYNTHETIC — generated data, not a market record')
-        elif origin:
-            report.append(f'Origin:       {origin}')
+        nature = self.get_data_origin()
+        if nature == 'synthetic':
+            report.append('Data:         🧪 SYNTHETIC — generated data, not a market record')
+        elif nature:
+            report.append(f'Data:         {nature}')
         else:
-            report.append('Origin:       unknown (producer predates the data_origin field)')
+            report.append('Data:         unknown (producer predates the data_origin field)')
 
         fingerprint = self.get_config_fingerprint()
         if fingerprint == 'mixed':

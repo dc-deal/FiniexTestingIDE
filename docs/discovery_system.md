@@ -209,7 +209,7 @@ and a gap takes the class of the file it lies in or follows. In a venue's publis
 the venue, and there is nothing to re-collect — the line says so and the recommendations leave it
 out. Where the class before and after a gap differ, the gap is the **seam** between two origins: the
 line reads "where the external data ends and the production data begins", and the gaps route serves
-two different classes in `origin_class` and `origin_class_after`. A gap no tick file could be found
+two different classes in `data_origin_class` and `data_origin_class_after`. A gap no tick file could be found
 for is `unattributed` in the listing.
 
 Whether a gap is an **issue** of ours is judged by the seam, not by the files: the bar file records

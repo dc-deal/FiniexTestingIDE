@@ -291,7 +291,7 @@ class TestCoverage:
         assert 'start' in data
         assert 'end' in data
         assert set(data['timeframes']) == {'M30', 'H1'}
-        assert data['origin_classes'] == ''
+        assert data['data_origin_classes'] == ''
         assert data['collected_since'] is None
 
     def test_coverage_says_whose_data_and_where_our_collection_takes_over(self, client):
@@ -304,8 +304,8 @@ class TestCoverage:
             r = client.get('/api/v1/brokers/kraken_spot/symbols/BTCUSD/coverage')
         assert r.status_code == 200
         data = r.json()
-        # Comma-joined, sorted — the shape of every other served origin_classes
-        assert data['origin_classes'] == 'external,production'
+        # Comma-joined, sorted — the shape of every other served data_origin_classes
+        assert data['data_origin_classes'] == 'external,production'
         assert data['collected_since'] == '2026-01-24T14:20:20+00:00'
 
     def test_unknown_symbol_returns_404(self, client):
@@ -1278,19 +1278,19 @@ class TestGapsSayWhoseSilenceTheyAre:
 
     def test_every_gap_carries_its_origin_and_the_seam_its_second(self, client):
         gaps = self._get(client)['gaps']
-        assert [(g['origin_class'], g['origin_class_after']) for g in gaps] == [
+        assert [(g['data_origin_class'], g['data_origin_class_after']) for g in gaps] == [
             ('external', 'external'), ('external', 'production'), ('production', 'production')]
 
     def test_the_yearly_summary_counts_per_origin_and_declares_its_key(self, client):
         body = self._get(client)
-        rows = {(row['year'], row['origin_class']): row for row in body['gaps_by_year']}
+        rows = {(row['year'], row['data_origin_class']): row for row in body['gaps_by_year']}
         assert rows[(2025, 'external')]['large'] == 1
         assert rows[(2026, 'production')]['large'] == 1
-        assert body['keys'] == {'gaps': ['start'], 'gaps_by_year': ['year', 'origin_class']}
+        assert body['keys'] == {'gaps': ['start'], 'gaps_by_year': ['year', 'data_origin_class']}
 
     def test_origin_class_narrows_the_gaps_and_never_the_overview(self, client):
         whole = self._get(client)
-        narrowed = self._get(client, '?origin_class=production')
+        narrowed = self._get(client, '?data_origin_class=production')
         assert [g['start'] for g in narrowed['gaps']] == ['2026-09-20T19:00:00+00:00']
         assert narrowed['gap_counts'] == whole['gap_counts']
         assert narrowed['gaps_by_year'] == whole['gaps_by_year']

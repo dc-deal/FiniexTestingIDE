@@ -172,6 +172,7 @@ absolute paths throughout — so the tests can see what the route makes of them.
 | `TestAHeaderThatCannotBeServedSaysWhy` | an unknown run is `run_not_found`; a missing header file of a run the index lists is `run_header_missing`, naming the rebuild; a header that no longer matches its model is `artifact_unreadable` and names the failing fields, never a value — Pydantic's own text would quote the input, and a header's input holds paths |
 | `TestTheRunListSaysWhoStartedEachRun` | `origin_channel`, `origin_client`, `origin_principal` and `origin_host` on the run's row, from the header's origin block |
 | `TestAPathFromAnotherSystemIsServedTheSameWay` | a header written on Windows — drive letter, backslashes — has its paths made relative the same way; the commit's subject and its recent commits hold no path and are served as recorded (#559) |
+| `TestTwoOutsideRepositoriesWithOneName` | repositories outside this one never read alike: the directory's name where that is enough, more of the end of the path where two share it, one path that is the end of the other, and a name a directory inside already has; a component names the same one |
 
 ## A run's files and their routes (`test_run_entry_member_routes.py`)
 
@@ -273,6 +274,14 @@ requests that carry meaning.
 | `TestARouteWithTwoBracedSegments` | a unit's timeline matches any run id and unit name in its two braced segments (#580); its window and a path missing a segment stay in the log |
 | `TestTheDeclarationHoldsToTheApp` | every path in `POLLED_PATHS` is a mounted route, so a renamed route cannot leave a declaration that filters nothing; the factory installs one filter however often it runs |
 
+## One meaning for `origin` (`test_origin_names_one_thing.py`)
+
+In what the API serves, `origin` alone means who started a run (#582). The test walks the served schema
+and refuses a field or a query parameter named `origin` or `origins`, or one that starts with
+`origin_class` or `origin_evidence`: whose data something is has the name `data_origin…`, whether an
+outage was injected `disturbance_origin`. The fields that may say it are declared as pairs of model and
+field, and a declared pair the API no longer serves fails too.
+
 ## Row keys (`test_row_keys.py`)
 
 Every list the API serves says what makes one of its rows unique, and this file is what makes
@@ -368,7 +377,7 @@ The report's gaps carry their origin already, the tick-index read is replaced.
 
 | Test | Description |
 |------|-------------|
-| `test_every_gap_carries_its_origin_and_the_seam_its_second` | `origin_class` and `origin_class_after` per gap; they differ only at a seam |
+| `test_every_gap_carries_its_origin_and_the_seam_its_second` | `data_origin_class` and `data_origin_class_after` per gap; they differ only at a seam |
 | `test_the_yearly_summary_counts_per_origin_and_declares_its_key` | `gaps_by_year` per year and origin, and `keys` names both lists' keys |
 | `test_origin_class_narrows_the_gaps_and_never_the_overview` | The filter cuts `gaps`; `gap_counts` and `gaps_by_year` stay those of the whole archive |
 | `test_since_keeps_the_gaps_that_start_at_or_after_it` | A gap starting exactly at `since` is kept, an earlier one dropped |

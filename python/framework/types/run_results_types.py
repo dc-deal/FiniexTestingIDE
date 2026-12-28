@@ -85,8 +85,8 @@ class RunProvenance:
     # 'America/New_York+7h'. Empty when no file read states a rule — a stream session, or tick
     # files imported before the rule was written into their header — never a rule of its own.
     server_clock_rules: str = ''            # distinct, sorted, comma-joined
-    origin_classes: str = ''                # distinct, sorted, comma-joined
-    origin_evidence_grades: str = ''        # distinct, sorted, comma-joined
+    data_origin_classes: str = ''           # distinct, sorted, comma-joined
+    data_origin_evidence_grades: str = ''   # distinct, sorted, comma-joined
     input_files: int = 0                    # files the scenarios actually read
     # Of those, the ones whose origin no stamp attests: evidence grade other than `stamped`,
     # whatever the class. Ledger logic version 21 and older counted the files that were not

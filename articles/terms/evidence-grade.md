@@ -2,7 +2,7 @@
 id: evidence-grade
 article_kind: term
 title: evidence grade
-qualifier: '`origin_evidence`; `origin_evidence_grades` on a run'
+qualifier: '`origin_evidence`; `data_origin_evidence_grades` on a run'
 audience:
 - algo
 - code

@@ -41,10 +41,10 @@ def episodes_as_served(combined: Dict[str, Any], rows: Sequence[Any]) -> List[Fe
     """
     return [FeedStabilityEpisodeRow(unit=r.unit, symbol=r.symbol, stale_from=r.stale_from,
                                     stale_to=r.stale_to, duration_seconds=r.duration_seconds,
-                                    origin=r.origin, label=r.label) for r in rows]
+                                    disturbance_origin=r.disturbance_origin, label=r.label) for r in rows]
 
 
-def origins_in_order(combined: Dict[str, Any], rows: Sequence[Any]) -> List[str]:
+def origins_in_order(combined: Dict[str, Any], rows: Sequence[Any]) -> List[DisturbanceOrigin]:
     """
     Where the source's episodes came from, each origin once, in the order first seen.
 
@@ -55,10 +55,10 @@ def origins_in_order(combined: Dict[str, Any], rows: Sequence[Any]) -> List[str]
     Returns:
         The distinct origins
     """
-    origins: List[str] = []
+    origins: List[DisturbanceOrigin] = []
     for row in rows:
-        if row.origin not in origins:
-            origins.append(row.origin)
+        if row.disturbance_origin not in origins:
+            origins.append(row.disturbance_origin)
     return origins
 
 
@@ -86,10 +86,10 @@ FEED_SOURCE_TABLE = FoldTable(
         'stale_seconds': FigureDeclaration(Reduction.SUM, source='duration_seconds',
                                            addition=Addition.SEQUENTIAL),
         'episode_count': FigureDeclaration(Reduction.COUNT),
-        'origins': FigureDeclaration(Reduction.DERIVE),
+        'disturbance_origins': FigureDeclaration(Reduction.DERIVE),
         'episodes': FigureDeclaration(Reduction.DERIVE),
     },
-    derivations={'origins': origins_in_order, 'episodes': episodes_as_served},
+    derivations={'disturbance_origins': origins_in_order, 'episodes': episodes_as_served},
     order=GroupOrder.SORTED,
     grain=('source', 'domain'),
     row_model=FeedEpisodeInSource,
@@ -110,7 +110,7 @@ def stress_episodes(row: Any) -> int:
         Their count
     """
     return sum(1 for episode in row.episodes
-               if episode.origin == DisturbanceOrigin.STRESS_INJECTED.value)
+               if episode.disturbance_origin == DisturbanceOrigin.STRESS_INJECTED)
 
 
 FEED_TOTALS_TABLE = FoldTable(

@@ -133,6 +133,11 @@ the samples valid, even where a new production would record other figures: their
 frozen with them, and freezing again would rewrite every id, instant and measured timing for
 nothing the suite checks. A sample is removed only with the aggregates it guards.
 
+**A pure rename is written into the samples instead of freezing them again.** Where a change gives a
+frozen field another name and moves no value, the one-time migration that renames the stored runs
+renames the key in the samples too, and the suite rebuilds each one from the result. Freezing again
+would move every id, instant and timing, and the review could no longer see that only the keys changed.
+
 **The same runs serve the viewer.** The entries a golden sample freezes are fixtures a consumer
 pins too: FiniexViewer captures their answers from this API to test its own side against. A change
 that moves a served number on purpose therefore produces the entry again, so the viewer can capture

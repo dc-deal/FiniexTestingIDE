@@ -5,8 +5,8 @@ The header's code identity names where code was loaded from as the machine saw i
 `/app/user_algos/my_bot/decision.py`. Served as written, that would put this installation's
 directory layout, and the name of an operator's private workspace, on the wire. What a reader needs
 is WHICH repository and WHERE inside it, so every path is served relative to a repository the run
-recorded, and a path that lies in none is reduced to its file name. The record on disk is never
-changed.
+recorded, and a path that lies in none is reduced to its file name — a repository outside this one
+to its directory's name, longer only where two would read alike. The record on disk is never changed.
 
 Every field that can hold a path is covered: a repository's `root` and `patch_ref`, and a
 component's `name` (a decision is recorded under its type, which may be a path), `type`,
@@ -15,7 +15,7 @@ to their repository by construction.
 """
 
 from pathlib import PurePosixPath
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from python.framework.types.api.report_types import RunHeader
 from python.framework.types.run_origin_types import (
@@ -23,7 +23,11 @@ from python.framework.types.run_origin_types import (
     ComponentIdentity,
     RepositoryState,
 )
-from python.framework.utils.served_path_utils import normal_path, relative_served_path
+from python.framework.utils.served_path_utils import (
+    distinct_outside_names,
+    normal_path,
+    relative_served_path,
+)
 
 
 def served_run_header(header: RunHeader) -> RunHeader:
@@ -42,14 +46,44 @@ def served_run_header(header: RunHeader) -> RunHeader:
     framework_root = _root_of(identity.framework)
     roots = [root for root in [framework_root] + [_root_of(r) for r in identity.repositories]
              if root is not None]
+    names = _repository_names(identity, framework_root)
     served = CodeIdentity(
-        framework=_served_repository(identity.framework, framework_root),
-        repositories=[_served_repository(repository, framework_root)
+        framework=_served_repository(identity.framework, framework_root, names),
+        repositories=[_served_repository(repository, framework_root, names)
                       for repository in identity.repositories],
-        components=[_served_component(component, roots, framework_root)
+        components=[_served_component(component, roots, names)
                     for component in identity.components],
     )
     return header.model_copy(update={'code_identity': served})
+
+
+def _repository_names(identity: CodeIdentity,
+                      framework_root: Optional[PurePosixPath]) -> Dict[str, str]:
+    """
+    How each repository the header names is served — once for the whole header, because a
+    component's `repository` is joined to a repository's `root` by it.
+
+    Args:
+        identity: The run's code identity
+        framework_root: This repository's root as the run recorded it
+
+    Returns:
+        The repository as recorded → its served name
+    """
+    recorded = {repository.root for repository in [identity.framework, *identity.repositories]
+                if repository is not None and repository.root}
+    recorded.update(component.repository for component in identity.components
+                    if component.repository)
+    names: Dict[str, str] = {}
+    outside: Dict[str, PurePosixPath] = {}
+    for root in recorded:
+        path, absolute = normal_path(root)
+        if absolute and (framework_root is None or not path.is_relative_to(framework_root)):
+            outside[root] = path
+        else:
+            names[root] = relative_served_path(root, [framework_root] if framework_root else [])
+    distinct = distinct_outside_names(outside.values(), set(names.values()))
+    return {**names, **{root: distinct[path] for root, path in outside.items()}}
 
 
 def _root_of(repository: Optional[RepositoryState]) -> Optional[PurePosixPath]:
@@ -68,15 +102,17 @@ def _root_of(repository: Optional[RepositoryState]) -> Optional[PurePosixPath]:
 
 
 def _served_repository(repository: Optional[RepositoryState],
-                       framework_root: Optional[PurePosixPath]) -> Optional[RepositoryState]:
+                       framework_root: Optional[PurePosixPath],
+                       names: Dict[str, str]) -> Optional[RepositoryState]:
     """
     A repository's state with its root and its patch reference relative to this repository —
     `.` for this one, its path inside this one (`user_algos`, `user_algos/vendor/lib`) for one
-    within it, its directory's name alone for one outside.
+    within it, its directory's name for one outside.
 
     Args:
         repository: The repository's recorded state
         framework_root: This repository's root as the run recorded it
+        names: How each recorded repository is served
 
     Returns:
         The served copy
@@ -86,13 +122,13 @@ def _served_repository(repository: Optional[RepositoryState],
     own = _root_of(repository)
     base = [framework_root] if framework_root else []
     return repository.model_copy(update={
-        'root': relative_served_path(repository.root, base),
+        'root': names.get(repository.root, repository.root),
         'patch_ref': relative_served_path(repository.patch_ref, ([own] if own else []) + base),
     })
 
 
 def _served_component(component: ComponentIdentity, roots: List[PurePosixPath],
-                      framework_root: Optional[PurePosixPath]) -> ComponentIdentity:
+                      names: Dict[str, str]) -> ComponentIdentity:
     """
     A component's identity with every path in it relative: its `source_path` to its own
     repository, its `name` and `type` — a decision's name IS its type — to this repository
@@ -101,7 +137,7 @@ def _served_component(component: ComponentIdentity, roots: List[PurePosixPath],
     Args:
         component: The component as recorded
         roots: Every repository root the run recorded, this repository's first
-        framework_root: This repository's root as the run recorded it
+        names: How each recorded repository is served
 
     Returns:
         The served copy
@@ -111,6 +147,5 @@ def _served_component(component: ComponentIdentity, roots: List[PurePosixPath],
         'name': relative_served_path(component.name, roots),
         'type': relative_served_path(component.type, roots),
         'source_path': relative_served_path(component.source_path, own + roots),
-        'repository': relative_served_path(component.repository,
-                                           [framework_root] if framework_root else []),
+        'repository': names.get(component.repository, component.repository),
     })

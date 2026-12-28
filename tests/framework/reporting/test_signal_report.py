@@ -116,7 +116,7 @@ class TestArchivePlane:
         report = build_signal_report(_RUN_ID, {(SOURCE, SYMBOL): _info(coverage, 'a')}, [_unit('a', 10, 0, 0)])
         unit = report.units[0]
         assert unit.source == SOURCE
-        assert unit.data_origin == 'synthetic'
+        assert unit.data_nature == 'synthetic'
         assert unit.config_fingerprint == 'mock-1e9e9fc4'
         assert unit.cadence_seconds == coverage.cadence_seconds
         assert unit.snapshot_count == coverage.snapshot_count
@@ -333,7 +333,7 @@ class TestFeedPlane:
     def test_composition_and_provenance_come_from_the_envelopes(self):
         report = build_signal_report(_RUN_ID, {}, [_unit('session', 5, 0, 0)], _feed(82, 83, 84))
         unit = report.units[0]
-        assert unit.data_origin == 'live'
+        assert unit.data_nature == 'live'
         assert unit.config_fingerprint == '904c2e16bbfb'
         assert unit.trigger_reasons == {'scheduled': 3}
         assert unit.sequence == 'contiguous 82→84'

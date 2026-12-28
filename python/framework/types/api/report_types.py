@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, computed_field
 
 from python.framework.types.api.recording_state_types import RecordingState
 from python.framework.types.autotrader_types.safety_session_types import FlattenOutcome
+from python.framework.types.disturbance_episode_types import DisturbanceOrigin
 from python.framework.types.fill_slippage_types import SlippageReference
 from python.framework.types.live_types.broker_truth_types import (
     BrokerTruthPart,
@@ -1095,8 +1096,8 @@ class ScenarioDetailsRow(BaseModel):
     # a set mixing brokers or eras is exactly where the run-level roll-up stops being enough.
     # Distinct, sorted, comma-joined by the shared encoding, so the two can be compared.
     data_format_versions: str = ''
-    origin_classes: str = ''
-    origin_evidence_grades: str = ''
+    data_origin_classes: str = ''
+    data_origin_evidence_grades: str = ''
     # Empty where the scenario mounted no BAR file — the only archive that stamps a basis.
     # Not filled from the broker declaration: that is the borrowing the stamp prevents (§31c).
     price_bases: str = ''
@@ -1212,7 +1213,7 @@ class DataBrokerRow(BaseModel):
     # distinct, sorted, comma-joined, as each scenario row already says it. `external` names a
     # venue's published history; empty where no scenario recorded one (a scenario that failed
     # before its data was mounted)
-    origin_classes: str = ''
+    data_origin_classes: str = ''
 
 
 class ScenarioDetailsReport(RunScopedReport):
@@ -2051,8 +2052,8 @@ class RunResultRow(BaseModel):
     # the columns existed still parses.
     input_plane: str = ''
     data_format_versions: str = ''
-    origin_classes: str = ''
-    origin_evidence_grades: str = ''
+    data_origin_classes: str = ''
+    data_origin_evidence_grades: str = ''
     input_files: int | None = None
     # The files whose origin no stamp attests (evidence grade other than `stamped`), whatever their
     # class. On a row of `logic_version` 21 or older: the files not production-and-stamped, so
@@ -3913,10 +3914,10 @@ class SignalSourceRow(BaseModel):
     source: str
     series_kind: str = 'archive'            # 'archive' (analysable for continuity) or
     #                                         'feed' (received live — no archive plane at
-    #                                         all). Deliberately not named *_origin: the
-    #                                         row already carries data_origin, which means
-    #                                         the producer's provenance, not the reader's.
-    data_origin: str = ''                   # 'live' / 'synthetic' / 'mixed' / '' = unknown
+    #                                         all)
+    # Whether the producer's output was real or generated — its envelope's `data_origin`, named
+    # apart here because a data ORIGIN is whose data it is (`data_origin_class`)
+    data_nature: str = ''                   # 'live' / 'synthetic' / 'mixed' / '' = unknown
     config_fingerprint: str = ''            # producer input-config hash; '' = pre-contract
     prompt_version: str = ''                # producer prompt generation; 'mixed' means the
     #                                         run spans a prompt change — more than one series,
@@ -3968,7 +3969,7 @@ class FeedStabilityEpisodeRow(BaseModel):
     stale_from: str = ''            # ISO-8601 UTC
     stale_to: str = ''              # ISO-8601 UTC ('' = never recovered)
     duration_seconds: float = 0.0   # measured (live: wall axis, sim: canonical axis)
-    origin: str = 'live-real'       # 'live-real' | 'stress-injected'
+    disturbance_origin: DisturbanceOrigin = DisturbanceOrigin.LIVE_REAL
     label: str = ''                 # the stress event's label ('' for a real outage)
 
 
@@ -3985,7 +3986,7 @@ class FeedStabilitySourceRow(BaseModel):
     domain: str = 'tick'            # 'tick' (market data) | 'signal' (a SIGNAL source)
     stale_seconds: float = 0.0      # summed episode duration
     episode_count: int = 0
-    origins: list[str] = []         # distinct origins across the episodes
+    disturbance_origins: list[DisturbanceOrigin] = []   # distinct, across the episodes
     fresh_ticks: int = 0
     stale_ticks: int = 0
     blind_ticks: int = 0            # signal domain only (nothing resolvable)

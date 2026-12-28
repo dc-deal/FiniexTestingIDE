@@ -672,7 +672,8 @@ def _rebuild_feed_stability(run: FrozenRun) -> Any:
     episodes = [FeedEpisodeInSource(
         source=row.source, domain=row.domain, unit=episode.unit, symbol=episode.symbol,
         stale_from=episode.stale_from, stale_to=episode.stale_to,
-        duration_seconds=episode.duration_seconds, origin=episode.origin, label=episode.label)
+        duration_seconds=episode.duration_seconds, disturbance_origin=episode.disturbance_origin,
+        label=episode.label)
         for row in reversed(run.feed_stability.units) for episode in row.episodes]
     rows = [FeedStabilitySourceRow(**figures) for figures in fold_rows(episodes, FEED_SOURCE_TABLE)]
     return _feed_view(rows, fold_group(rows, FEED_TOTALS_TABLE))

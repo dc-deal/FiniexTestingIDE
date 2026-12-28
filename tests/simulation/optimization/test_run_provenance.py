@@ -248,8 +248,8 @@ class TestWhatARunConsumed:
 
         assert p.input_plane == 'stream'
         assert p.data_format_versions == ''
-        assert p.origin_classes == ''
-        assert p.origin_evidence_grades == ''
+        assert p.data_origin_classes == ''
+        assert p.data_origin_evidence_grades == ''
         assert p.input_files == 0
         assert p.server_clock_rules == ''
         assert p.external_warmup_timeframes == ''
@@ -276,7 +276,7 @@ class TestWhatARunConsumed:
 
         assert p.input_plane == 'archive'
         assert p.data_format_versions == '1.7.0'
-        assert p.origin_classes == 'production'
+        assert p.data_origin_classes == 'production'
         assert p.input_files == 1
         assert p.price_bases == 'order_driven', 'measured from the mounted bars, not declared'
 
@@ -298,8 +298,8 @@ class TestWhatARunConsumed:
 
         assert record['input_plane'] == 'archive'
         assert record['data_format_versions'] == '1.5.0,1.7.0'
-        assert record['origin_classes'] == 'development,production'
-        assert record['origin_evidence_grades'] == 'attested,stamped'
+        assert record['data_origin_classes'] == 'development,production'
+        assert record['data_origin_evidence_grades'] == 'attested,stamped'
         assert record['input_files'] == 3
         # The two attested files: the development file carries its producer's stamp
         assert record['unstamped_input_files'] == 2
@@ -380,7 +380,7 @@ class TestWhatARunConsumed:
 
         assert record['input_plane'] == 'archive'
         assert record['input_files'] == 0
-        assert record['origin_classes'] == ''
+        assert record['data_origin_classes'] == ''
 
 
 # What git would answer by the time a session writes its row: another commit than it started on.

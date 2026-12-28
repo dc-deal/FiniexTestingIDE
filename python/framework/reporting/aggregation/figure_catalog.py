@@ -107,8 +107,8 @@ LEDGER_FIGURES: Dict[str, FigureDeclaration] = {
     # --- comma-joined sets: union, never concatenation
     'symbols': FigureDeclaration(Reduction.UNION),
     'data_format_versions': FigureDeclaration(Reduction.UNION),
-    'origin_classes': FigureDeclaration(Reduction.UNION),
-    'origin_evidence_grades': FigureDeclaration(Reduction.UNION),
+    'data_origin_classes': FigureDeclaration(Reduction.UNION),
+    'data_origin_evidence_grades': FigureDeclaration(Reduction.UNION),
     'price_bases': FigureDeclaration(Reduction.UNION),
     'features_beyond_venue': FigureDeclaration(Reduction.UNION),
     'server_clock_rules': FigureDeclaration(Reduction.UNION),

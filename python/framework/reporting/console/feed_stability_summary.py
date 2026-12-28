@@ -108,7 +108,7 @@ class FeedStabilitySummary(AbstractBatchSummarySection):
         """Render one episode span; an open episode reads as a dead tail, not a recovery."""
         start = format_iso_to_the_minute(episode.stale_from, absent='')
         end = format_iso_to_the_minute(episode.stale_to, absent='run end')
-        origin = self._format_origin(episode.origin, episode.label)
+        origin = self._format_origin(episode.disturbance_origin, episode.label)
         unit_tag = f' [{episode.unit}]' if episode.unit else ''
         print(f'{indent}     stale {start} → {end}   '
               f'({format_duration(episode.duration_seconds)})   {origin}{unit_tag}')
@@ -128,12 +128,12 @@ class FeedStabilitySummary(AbstractBatchSummarySection):
     def _format_origins(self, unit: FeedStabilitySourceRow) -> str:
         """Origin column of the table row (a source can carry both kinds)."""
         return ' + '.join(
-            self._format_origin(origin, '') for origin in unit.origins) or '—'
+            self._format_origin(origin, '') for origin in unit.disturbance_origins) or '—'
 
-    def _format_origin(self, origin: str, label: str) -> str:
+    def _format_origin(self, origin: DisturbanceOrigin, label: str) -> str:
         """Origin marker; an injected outage is always marked as deliberate."""
-        if origin != DisturbanceOrigin.STRESS_INJECTED.value:
-            return origin
+        if origin != DisturbanceOrigin.STRESS_INJECTED:
+            return origin.value
         if not label:
             return '🧪 stress-injected'
         return f'🧪 [STRESS] \"{label}\"'

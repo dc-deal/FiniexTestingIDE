@@ -384,8 +384,8 @@ def consumption_record(scenarios: List[SingleScenario]) -> Dict[str, Any]:
         'input_plane': 'archive',
         'data_format_versions': joined_distinct(versions),
         'server_clock_rules': joined_distinct(clock_rules),
-        'origin_classes': joined_distinct(classes),
-        'origin_evidence_grades': joined_distinct(grades),
+        'data_origin_classes': joined_distinct(classes),
+        'data_origin_evidence_grades': joined_distinct(grades),
         'input_files': len(classes),
         'unstamped_input_files': unstamped,
         # Counted separately from `input_files` on purpose: the basis comes from the BAR

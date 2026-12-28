@@ -71,8 +71,8 @@ across the scenario's files, sorted**: one scenario reads many files and they ne
 | Field | What it says |
 |---|---|
 | `data_format_versions` | the data format version the files were written in |
-| `origin_classes` | what the producing instance was — `production`, `development` or `unknown` |
-| `origin_evidence_grades` | how well that is known — `stamped`, `attested` or `unknown` |
+| `data_origin_classes` | whose data the scenario read — `production` or `development` for an instance of our own, `external` for a venue's published history, `unknown` |
+| `data_origin_evidence_grades` | how well that is known — `stamped`, `attested` or `unknown` |
 | `price_bases` | which price the scenario's bars were rendered from |
 | `modelled_spread` | what the scenario's ticks recorded without a quote were given instead — null where it read none |
 
@@ -109,8 +109,8 @@ being enough.
 
 `data_brokers` groups the rows by broker, sorted by broker type. Each entry carries that broker's
 `market_type`, its `scenario_count` — failed scenarios included, because it is a roll-up of the
-same rows — the distinct `symbols` it served, sorted, and the `price_bases` and `origin_classes`
-de-duplicated across all of that broker's scenarios rather than concatenated. `origin_classes` there
+same rows — the distinct `symbols` it served, sorted, and the `price_bases` and `data_origin_classes`
+de-duplicated across all of that broker's scenarios rather than concatenated. `data_origin_classes` there
 says whose data was read over that broker; `external` marks a venue's published history.
 
 The grouping is derived once and served to every surface rather than rebuilt by whoever wants it,

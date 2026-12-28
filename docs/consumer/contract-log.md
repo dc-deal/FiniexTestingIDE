@@ -33,6 +33,28 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 79 — 2026-12-28 (#582)
+
+The word `origin` stood for four things. Alone it now says who started a run; every other meaning has
+a name of its own. The fields are renamed; their values are what they were.
+
+- [Market data](/api/v1/docs/market-data), [scenario details](/api/v1/docs/scenario-details) and
+  [sweeps](/api/v1/docs/sweeps): **`data_origin_classes`** replaces `origin_classes`, whose recording
+  the data was; on the last two **`data_origin_evidence_grades`** replaces `origin_evidence_grades`.
+- [Gaps](/api/v1/docs/gaps): **`data_origin_class`** and **`data_origin_class_after`** replace
+  `origin_class` and `origin_class_after`, on a gap, on a yearly row and in the declared key of
+  `gaps_by_year`. The query parameter is **`?data_origin_class=`**.
+- [Feed stability](/api/v1/docs/feed-stability): **`disturbance_origin`** replaces an episode's
+  `origin` and **`disturbance_origins`** a source's `origins`, whether an outage was real or injected.
+- [Signal](/api/v1/docs/signal): **`data_nature`** replaces a source's `data_origin`, whether the
+  producer's output was real or generated.
+- [Run header](/api/v1/docs/run-header): **`root`** and a component's **`repository`** (a narrowed
+  meaning) — two repositories outside this one with the same directory name are served as `a/algos` and
+  `b/algos`. Both read `algos` before, and a component could not say which one it came from.
+
+The configuration directory's `origin`, where a file lives, still carries the bare word; its name comes
+with a later version.
+
 ## Version 78 — 2026-12-28 (#572)
 
 Every refusal has the one shape `{"error": …, "detail": …}`, whoever raised it, and a refusal over a
@@ -120,28 +142,13 @@ says why. The rendered configuration itself and its id do not move.
 
 One field added; nothing changed or removed.
 
-## Version 74 — 2026-12-20
-
-The server carries the Finiex marks — the FINIEX wordmark, the F signet and the mascot Pip's profile
-picture — and an account can name one of them as its profile picture.
-
-- [Server](/api/v1/docs/server): **`GET /api/v1/pictures`** (new) — the pictures, one row per
-  `picture_id`, with what each is for, the grounds it reads on and its hash, and `rights_notice`. Open,
-  like `/timeframes`.
-- [Server](/api/v1/docs/server): **`GET /api/v1/pictures/file?picture_id=<id>`** (new) — one picture
-  as PNG, with its hash as the `ETag`; `404 picture_not_found` for an id the server does not carry.
-  Open, so an image element can load it without a token.
-- [Server](/api/v1/docs/server): **`profile_picture`** (new) on `/caller` — the `picture_id` of the
-  caller's account picture; null while gating is off, and when the account names none.
-
-Two routes and one field added; nothing removed, no meaning changed.
-
-## Versions 73 and earlier
+## Versions 74 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 74** — 2026-12-20 (#678): The server carries the Finiex marks, and an account can name one of them as its profile picture — `GET /api/v1/pictures` and `GET /api/v1/pictures/file?picture_id=<id>` (new, open; `404 picture_not_found`) and `profile_picture` on `/caller` (new, nullable), all on [server](/api/v1/docs/server).
 - **Version 73** — 2026-12-14 (#674): A backtest can be given a stress variant, a small file that names a scenario set as its base and lays a stress test over every scenario of it, and such a run's configuration is the variant and its base together — `config` (a broadened meaning: the base stands under `base_scenario_set_content`) on [config](/api/v1/docs/config), `config_id` (a broadened meaning) there, on the [run header](/api/v1/docs/run-header) and on [runs](/api/v1/docs/runs).
 - **Version 72** — 2026-12-06 (#652): A session whose start found a market buy of its own still working at the venue follows that order, and the hold over it ends by itself once the order has ended — `rejection_reason: entries_held` (a changed meaning of its third cause) on [order history](/api/v1/docs/order-history), `adopted` on [order events](/api/v1/docs/order-events) and `orders_adopted` on [execution stats](/api/v1/docs/execution-stats) (a broadened meaning: such an order counts too).
 - **Version 71** — 2026-12-06: An AutoTrader session records the backtest its profile names as the one that tested its strategy, and what its start found when it compared the two — `twin_pairing` (new) on the [run header](/api/v1/docs/run-header), null on a backtest and on a run recorded before this contract; `GET /api/v1/validation-checks` gains `twin_pairing_different`, `twin_pairing_not_checked` and `twin_pairing_not_declared`.

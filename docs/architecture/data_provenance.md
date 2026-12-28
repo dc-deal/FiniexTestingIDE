@@ -163,8 +163,9 @@ if the identity survived; a resolved class alone is a conclusion whose premise h
 per-scenario lists at mount
       ▼
 run provenance ──► ledger row: input_plane · data_format_versions · server_clock_rules ·
-      ▼                        origin_classes · origin_evidence_grades · input_files ·
-                               unstamped_input_files · price_bases · external_warmup_timeframes
+      ▼                        data_origin_classes · data_origin_evidence_grades ·
+                               input_files · unstamped_input_files · price_bases ·
+                               external_warmup_timeframes
 runs/ledger/ ─────► one fragment per run, ranked over by the optimizer
 ```
 
@@ -187,7 +188,7 @@ exist nowhere but in the collector's archive.
 
 **Two grains, and the finer one answers what the roll-up cannot.** The ledger records per RUN;
 `scenario_details.json` records the same three values per SCENARIO, in the same encoding. A run-level
-`origin_evidence_grades: attested,stamped` says the run mixed data it may measure against with data
+`data_origin_evidence_grades: attested,stamped` says the run mixed data it may measure against with data
 it may not — it cannot say WHICH scenario, and for a set mixing brokers that is exactly the question
 it raises. The scenario row answers it, and it is filled for a FAILED scenario too: a run that failed
 over development data and one that failed over production data are different failures.
@@ -378,8 +379,8 @@ what it was configured to run, and what it actually read:
   "input_plane": "archive",
   "data_format_versions": "1.5.0,1.7.0",
   "server_clock_rules": "UTC+0h",
-  "origin_classes": "production",
-  "origin_evidence_grades": "attested,stamped",
+  "data_origin_classes": "production",
+  "data_origin_evidence_grades": "attested,stamped",
   "input_files": 3,
   "unstamped_input_files": 2,
   "price_bases": "order_driven",
@@ -387,7 +388,7 @@ what it was configured to run, and what it actually read:
 }
 ```
 
-The two counts are what the joined strings cannot say: `origin_classes: "production"` alone reads
+The two counts are what the joined strings cannot say: `data_origin_classes: "production"` alone reads
 as a clean certificate, while `2 of 3 files unstamped` says how much of it may enter a measurement.
 
 It is derived through the same function the run ledger uses. A second derivation of one answer is
@@ -396,7 +397,9 @@ the pair that eventually disagrees, and the half nobody reads is the one that de
 **It follows the ledger's meaning of the count, and records no version of its own.** A benchmark
 report generated before #647 counted in `unstamped_input_files` the files that were not
 production-and-stamped, so a stamped external file counted there; from #647 on it counts the files
-whose evidence grade is not `stamped`. The commit the report names says which side of that it is.
+whose evidence grade is not `stamped`. A report generated before contract 79 names the two origin
+entries `origin_classes` and `origin_evidence_grades`. The commit the report names says which side of
+either change it is.
 
 **Nothing is written retroactively.** A report produced before the block existed FAILS its
 integrity check rather than being tolerated — the certificate suite already tells the reader to

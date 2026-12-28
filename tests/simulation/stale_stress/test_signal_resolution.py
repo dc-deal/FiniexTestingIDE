@@ -178,7 +178,7 @@ class TestReportProjection:
         assert len(report.units) == 1
         unit = report.units[0]
         assert unit.source == 'crypto_sentiment_mock'
-        assert unit.data_origin == 'synthetic'
+        assert unit.data_nature == 'synthetic'
         assert len(unit.usages) == 6
 
     def test_usage_rows_carry_the_counters(self, report, summary):

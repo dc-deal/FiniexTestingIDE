@@ -320,7 +320,7 @@ def test_what_a_run_consumed_reaches_the_row(tmp_ledger, make_run_summary, make_
     """
     prov = make_provenance(
         run_id='r1', input_plane='archive', data_format_versions='1.5.0,1.7.0',
-        origin_classes='production', origin_evidence_grades='attested,stamped',
+        data_origin_classes='production', data_origin_evidence_grades='attested,stamped',
         input_files=41, unstamped_input_files=3, price_bases='order_driven',
         server_clock_rules='America/New_York+7h', external_warmup_timeframes='D1')
     tmp_ledger.append(make_run_summary(), prov)
@@ -328,8 +328,8 @@ def test_what_a_run_consumed_reaches_the_row(tmp_ledger, make_run_summary, make_
     row = tmp_ledger.read().iloc[0]
     assert row['input_plane'] == 'archive'
     assert row['data_format_versions'] == '1.5.0,1.7.0'
-    assert row['origin_classes'] == 'production'
-    assert row['origin_evidence_grades'] == 'attested,stamped'
+    assert row['data_origin_classes'] == 'production'
+    assert row['data_origin_evidence_grades'] == 'attested,stamped'
     assert row['input_files'] == 41
     assert row['unstamped_input_files'] == 3
     assert row['price_bases'] == 'order_driven'
@@ -357,14 +357,14 @@ def test_a_failed_run_still_records_what_it_read(tmp_ledger, make_run_summary, m
     different failures, and the ledger is the only place that distinction survives.
     """
     prov = make_provenance(run_id='r1', status='error', error='boom',
-                           input_plane='archive', origin_classes='development',
+                           input_plane='archive', data_origin_classes='development',
                            input_files=7, unstamped_input_files=7,
                            price_bases='quote_driven')
     tmp_ledger.append(make_run_summary(), prov)
 
     row = tmp_ledger.read().iloc[0]
     assert row['status'] == 'error'
-    assert row['origin_classes'] == 'development'
+    assert row['data_origin_classes'] == 'development'
     assert row['unstamped_input_files'] == 7
     assert row['price_bases'] == 'quote_driven'
 

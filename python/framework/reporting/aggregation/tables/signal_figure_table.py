@@ -61,15 +61,15 @@ def sequence_description(row: SignalCoverageReport) -> str:
     return row.get_sequence_description()
 
 
-def data_origin(row: SignalCoverageReport) -> str:
+def data_nature(row: SignalCoverageReport) -> str:
     """
-    The origin a coverage report's envelopes stated.
+    Whether a coverage report's envelopes said their data was real or generated.
 
     Args:
         row: A symbol's coverage report
 
     Returns:
-        The origin, '' when unknown
+        `live`, `synthetic` or `mixed`; '' when unknown
     """
     return row.get_data_origin()
 
@@ -240,7 +240,7 @@ SIGNAL_COVERAGE_TABLE = FoldTable(
     name='signal_coverage',
     figures={
         'sequence': FigureDeclaration(Reduction.FIRST_ROW, source=sequence_description),
-        'data_origin': FigureDeclaration(Reduction.IDENTITY, source=data_origin, empty_value=''),
+        'data_nature': FigureDeclaration(Reduction.IDENTITY, source=data_nature, empty_value=''),
         'config_fingerprint': FigureDeclaration(Reduction.IDENTITY, source=config_fingerprint,
                                                 empty_value=''),
         'cadence_seconds': FigureDeclaration(Reduction.MAX, source=cadence, empty_value=0.0),

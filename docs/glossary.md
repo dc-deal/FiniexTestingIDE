@@ -419,9 +419,11 @@ it, so a deploy into a new code tree finds them again. Unset, it is the working 
 operating system's home directory (`~`), where the list of what runs on the machine lives. See
 [Data Storage Layout](architecture/data_storage_layout.md).
 
-**data origin** — Which kind of source produced an archived file: `origin_class` (`production`,
-`development`, `unknown`, `external`) with its *evidence grade*, stamped at import and carried into
-every run's consumption record. Not the *broker*. See
+**data origin** (`data_origin_class`, `data_origin_classes`) — Which kind of source produced an
+archived file: `production`, `development`, `unknown` or `external`, with its *evidence grade* —
+stamped at import as `origin_class`, carried into every run's consumption record, and served as
+`data_origin_class` on a gap and `data_origin_classes` on what a run read. Not the *broker*, and not
+whether a signal was real or generated: that is the signal row's `data_nature`. See
 [Data Provenance](architecture/data_provenance.md).
 
 **data slice** (`DataSliceEvent`) — The ticks of one *instant*, as one event of the loop core: in a
@@ -484,6 +486,12 @@ spread estimate: regenerable at any time and cached against its source. Not a st
 every family lives in the `discovery_caches` store — and never something the IDE records about
 itself: a run, a certificate or a carry-over is not a discovery, because deleting it loses what
 happened. See [Discovery System](discovery_system.md).
+
+**disturbance origin** (`disturbance_origin`, `disturbance_origins`) — Whether an outage a run saw
+in one of its data sources really happened (`live-real`) or was injected by a stress test
+(`stress-injected`). Not what caused it. `live-real` is also what a backtest records for a hole in
+the archive it reads: nobody injected it. See *origin* for who started a run and *data origin* for
+whose data it read.
 
 **divergence report** — A live deployment held against backtests of exactly its windows, each built
 from what its sessions recorded (#512): a gate that refuses an incomparable backtest, the measures —
@@ -567,11 +575,11 @@ only on a line written before the session's first market data — an order adopt
 the `session_start` *broker truth* line. A point in time — not the *execution time*, which is a
 duration.
 
-**evidence grade** (`origin_evidence`; `origin_evidence_grades` on a run) — How well an archived
-file's *data origin* is known: `stamped` (its producer wrote its identity into the file), `attested`
-(an *attestation* covers it) or `unknown` (nobody has said anything). Not how good the data is. Its
-`unknown` is not the origin class `unknown`, which means no producer could be named, and a grade is
-not the *evidence runs* of a certificate. A run counts its files without a stamp in
+**evidence grade** (`origin_evidence`; `data_origin_evidence_grades` on a run) — How well an
+archived file's *data origin* is known: `stamped` (its producer wrote its identity into the file),
+`attested` (an *attestation* covers it) or `unknown` (nobody has said anything). Not how good the
+data is. Its `unknown` is not the origin class `unknown`, which means no producer could be named,
+and a grade is not the *evidence runs* of a certificate. A run counts its files without a stamp in
 `unstamped_input_files`. See [Data Provenance](architecture/data_provenance.md).
 
 **evidence runs** (`evidence_runs` on a study certificate) — The runs a release certificate rests
@@ -593,9 +601,9 @@ A trade's exit slippage is measured against it. See *own exit*.
 for a position *closed externally*, whose exit price, gross P&L and fees are then not measurements.
 Not *observation*, a dry run on a real feed.
 
-**external** (`origin_class: external`) — Data no instance of ours recorded: a venue's published
-history, brought in by a converter that stamps its own identity. A backtest reads it only where
-`admitted_origin_classes` admits it, and it is never admissible for a parity measurement. Not
+**external** (`data_origin_class: external`) — Data no instance of ours recorded: a venue's
+published history, brought in by a converter that stamps its own identity. A backtest reads it only
+where `admitted_origin_classes` admits it, and it is never admissible for a parity measurement. Not
 *unknown*, which means nobody could be named. See
 [Data Provenance](architecture/data_provenance.md). Not *closed externally*, a position sold outside
 the bot.
@@ -792,9 +800,9 @@ run fill by; a tick with no traded price is judged on the quote. See
 `ExecutorMode.LIVE`, `live_types/` — it names the live execution stack that every AutoTrader session
 runs, mock sessions included. For the kinds of run say *AutoTrader session*, *live-adapter session*
 or *real-money session*; for the other senses see *compute basis*, *live transport*, *stream state*
-and *live telemetry*. A signal's `data_origin` is `live` when the producer's output was real and
-`synthetic` when it was generated — not the *data origin* entry, which names the class of instance
-that produced an archived file.
+and *live telemetry*. A signal's `data_nature` is `live` when the producer's output was real and
+`synthetic` when it was generated; the producer's own envelope calls it `data_origin`, which is not
+the *data origin* entry.
 
 **live telemetry** — The real-time view of a run while it runs, in both pipelines: the progress
 display of a backtest batch and the dashboard of an AutoTrader session, fed by the stats a run
@@ -938,11 +946,10 @@ lists the values of its sessions, and both together mean it mixed a rehearsal wi
 **origin** (`origin`) — Who started a run or an activity: how (`cli`, `sweep`, `direct`, `api`),
 which client, for which account and on which installation — the block every run header records at
 its start, served on the run list and the activity list as `origin_channel`, `origin_client`,
-`origin_principal` and `origin_host`. The word keeps this one meaning: the configuration directory
-row's `origin` (where a file lives), a feed-health episode's `origin` (real or stress-injected) and
-the `origin_classes` / `origin_evidence_grades` of a run's data (see *data origin* and *evidence
-grade*) are being renamed (#581, #582). See
-[Run Origin & Code Identity](architecture/run_origin_and_code_identity.md).
+`origin_principal` and `origin_host`. The word alone keeps this one meaning. Whose recording a run's
+data is, is its *data origin*; whether an outage was real or injected is its *disturbance origin*.
+The configuration directory row's `origin` (where a file lives) is still to be renamed (#581, #582).
+See [Run Origin & Code Identity](architecture/run_origin_and_code_identity.md).
 
 **own exit · own level** (`OwnExitLevels`, `close_position(..., exit=OwnExit(...))`) — A stop or a
 target a decision logic keeps itself and checks on every tick, closing through its own
@@ -1176,8 +1183,8 @@ streams' lines of that day into *day records*; the log lines say `Booking period
 **seam** (of data origins) — Where one origin's tick files end and another's begin: Kraken's
 published history and our first collected tick, for instance. A gap there takes the origin class of
 the file before it. The coverage report words it as "where the external data ends and the production
-data begins", and the gaps route serves two different classes in `origin_class` and
-`origin_class_after`; "seam" is the documents' word for it, and a symbol's coverage serves its
+data begins", and the gaps route serves two different classes in `data_origin_class` and
+`data_origin_class_after`; "seam" is the documents' word for it, and a symbol's coverage serves its
 instant as *collected since*. A gap ending at or before it lies in the venue's history and is
 admitted by the scenario validation and the generator whatever its category. Not the seam of the
 code — a point where a later change attaches, such as the hard stop's hook for its latch — which

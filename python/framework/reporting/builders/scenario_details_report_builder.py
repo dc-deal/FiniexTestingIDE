@@ -87,7 +87,7 @@ def _data_brokers(rows: list, market_types: Dict[str, str]) -> list:
         # Already joined at the row; split again so the roll-up de-duplicates across
         # scenarios rather than concatenating their strings.
         entry['bases'].extend(b for b in row.price_bases.split(',') if b)
-        entry['classes'].extend(c for c in row.origin_classes.split(',') if c)
+        entry['classes'].extend(c for c in row.data_origin_classes.split(',') if c)
     return [
         DataBrokerRow(
             data_broker_type=broker_type,
@@ -95,7 +95,7 @@ def _data_brokers(rows: list, market_types: Dict[str, str]) -> list:
             scenario_count=entry['count'],
             symbols=sorted(entry['symbols']),
             price_bases=joined_distinct(entry['bases']),
-            origin_classes=joined_distinct(entry['classes']),
+            data_origin_classes=joined_distinct(entry['classes']),
         )
         for broker_type, entry in sorted(grouped.items())
     ]
@@ -132,8 +132,8 @@ def _to_row(result: ProcessResult, scenario: SingleScenario,
         # data and one that failed over production data are different failures, and this row is
         # the only per-scenario place that distinction survives the run.
         data_format_versions=joined_distinct(scenario.data_format_versions),
-        origin_classes=joined_distinct(scenario.origin_classes),
-        origin_evidence_grades=joined_distinct(scenario.origin_evidence_grades),
+        data_origin_classes=joined_distinct(scenario.origin_classes),
+        data_origin_evidence_grades=joined_distinct(scenario.origin_evidence_grades),
         price_bases=joined_distinct(scenario.price_bases),
         modelled_spread=_modelled_spread(scenario.modelled_spread),
         account_currency=scenario.account_currency or '',

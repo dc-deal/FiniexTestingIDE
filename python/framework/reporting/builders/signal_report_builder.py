@@ -188,7 +188,7 @@ def _to_feed_row(
         source=observed.source,
         series_kind=SignalSeriesKind.FEED.value,
         sequence=observed.get_sequence_description(),
-        data_origin=fold_group(observed.data_origins, FEED_PROVENANCE_TABLE)['value'],
+        data_nature=fold_group(observed.data_origins, FEED_PROVENANCE_TABLE)['value'],
         config_fingerprint=fold_group(observed.config_fingerprints, FEED_PROVENANCE_TABLE)['value'],
         prompt_version=fold_group(observed.prompt_versions, FEED_PROVENANCE_TABLE)['value'],
         cadence_seconds=observed.cadence_seconds,

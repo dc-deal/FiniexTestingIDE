@@ -173,7 +173,11 @@ class RunLedgerIndex(AbstractStoreIndex):
     # 23 → 24 (contract 67, #529): `account_drawdown_periods` and `drawdown_started_at` appended —
     # the five deepest drawdown periods of the account's curve at each seal, as JSON, and when that
     # curve began. Written on period rows; an older fragment reads them back None: not recorded.
-    LOGIC_VERSION: int = 24
+    # 24 → 25 (contract 79, #582): two columns renamed, no value changes — `origin_classes` →
+    # `data_origin_classes`, `origin_evidence_grades` → `data_origin_evidence_grades`. The migration
+    # renames the fragments and leaves each row's `logic_version`, so a ranking over both versions
+    # is reported as mixed although no measure differs.
+    LOGIC_VERSION: int = 25
 
     def __init__(self, ledger_dir: Path, columns: List[str]):
         super().__init__(Path(ledger_dir) / LEDGER_INDEX_FILE)

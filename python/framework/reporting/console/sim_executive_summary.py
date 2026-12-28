@@ -265,8 +265,8 @@ class SimExecutiveSummary(AbstractBatchSummarySection):
             if broker.price_bases:
                 print(f'{"":24}price basis: {broker.price_bases}')
             # Whose data was read (#647): external marks a venue's published history
-            if broker.origin_classes:
-                print(f'{"":24}data origin: {broker.origin_classes}')
+            if broker.data_origin_classes:
+                print(f'{"":24}data origin: {broker.data_origin_classes}')
 
     def _render_first_failure(self, renderer: ConsoleRenderer):
         """

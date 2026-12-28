@@ -97,7 +97,7 @@ class FeedEpisodeInSource:
         stale_from: Where the staleness began, ISO-8601
         stale_to: Where it ended, ISO-8601, '' while open
         duration_seconds: How long it lasted
-        origin: Where it came from, by value
+        disturbance_origin: Whether it happened or was injected
         label: Its stress label, '' for an observed one
     """
     source: str
@@ -107,7 +107,7 @@ class FeedEpisodeInSource:
     stale_from: str
     stale_to: str
     duration_seconds: float
-    origin: str
+    disturbance_origin: DisturbanceOrigin
     label: str
 
 

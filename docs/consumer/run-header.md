@@ -84,10 +84,10 @@ and a word invented beside it already means something else somewhere.
 ## Origin — who started the run
 
 In these documents the word *origin* on its own means only this: who started a run, for whom, and
-where. Three served fields still carry the word for something else and are being renamed: the
-configuration directory row's `origin` (where a file lives), a feed-health episode's `origin` (real
-or stress-injected), and the `origin_classes` and `origin_evidence_grades` of scenario details and
-sweep combinations (the class of instance that produced a run's data).
+where. Everything else has a qualified name: a `data_origin_class` says whose recording a run's data
+is, a `disturbance_origin` whether an outage was real or injected. One served field still carries the
+bare word for something else and is being renamed: the configuration directory row's `origin` (where
+a file lives).
 
 | key | label | what it says | values | on the run list |
 |---|---|---|---|---|
@@ -127,13 +127,16 @@ dry run included — is also a finding in the run's validation result: `twin_pai
 `code_identity` names this repository (`framework`), every other repository a component came from
 (`repositories`), and one entry per decision logic and worker (`components`).
 
-**Every path in it is relative to a repository the run recorded.** A repository's `root` — and
-its `patch_ref` — is `.` for this repository, its path inside this one for one within it
-(`user_algos`, `user_algos/vendor/lib`), and its directory's name alone for one outside. A
-component's `source_path` is relative to its own repository; its `name` and `type` — a decision is
-named by its type, which may be a path — are relative to this repository first. A path that lies
-in no recorded repository is shown by its file name only. No path of the machine the run ran on is
-served.
+**Every path in it is relative to a repository the run recorded.** A repository's `root` — and its
+`patch_ref` — is `.` for this repository, its path inside this one for one within it (`user_algos`,
+`user_algos/vendor/lib`), and its directory's name for one outside. Where that name is taken, by
+another one outside or by one inside, it is served with as much of the end of its path as tells them
+apart — `a/algos` and `b/algos` — and marked ` (outside)` where even its whole path reads like one
+inside. Such a name is unique within one header and is no key across runs: the same repository can
+lie elsewhere on another machine. A component's `source_path` is relative to its own repository; its
+`name` and `type` — a decision is named by its type, which may be a path — are relative to this
+repository first. A path that lies in no recorded repository is shown by its file name only. No
+absolute path of the machine the run ran on is served.
 
 | key | label | what it says |
 |---|---|---|

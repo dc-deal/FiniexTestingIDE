@@ -2,7 +2,7 @@
 id: external
 article_kind: term
 title: external
-qualifier: '`origin_class: external`'
+qualifier: '`data_origin_class: external`'
 audience:
 - algo
 - code

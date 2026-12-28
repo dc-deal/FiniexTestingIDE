@@ -283,9 +283,9 @@ class CoverageResponse(BaseModel):
     end: str            # ISO-8601 UTC
     timeframes: list[str]
     # Whose data the symbol's bars were rendered from (#647), distinct, sorted, comma-joined — the
-    # shape every other served `origin_classes` has. `external` marks a venue's published history,
+    # shape every other served `data_origin_classes` has. `external` marks a venue's published history,
     # the rest our own collection. Empty where the bar files predate the origin stamp
-    origin_classes: str = ''
+    data_origin_classes: str = ''
     # Where our own collection takes over from a venue's published history — the seam, ISO-8601 UTC.
     # None where the bars hold no external history before collected data
     collected_since: Optional[str] = None
@@ -356,7 +356,7 @@ class GapResponse(BaseModel):
     One interruption in a symbol's archive, with what it was and whose data it lies in.
 
     A venue outage and a quiet weekend are different facts, and `category` is what keeps
-    them apart — the reader never has to infer it from the duration. `origin_class` says whose
+    them apart — the reader never has to infer it from the duration. `data_origin_class` says whose
     silence it is: in a venue's published history (`external`) nobody of ours was collecting,
     so a gap there is a stretch without trades at the venue, with nothing to re-collect.
     """
@@ -368,10 +368,10 @@ class GapResponse(BaseModel):
     reason: str
     # The origin class of the tick file the gap lies in or follows; null when no tick file
     # could be found for it
-    origin_class: Optional[OriginClass] = None
-    # The origin class of the tick file after the gap — it differs from `origin_class` only at
+    data_origin_class: Optional[OriginClass] = None
+    # The origin class of the tick file after the gap — it differs from `data_origin_class` only at
     # a seam, where one origin's data ends and another's begins
-    origin_class_after: Optional[OriginClass] = None
+    data_origin_class_after: Optional[OriginClass] = None
 
 
 class GapYearResponse(BaseModel):
@@ -379,7 +379,7 @@ class GapYearResponse(BaseModel):
 
     year: int                   # the year a gap STARTED in
     # null for the gaps no tick file could be found for
-    origin_class: Optional[OriginClass] = None
+    data_origin_class: Optional[OriginClass] = None
     short: int
     moderate: int
     large: int
@@ -403,5 +403,5 @@ class CoverageGapsResponse(BaseModel):
     # What makes one row of each list unique. A gap is identified by when it STARTED: two gaps
     # of one symbol cannot open at the same instant, and the category is a classification of
     # the same interruption rather than a second one. A year holds one row per data origin.
-    keys: dict[str, list[str]] = {'gaps': ['start'], 'gaps_by_year': ['year', 'origin_class']}
+    keys: dict[str, list[str]] = {'gaps': ['start'], 'gaps_by_year': ['year', 'data_origin_class']}
     gaps: list[GapResponse]

@@ -65,7 +65,8 @@ def build_feed_stability_report(run_id: str, units: List[RunUnit]) -> FeedStabil
                 source=source, domain=episode.domain.value, unit=episode.unit_name,
                 symbol=episode.symbol, stale_from=format_iso_or_empty(episode.stale_from),
                 stale_to=format_iso_or_empty(episode.stale_to),
-                duration_seconds=episode.duration_seconds, origin=origin.value, label=label))
+                duration_seconds=episode.duration_seconds, disturbance_origin=origin,
+                label=label))
 
     # Early exit: a run without a single disturbance renders no section.
     if not episodes:

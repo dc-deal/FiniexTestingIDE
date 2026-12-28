@@ -95,7 +95,8 @@ LEDGER_COLUMNS: List[str] = [
     # socket, so empty MEANS something there and would otherwise be indistinguishable from a
     # sim row that recorded nothing.
     # Appended, so older fragments stay readable and read back as None.
-    'input_plane', 'data_format_versions', 'origin_classes', 'origin_evidence_grades',
+    'input_plane', 'data_format_versions', 'data_origin_classes',
+    'data_origin_evidence_grades',
     'input_files', 'unstamped_input_files', 'price_bases', 'features_beyond_venue',
     # WHICH deployment this row belongs to and what the OPERATIONAL half of the
     # profile looked like (#497). The pair is what lets a reader attribute a change:
@@ -526,8 +527,8 @@ class RunResultsLedger:
             'data_broker_type': p.data_broker_type,
             'input_plane': p.input_plane,
             'data_format_versions': p.data_format_versions,
-            'origin_classes': p.origin_classes,
-            'origin_evidence_grades': p.origin_evidence_grades,
+            'data_origin_classes': p.data_origin_classes,
+            'data_origin_evidence_grades': p.data_origin_evidence_grades,
             'input_files': p.input_files,
             'unstamped_input_files': p.unstamped_input_files,
             'price_bases': p.price_bases,

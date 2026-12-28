@@ -4,7 +4,7 @@
     {
       "source": "crypto_sentiment",
       "series_kind": "archive",
-      "data_origin": "live",
+      "data_nature": "live",
       "config_fingerprint": "mixed",
       "prompt_version": "",
       "cadence_seconds": 599.734,
@@ -42,7 +42,7 @@
     {
       "source": "forex_macro_sentiment",
       "series_kind": "archive",
-      "data_origin": "live",
+      "data_nature": "live",
       "config_fingerprint": "mixed",
       "prompt_version": "",
       "cadence_seconds": 599.906,
