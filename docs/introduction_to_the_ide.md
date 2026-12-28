@@ -199,7 +199,8 @@ The mechanics stay with each part: the store in
 A term in this project means one thing, and the [Glossary](glossary.md) says which. Where one word
 had several meanings, each got a qualifier — *price basis* and *compute basis*, *AutoTrader
 profile* and *generator profile* — and the bare word is not used on its own. When you need a word
-the glossary does not have, add it there in the same change.
+the glossary does not have, add it in the same change: the glossary is built from one article per
+term, see [Documentation Articles](documentation_articles_guide.md).
 
 ## Where to go next
 

@@ -1,0 +1,22 @@
+# Documentation Article Tests
+
+A built page and its articles are both committed, so the two can drift apart without anything
+failing: a page corrected by hand looks right until the next build takes the correction away. This
+suite is what notices.
+
+**Suite:** `tests/framework/docs_articles/`
+**Runner:** `🧩 Pytest: Documentation Articles (All)` or `pytest tests/framework/docs_articles/ -v`
+
+What an article is and how one is written: [Documentation Articles](../../documentation_articles_guide.md).
+
+## Coverage
+
+| File | Validates |
+|---|---|
+| `test_committed_documents.py` | every built page is what its articles say, and the message names the command · no page is left behind by an article that is gone |
+| `test_doc_article_loader.py` | a header is read whole or refused: a value YAML would cut at a ` #`, a key given twice, an unknown key, an id that is not the file's name, a term without its first sentence · one term explained twice · an article in the wrong folder |
+| `test_docs_builder.py` | a whole small glossary, character by character · the reader's order · a list stays a list · a link reaches the same place from the page as from the article · the command writes only what changed, and nothing when an article is refused |
+| `test_markdown_wrapper.py` | wrapping moves line breaks and nothing else · wrapping twice changes nothing · a link and inline code stay whole · no line begins a list, a heading or a bold lead the text did not have |
+
+The tests that need articles write their own into a temporary folder; only
+`test_committed_documents.py` reads the repository's.

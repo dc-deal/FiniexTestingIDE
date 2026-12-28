@@ -593,6 +593,11 @@ the same bot is refused, and its note names the holder for that refusal and is n
 as data. Deleting it loses nothing; the kernel releases the lock with its process however that
 ends.
 
+**Nor are the pages built from articles** (`docs/glossary.md`, #665). They are part of the
+repository like the code: written by a developer's command, committed beside the articles they come
+from, read by people and by no run. A test holds each one to its articles, which is what an index
+check does for a store. See [Documentation Articles](../documentation_articles_guide.md).
+
 ---
 
 ## Four retrieval forms — the reader belongs to the FORM

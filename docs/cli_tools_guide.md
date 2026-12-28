@@ -27,6 +27,7 @@ FiniexTestingIDE provides a collection of CLI tools for the complete workflow fr
 | `generator_cli.py` | Block & Generator-Profile Generation | generate-blocks, generate-profile, generate-all-profiles |
 | `strategy_runner_cli.py` | Backtesting | run, run --generator-profile, validate |
 | `docs_search_cli.py` | Search the whole documentation tree | search |
+| `docs_build_cli.py` | Build the pages whose source is an article ([Documentation Articles](documentation_articles_guide.md)) | build |
 
 ---
 

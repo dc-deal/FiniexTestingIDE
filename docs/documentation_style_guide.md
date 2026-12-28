@@ -6,6 +6,10 @@ none invented.
 The premise: **documentation is read far more often than it is written, and the reader is
 usually in a hurry and slightly lost.** Every rule below follows from that.
 
+A page whose first line says it is built from `articles/` is edited there; these rules hold for the
+article's text. The form of an article, its header and its links are in
+[Documentation Articles](documentation_articles_guide.md).
+
 ---
 
 ## 1. Open with the problem, not with a label

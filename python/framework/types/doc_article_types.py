@@ -1,0 +1,130 @@
+"""
+The documentation articles (#665) — the text files the documentation is built from.
+
+One article is one Markdown file under `articles/`: a header saying what it is, the text under it.
+A TERM is one entry of the glossary; a DOCUMENT is a whole page. The header is YAML front matter,
+the form static site generators read, so the same files can be published as a site later.
+"""
+
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import List, Optional, Self
+
+from pydantic import field_validator, model_validator
+
+from python.framework.types.config_types.strict_config_model import StrictConfigModel
+
+# An id is a file name and a route segment, so it is hyphenated like the served documents' names.
+_ARTICLE_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+
+
+class DocArticleKind(StrEnum):
+    """What an article is built into."""
+    TERM = 'term'
+    DOCUMENT = 'document'
+
+
+class DocAudience(StrEnum):
+    """
+    Who an article is written for.
+
+    ALGO writes an algorithm. CONSUMER calls the API from outside and cannot open the repository.
+    CODE develops this project itself.
+    """
+    ALGO = 'algo'
+    CONSUMER = 'consumer'
+    CODE = 'code'
+
+
+class DocArticleHeader(StrictConfigModel):
+    """
+    What an article says about itself, above its text.
+
+    Args:
+        id: Its name, equal to its file name without the ending
+        article_kind: A glossary term or a whole document
+        title: The heading or the term as a reader sees it; ` · ` joins terms explained together
+        qualifier: What stands in brackets behind a term — the name in the code, or which of several
+            meanings this is; None where the term needs none
+        audience: Who it is written for
+        short_text: A term's first sentence, which stands alone wherever only one sentence is
+            shown; None on a document
+    """
+    id: str
+    article_kind: DocArticleKind
+    title: str
+    qualifier: Optional[str] = None
+    audience: List[DocAudience]
+    short_text: Optional[str] = None
+
+    @field_validator('id')
+    @classmethod
+    def _id_is_hyphenated(cls, value: str) -> str:
+        """
+        Refuse an id that could not be a file name and a route segment.
+
+        Args:
+            value: The declared id
+
+        Returns:
+            The id unchanged
+        """
+        if not _ARTICLE_ID.fullmatch(value):
+            raise ValueError(f"'{value}' is not lower-case letters and digits joined by hyphens")
+        return value
+
+    @field_validator('audience')
+    @classmethod
+    def _audience_is_stated_once(cls, value: List[DocAudience]) -> List[DocAudience]:
+        """
+        Refuse an article for nobody, and an audience named twice.
+
+        Args:
+            value: The declared audiences
+
+        Returns:
+            The audiences unchanged
+        """
+        if not value or len(set(value)) != len(value):
+            raise ValueError('name at least one audience, and each only once')
+        return value
+
+    @model_validator(mode='after')
+    def _the_kind_decides_the_fields(self) -> Self:
+        """
+        Hold a term to its first sentence, and a document to none of a term's fields.
+
+        Returns:
+            The header itself
+        """
+        if self.article_kind is DocArticleKind.TERM and not self.short_text:
+            raise ValueError('a term needs `short_text`, its first sentence')
+        if self.article_kind is DocArticleKind.DOCUMENT and (self.short_text or self.qualifier):
+            raise ValueError('`short_text` and `qualifier` belong to a term, not to a document')
+        return self
+
+    def get_term_names(self) -> List[str]:
+        """
+        The single terms the title names.
+
+        Returns:
+            One name per term, in the title's order
+        """
+        return self.title.split(' · ')
+
+
+@dataclass(frozen=True)
+class DocArticle:
+    """
+    One article as read from its file.
+
+    Args:
+        path: The file it was read from
+        header: What it says about itself
+        text: Its Markdown below the header, without surrounding blank lines
+    """
+    path: Path
+    header: DocArticleHeader
+    text: str
