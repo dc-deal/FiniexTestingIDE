@@ -26,13 +26,18 @@ from finiex_auth.token_registry import TokenRegistry
 
 from python.api import api_auth_setup
 from python.api.api_app import ROUTER_SURFACES, create_app
-from python.api.api_auth_setup import ApiAuthBundle, _api_exception
+from python.api.api_auth_setup import ApiAuthBundle, auth_exception
 from python.api.api_contract import CONTRACT_HEADER
 from python.configuration.api_auth.api_token_manager import ApiTokenManager
 from python.configuration.credential_guard import is_tracked_credential
 from python.framework.exceptions.api_errors import ApiConfigurationError
 from python.framework.types.api.api_identity_types import ApiConsumerIdentity
-from python.framework.types.api.directory_types import DirectoryListResponse
+from python.framework.types.api.directory_types import (
+    DirectoryDetailResponse,
+    DirectoryListResponse,
+    DirectoryRow,
+)
+from python.framework.types.config_directory_types import ConfigOrigin, ConfigReadStatus
 from python.framework.types.config_types.api_auth_config_types import (
     AccountKind,
     ApiAccount,
@@ -45,7 +50,6 @@ _REQUIRED_ROUTES = (
     ('/api/v1/brokers/{broker}/symbols', 'get'),
     ('/api/v1/brokers/{broker}/symbols/{symbol}/bars', 'get'),
     ('/api/v1/deployments/{deployment_id}', 'get'),
-    ('/api/v1/directory/{file}', 'get'),
     ('/api/v1/docs/{name}', 'get'),
     ('/api/v1/reports/runs/{run_id}/trade-history', 'get'),
     ('/api/v1/sweeps/{sweep_id}', 'get'),
@@ -134,9 +138,9 @@ def _client(*consumers: ConsumerToken, require_auth: bool = True,
     } if bind_accounts else {}
     bundle = ApiAuthBundle(
         registry=registry,
-        bearer=(build_bearer_dependency(registry, None, _api_exception)
+        bearer=(build_bearer_dependency(registry, None, auth_exception)
                 if require_auth else None),
-        grant=build_grant_dependency(registry, _api_exception),
+        grant=build_grant_dependency(registry, auth_exception),
         boot_line='test',
         identities=identities,
     )
@@ -336,6 +340,83 @@ class TestACollectionRouteIsGatedToo:
                                 note='analyst'))
         assert client.get('/api/v1/brokers/kraken_spot/symbols',
                           headers=_headers('t-rep')).status_code == 403
+
+
+class TestAGrantOnOneConfiguration:
+    """
+    A configuration is named by its path, so its route takes the name as a query parameter (#674) —
+    out of the shared package's sight, which reads path parameters. The route checks it itself.
+    """
+
+    _MINE = 'configs/scenario_sets/my_set.json'
+    _OTHER = 'user_configs/scenario_sets/other_set.json'
+
+    @pytest.fixture
+    def directory(self):
+        """A directory of two configurations behind the router."""
+        rows = {name: DirectoryRow(configuration_name=name, origin=ConfigOrigin.CONFIGS,
+                                   status=ConfigReadStatus.READABLE)
+                for name in (self._MINE, self._OTHER)}
+        with patch('python.api.endpoints.directory_router._directory') as directory:
+            directory.return_value.list_configs.return_value = DirectoryListResponse(
+                rows=list(rows.values()), count=2)
+            directory.return_value.detail.side_effect = lambda name: (
+                DirectoryDetailResponse(row=rows[name]) if name in rows else None)
+            yield directory.return_value
+
+    @staticmethod
+    def _entry(client: TestClient, name: str, token: str):
+        """Ask for one configuration as the caller of a token."""
+        return client.get('/api/v1/directory/entry', params={'configuration_name': name},
+                          headers=_headers(token))
+
+    def test_the_list_holds_what_the_caller_may_see_and_counts_that(self, directory):
+        client = _client(_token('t-one', [f'directory:{self._MINE}'], 'partner'),
+                         _token('t-all', ['directory:*'], 'viewer'))
+
+        one = client.get('/api/v1/directory', headers=_headers('t-one')).json()
+        everything = client.get('/api/v1/directory', headers=_headers('t-all')).json()
+
+        assert ([row['configuration_name'] for row in one['rows']], one['count']) == (
+            [self._MINE], 1)
+        assert everything['count'] == 2, 'one caller\'s view never narrows the next one\'s'
+
+    def test_the_entry_is_served_to_its_grant_only(self, directory):
+        client = _client(_token('t-one', [f'directory:{self._MINE}'], 'partner'))
+
+        assert self._entry(client, self._MINE, 't-one').status_code == 200
+        refused = self._entry(client, self._OTHER, 't-one')
+        assert (refused.status_code, refused.json()['error']) == (403, 'forbidden')
+        assert f"does not hold 'directory:{self._OTHER}'" in refused.json()['detail']
+
+    def test_a_refusal_is_logged_like_every_other(self, directory):
+        client = _client(_token('t-one', [f'directory:{self._MINE}'], 'partner'))
+
+        with patch('python.api.item_grant.get_global_logger') as logger:
+            self._entry(client, self._OTHER, 't-one')
+
+        logger.return_value.warning.assert_called_once_with(
+            f"[AUTH] partner denied 'directory:{self._OTHER}'")
+
+    def test_a_refusal_does_not_say_whether_the_file_exists(self, directory):
+        client = _client(_token('t-one', [f'directory:{self._MINE}'], 'partner'))
+
+        assert self._entry(client, 'configs/nope.json', 't-one').status_code == 403
+        directory.detail.assert_not_called()
+
+    def test_a_grant_on_the_whole_surface_reaches_the_404(self, directory):
+        client = _client(_token('t-all', ['directory:*'], 'viewer'))
+
+        assert self._entry(client, self._OTHER, 't-all').status_code == 200
+        assert self._entry(client, 'configs/nope.json', 't-all').status_code == 404
+
+    def test_without_gating_everything_is_served(self, directory):
+        client = _client(_token('t-one', [f'directory:{self._MINE}'], 'partner'),
+                         require_auth=False)
+
+        assert client.get('/api/v1/directory').json()['count'] == 2
+        assert client.get('/api/v1/directory/entry',
+                          params={'configuration_name': self._OTHER}).status_code == 200
 
 
 class TestTheAppLevelRoutesAreADecision:

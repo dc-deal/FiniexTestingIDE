@@ -45,6 +45,7 @@ def _header(machine: Path) -> RunHeader:
     return RunHeader(
         run_id=_RUN, start_time=datetime(2026, 10, 9, 12, 0, tzinfo=timezone.utc),
         run_type=RUN_TYPE_SIMULATION, run_name='my_set', config_snapshot='my_set.json',
+        configuration_name='configs/scenario_sets/my_set.json',
         origin=RunOrigin(channel=RunChannel.CLI, client='console', principal='operator',
                          host='h_test01'),
         code_identity=CodeIdentity(
@@ -86,6 +87,7 @@ class TestTheHeaderIsServedWhole:
     def test_it_answers_with_the_run_and_who_started_it(self, client):
         body = client.get(_URL).json()
         assert (body['run_id'], body['config_snapshot']) == (_RUN, 'my_set.json')
+        assert body['configuration_name'] == 'configs/scenario_sets/my_set.json'
         assert body['origin'] == {'channel': 'cli', 'client': 'console', 'principal': 'operator',
                                   'host': 'h_test01', 'allow_dirty': False,
                                   'first_start': False, 'accept_composite_change': None,

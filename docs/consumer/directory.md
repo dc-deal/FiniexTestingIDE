@@ -9,7 +9,7 @@ be started from, what each one declares, and what the newest run started from it
 
 ```
 GET /api/v1/directory
-GET /api/v1/directory/{file}
+GET /api/v1/directory/entry?configuration_name=<name>
 ```
 
 **What is not here:** the configuration a given run was actually commissioned with. A row says
@@ -19,33 +19,39 @@ what a file declares *today*; what a run was handed is frozen under that run's o
 ## A row is a file, read and not validated
 
 ```json
-{ "key": ["file"], "rows": [ ... ], "count": 31 }
+{ "key": ["configuration_name"], "rows": [ ... ], "count": 31 }
 ```
 
-Newest-changed first. `key` is the **file name alone**: one name is one entry across every root
-and both kinds, resolved by precedence before the directory knows what the file holds. It was
-`["kind", "file"]` before contract 9. See [row keys](/api/v1/docs/row-keys).
+Newest-changed first, and only the configurations your token holds a grant on: `directory:*` shows
+every one, `directory:configs/scenario_sets/my_set.json` that one. `count` counts the rows you were
+served. See [row keys](/api/v1/docs/row-keys).
 
 `status` is `readable` or `unreadable`, with `reason` saying why. It is never a validation verdict
 — validation happens when a run starts; this list only reads. **A file being edited is
 `unreadable` for minutes at a time, and that is a state to show rather than an error to raise.**
 
-One kind of `unreadable` is not about the file's own bytes at all: its **name** is taken by a
-configuration of the other kind. A run records its configuration by file name, so such a file
-could not start a run anyone could trace afterwards — it is refused, and that is what the row's
-reason says. Since contract 11.
-
 `kind` is `scenario_set` or `autotrader_profile`, and null where the file could not be read.
 
-## Where a file lives, and what it shadows
+## Which file it is
 
-`origin` is `user_configs`, `user_algos` or `configs` — and that is also the order in which a
-same-named file wins. `shadowed` names the origins of the same-named files this one wins over,
-which is the answer to "why does my edit over there have no effect".
+`configuration_name` is the file's path in the project it belongs to, always with forward slashes,
+the last segment being the file name:
 
-`folder` is the sub-folder a file sits in within the `configs` origin, and empty for the other
-two, whose layout is deliberately not served. **A path never leaves this server**: a row names its
-file and its origin, never where on disk it lies.
+```json
+{ "configuration_name": "configs/autotrader_profiles/mock/my_bot.json", "origin": "configs" }
+```
+
+The folder belongs to the name because **file names repeat**: a profile and its rehearsal may both
+be called `my_bot.json`, and they are two rows, each with its own runs. Take the whole name as the
+key and as the address, and cut it to its last segment only for display.
+
+`origin` is which of the three places it lives in: `configs`, shipped with the application, or
+`user_configs` and `user_algos`, the operator's own. A folder name the operator chose is served as
+part of the name; **where on disk the project lies never is.**
+
+A file outside the project has no slash in its name, only its file name. Where several such files
+share one, they are ONE row, `unreadable`, and the reason says how many: a run of one could not be
+told from a run of another.
 
 ## What the file declares
 
@@ -97,8 +103,11 @@ Three fields describe a profile only and are empty or null for a scenario set:
 | `last_run_at` · `last_run_id` | the newest of them |
 | `last_run_figures` | what that newest run did |
 
-The figures are matched out of the run index on the file name a run recorded and on the run's
-type, so a run whose records have been pruned no longer counts here.
+The figures are matched out of the run index on the `configuration_name` a run recorded and on the
+run's type, so a run whose records have been pruned no longer counts here. Neither does a run
+recorded before contract 77 whose file is not known any more: its `configuration_name` is null on
+[runs](/api/v1/docs/runs), and it is counted on no row rather than on a guessed one. A renamed or
+moved file is a new configuration, and starts at 0.
 
 `last_run_figures` is the same shape the run index serves on each of its rows — `results` per
 account currency, `run_outcome` and the warning and error counts, the ledger join contract 15
@@ -116,8 +125,9 @@ configuration roots now instead. Reading changes nothing but that cache.
 
 ## One file in detail
 
-`GET /api/v1/directory/{file}` takes the file name exactly as the list spells it, and answers with
-three things: the file's row, its scenarios read **fresh** from the file, and the ids of the runs
+`GET /api/v1/directory/entry` takes the `configuration_name` exactly as the list spells it, as a
+query parameter because it holds slashes — `?configuration_name=configs/scenario_sets/my_set.json`,
+percent-encoded or not. A file name alone finds nothing. It answers with three things: the file's row, its scenarios read **fresh** from the file, and the ids of the runs
 started from it, newest first.
 
 `scenarios` is keyed by `name` and is empty both for a profile and for an unreadable file. One
@@ -132,11 +142,12 @@ scenario says:
 | `enabled` | false where the set switches it off |
 | `decision_logic` | its strategy after the cascade |
 
-A name no file goes by is `404 config_file_not_found` — see [errors](/api/v1/docs/errors).
+A name no file goes by is `404 config_file_not_found`. A name your token holds no grant on is
+`403 forbidden`, whether or not there is such a file — see [errors](/api/v1/docs/errors).
 
 ## How absence reads here
 
-On these rows an absent **string** is empty rather than null: `name`, `reason`, `folder`,
+On these rows an absent **string** is empty rather than null: `name`, `reason`,
 `bot_id`, `adapter_type`, `last_run_at` and `last_run_id` all read `""` when there is nothing to
 say, and a scenario's `end` reads `""` where its window is open. Treat those the way
 [nulls](/api/v1/docs/nulls) says to treat a null — as absence, not as a value. The newer

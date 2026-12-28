@@ -22,11 +22,17 @@ and cannot tell that a second file has that name today; `config_name_resolver.py
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.config_name_resolver import configuration_name
 from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
-from python.framework.store.run_config_index import FROZEN_SUBDIR, RunConfigIndex
+from python.framework.store.run_config_index import (
+    FROZEN_SUBDIR,
+    RunConfigIndex,
+    known_configuration_name,
+)
 from python.framework.types.run_config_types import (
     RunConfigEntry,
     RunConfigHistory,
@@ -137,6 +143,7 @@ class RunConfigStore:
                 param_hash=param_hash_of(hashed),
                 scope_hash=_scope_hash(hashed) if kind is RunConfigKind.SCENARIO_SET else None,
                 run_count=known.run_count if known else 0,
+                configuration_name=configuration_name(source),
             )
             self._index.upsert(entry)
         return entry
@@ -191,18 +198,26 @@ class RunConfigStore:
             self._index.upsert(entry)
         return entry
 
-    def history(self, source_name: str) -> RunConfigHistory:
+    def history(self, source_name: str) -> List[RunConfigHistory]:
         """
-        Every version one source file has had, oldest first.
+        Every version a name stands for, one history per file.
+
+        Apart, because a version is compared with the one before it, and two files called the same
+        are not versions of each other.
 
         Args:
-            source_name: The file name
+            source_name: A configuration name, or a file name, which several files may share
 
         Returns:
-            Its history; empty when the name was never registered
+            The histories, the file registered first on top, each oldest version first; empty when
+            the name was never registered
         """
-        return RunConfigHistory(
-            source_name=source_name, versions=self._index.versions_of(source_name))
+        by_file: Dict[str, List[RunConfigEntry]] = {}
+        for entry in self._index.versions_of(source_name):
+            file = known_configuration_name(entry) or entry.source_path or entry.source_name
+            by_file.setdefault(file, []).append(entry)
+        return [RunConfigHistory(source_name=file, versions=versions)
+                for file, versions in by_file.items()]
 
     def frozen_path_of(self, config_id: str) -> Optional[Path]:
         """
@@ -316,6 +331,24 @@ def param_hash_of(raw: Dict[str, Any]) -> str:
     if not per:
         return generate_config_fingerprint(base)
     return per[0] if len(set(per)) == 1 else generate_config_fingerprint({'per_scenario': per})
+
+
+def registered_configuration_names() -> Dict[Tuple[str, str], str]:
+    """
+    Which file of the project each registered configuration was, for a run recorded before its header
+    named the file (#674).
+
+    The store holds one row per CONTENT, naming the file registered last. The file name is therefore
+    part of the key: a run finds its file only where that row is of the name the run recorded. Two
+    copies of one name and one content cannot be told apart, and the one registered last answers.
+
+    Returns:
+        (content id, file name) → configuration name; a file outside the project is absent
+    """
+    store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+    names = {(entry.config_id, entry.source_name): known_configuration_name(entry)
+             for entry in store.get_index().entries()}
+    return {key: name for key, name in names.items() if name}
 
 
 def _scope_hash(raw: Dict[str, Any]) -> str:

@@ -18,6 +18,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from python.configuration.config_name_resolver import configuration_name
 from python.framework.store.abstract_store_index import (
     AbstractStoreIndex,
     store_index_filename,
@@ -52,7 +53,11 @@ class RunConfigIndex(AbstractStoreIndex):
         'config_id', 'kind', 'frozen_file',
         'source_name', 'source_path', 'source_mtime', 'source_size',
         'first_seen', 'last_seen', 'param_hash', 'scope_hash', 'run_count',
+        # Which file it was, not only what it is called (#674). None on a row written before it.
+        'configuration_name',
     ]
+    # Not raised for a column appended: a raise asks for a rebuild, and this one loses what only the
+    # index holds. A row without the column reads as None and is answered from its `source_path`.
     LOGIC_VERSION: int = 1
     # Which file each version came from, when it was first seen and how often it ran exist only
     # here (the store's `rebuild_loses`), so a crash of the machine must not empty it (#632)
@@ -128,6 +133,7 @@ class RunConfigIndex(AbstractStoreIndex):
                     'source_name': '', 'source_path': '', 'source_mtime': 0.0,
                     'source_size': 0, 'first_seen': stamp, 'last_seen': stamp,
                     'param_hash': '', 'scope_hash': None, 'run_count': 0,
+                    'configuration_name': None,
                 })
         self.write(pd.DataFrame(rows, columns=self.COLUMNS))
         return len(rows)
@@ -147,10 +153,11 @@ class RunConfigIndex(AbstractStoreIndex):
 
     def versions_of(self, source_name: str) -> List[RunConfigEntry]:
         """
-        Every registered version of one source file, oldest first — the history.
+        Every registered version a name stands for, oldest first — the history.
 
         Args:
-            source_name: The file name as a caller asks for it
+            source_name: A configuration name, which means one file, or a file name, which means
+                every file called that — those deleted since included
 
         Returns:
             Its versions in the order they were first seen
@@ -158,8 +165,11 @@ class RunConfigIndex(AbstractStoreIndex):
         frame = self.read()
         if frame.empty:
             return []
-        rows = frame[frame['source_name'] == source_name].sort_values('first_seen')
-        return [_to_entry(r) for r in rows.itertuples()]
+        rows = frame[frame['source_name'] == Path(source_name).name].sort_values('first_seen')
+        entries = [_to_entry(r) for r in rows.itertuples()]
+        if '/' not in source_name:
+            return entries
+        return [entry for entry in entries if known_configuration_name(entry) == source_name]
 
     def by_id(self, config_id: str) -> Optional[RunConfigEntry]:
         """
@@ -195,6 +205,7 @@ class RunConfigIndex(AbstractStoreIndex):
             'source_size': entry.source_size, 'first_seen': entry.first_seen,
             'last_seen': entry.last_seen, 'param_hash': entry.param_hash,
             'scope_hash': entry.scope_hash, 'run_count': entry.run_count,
+            'configuration_name': entry.configuration_name,
         }])
         # The read and the write are one step: this index alone holds a version's history, so a
         # row written back without another process's update is lost for good (#650)
@@ -203,6 +214,24 @@ class RunConfigIndex(AbstractStoreIndex):
             if not frame.empty:
                 frame = frame[frame['config_id'] != entry.config_id]
             self.write_incremental(pd.concat([frame, row], ignore_index=True))
+
+
+def known_configuration_name(entry: RunConfigEntry) -> Optional[str]:
+    """
+    Which file of the project an entry was registered from.
+
+    Args:
+        entry: The registered version
+
+    Returns:
+        The name it was recorded under; for a row older than the field its `source_path` read as a
+        name. None for a document frozen from content and for a file outside the project, whose name
+        holds no folder
+    """
+    if not entry.source_path:
+        return None
+    name = entry.configuration_name or configuration_name(entry.source_path)
+    return name if '/' in name else None
 
 
 def _to_entry(row) -> RunConfigEntry:
@@ -216,6 +245,7 @@ def _to_entry(row) -> RunConfigEntry:
         The entry
     """
     scope = getattr(row, 'scope_hash', None)
+    name = getattr(row, 'configuration_name', None)
     return RunConfigEntry(
         config_id=row.config_id, kind=RunConfigKind(row.kind), frozen_file=row.frozen_file,
         source_name=row.source_name, source_path=row.source_path,
@@ -224,4 +254,5 @@ def _to_entry(row) -> RunConfigEntry:
         param_hash=row.param_hash or '',
         scope_hash=scope if isinstance(scope, str) and scope else None,
         run_count=int(row.run_count),
+        configuration_name=name if isinstance(name, str) and name else None,
     )

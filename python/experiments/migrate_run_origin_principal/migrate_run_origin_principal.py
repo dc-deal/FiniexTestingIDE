@@ -31,6 +31,7 @@ from python.framework.config_directory.config_directory import declared_run_purp
 from python.framework.config_directory.config_directory_discovery import json_files_under
 from python.framework.constants.run_layout_constants import RUN_HEADER_ARTIFACT
 from python.framework.reporting.store.run_index import RunIndex
+from python.framework.store.run_config_store import registered_configuration_names
 
 _OLD_KEY = '"person": '
 _NEW_KEY = '"principal": '
@@ -100,7 +101,8 @@ def main() -> int:
     if args.preview or not rewritten:
         return 0
     count = RunIndex(file_logging.run_index, run_logs,
-                     declared_purposes=declared_run_purposes).rebuild()
+                     declared_purposes=declared_run_purposes,
+                     registered_names=registered_configuration_names).rebuild()
     print(f'run index rebuilt: {count} run(s)')
     return 0
 

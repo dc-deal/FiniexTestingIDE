@@ -82,7 +82,9 @@ from python.framework.validators.validation_check_catalog import VALIDATION_CHEC
 # Every gated router and the surface its grants name. The surface is the ROUTER's name, and a
 # grant names the thing a route addresses — its first path parameter. So `bars:kraken_spot` is
 # one venue's bar data, while a run report is addressed by a generated id nobody would write
-# into a token and `reports:*` is the realistic grant there.
+# into a token and `reports:*` is the realistic grant there. One route names its thing by a query
+# parameter instead, because a configuration's name is a path; it checks the name itself
+# (`item_grant`).
 #
 # Declared at module level rather than inside the factory because it is the half of a PAIR: the
 # other half is `ConsumerToken.GRANT_SURFACES`, the closed vocabulary a grant is parsed against.
@@ -268,6 +270,8 @@ def create_app() -> FastAPI:
     # are not read again while the application runs (#611)
     app.state.ended_recordings = set()
     app.state.activity_reader = ActivityRegistryReader()
+    # What each caller holds, for the routes that name a thing by a query parameter (#674)
+    app.state.token_registry = auth.registry
 
     app.add_middleware(
         CORSMiddleware,

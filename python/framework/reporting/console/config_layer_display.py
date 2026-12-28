@@ -107,16 +107,16 @@ def config_layer_listing_lines(listing: ConfigLayerListing) -> List[str]:
         The lines
     """
     if not listing.scenario_names:
-        return _formatted(listing.file, [_listing_row(row.path, row) for row in listing.rows], _LISTING_TITLE)
-    lines = _formatted(f'{listing.file}: the set', [_listing_row(row.path, row) for row in listing.rows
+        return _formatted(listing.configuration_name, [_listing_row(row.path, row) for row in listing.rows], _LISTING_TITLE)
+    lines = _formatted(f'{listing.configuration_name}: the set', [_listing_row(row.path, row) for row in listing.rows
                                                       if row.path[0] != 'scenarios'], _LISTING_TITLE)
     per_scenario = [[_listing_row(row.path[2:], row) for row in listing.rows
                      if row.path[:2] == ('scenarios', name)] for name in listing.scenario_names]
     shared = _shared_rows(per_scenario)
     shared_set = set(shared)
-    lines += _formatted(f'{listing.file}: every scenario of the set ({len(per_scenario)})', shared, _LISTING_TITLE)
+    lines += _formatted(f'{listing.configuration_name}: every scenario of the set ({len(per_scenario)})', shared, _LISTING_TITLE)
     for name, rows in zip(listing.scenario_names, per_scenario):
-        lines += _formatted(f"{listing.file}: scenario '{name}'", [row for row in rows if row not in shared_set],
+        lines += _formatted(f"{listing.configuration_name}: scenario '{name}'", [row for row in rows if row not in shared_set],
                             _LISTING_TITLE)
     return lines
 

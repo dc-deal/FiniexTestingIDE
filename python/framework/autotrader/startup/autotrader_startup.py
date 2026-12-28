@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from python.api.api_contract import API_CONTRACT_VERSION
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.config_name_resolver import configuration_name
 from python.configuration.market_config_manager import MarketConfigManager
 from python.configuration.sentiment_config_manager import SentimentConfigManager
 from python.framework.autotrader.dry_run_resolver import resolve_orders_to, session_orders_to
@@ -337,6 +338,7 @@ def create_autotrader_loggers(
             # directory: the copy was retired once the run-config store began freezing the
             # same content under `config_id` below, which is what a reader resolves.
             config_snapshot=Path(config.config_path).name,
+            configuration_name=configuration_name(config.config_path),
             # Which profile content this session started from (#538). Registered at the start,
             # like the header itself, and never fatal: a profile the store cannot record is a
             # profile the session can still trade with.

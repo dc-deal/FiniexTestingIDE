@@ -18,6 +18,7 @@ The capture itself is replaced — its git reads are pinned against temporary re
 import json
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -206,6 +207,8 @@ class TestTheLiveHeaderCarriesBoth:
         header = read_run_header(bundle.run_dir / RUN_HEADER_ARTIFACT)
         assert header.origin == origin
         assert header.code_identity == _IDENTITY
+        # Which profile it ran, told apart from the rehearsal of the same file name (#674)
+        assert (header.config_snapshot, header.configuration_name) == (Path(PROFILE).name, PROFILE)
 
 
 class _RecordingTrader:

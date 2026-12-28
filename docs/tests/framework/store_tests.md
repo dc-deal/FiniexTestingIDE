@@ -434,6 +434,12 @@ file and its base together: the frozen copy holds both, the base under its own k
 when only the base changes, and both versions stand in the variant file's history; the row's
 `param_hash` and `scope_hash` are the base's own, while its `config_id` is not.
 
+**A version knows which file it came from** (#674) — its path in the project, so two files of one
+name and different content have two histories: asked by path the store answers one, by file name
+both, each on its own. One content is one version, held by the file registered last. A row older than
+the column is read from its `source_path`, and `registered_configuration_names()`, which a run-index
+rebuild asks for older headers, leaves out a file outside the project and a document.
+
 **A document without a file is frozen by content** (#547) — the rendered profile and the broker
 configuration an AutoTrader session records at its start. The same document is one entry and one
 copy in its own subdirectory; a changed one mints a new id; a source kind is refused from content;

@@ -268,11 +268,11 @@ class ConfigLayerListing:
     them (#674).
 
     Args:
-        file: The file, as the configuration directory lists it
+        configuration_name: The file, as the configuration directory names it
         rows: Every value, in the rendered document's order
         scenario_names: A scenario set's scenarios in their order — every one, or the one asked
             for; empty for a profile
     """
-    file: str
+    configuration_name: str
     rows: List[LayerListingRow]
     scenario_names: List[str] = field(default_factory=list)

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.config_name_resolver import configuration_name
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.constants.scenario_set_constants import VARIANT_KIND_KEY, VARIANT_MARKER
 from python.framework.types.api.directory_types import DirectoryRow, DirectoryScenario
@@ -83,7 +84,7 @@ def read_config_file(candidate: DiscoveredConfigFile, market_type_of: MarketType
         The row; `not_a_config` for JSON carrying neither marker, `unreadable` with the reason
         for a file that cannot be parsed or has a marker with the wrong shape
     """
-    base = dict(file=candidate.path.name, origin=candidate.origin, folder=candidate.folder,
+    base = dict(configuration_name=configuration_name(candidate.path), origin=candidate.origin,
                 modified_at=_iso(candidate.mtime))
     try:
         data = _load(candidate.path)
@@ -368,7 +369,10 @@ def _load(path: Path) -> Any:
         return json.loads(path.read_text(encoding='utf-8'))
     except json.JSONDecodeError as error:
         raise ConfigFileUnreadable(f'line {error.lineno}: {error.msg}') from error
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
+        # Its text names the file by its absolute path, and the reason is served
+        raise ConfigFileUnreadable(error.strerror or type(error).__name__) from error
+    except UnicodeDecodeError as error:
         raise ConfigFileUnreadable(str(error)) from error
 
 

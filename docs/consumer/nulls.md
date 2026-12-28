@@ -18,7 +18,7 @@ that cannot be undone further down, because by then they look like data.
 **A few fields do not hold to it yet, and they are worth knowing before you write a renderer.**
 The configuration directory (`/api/v1/directory` and its detail route) answers with the empty
 string where a value is absent — a scenario set has no bot id, a window that is open has no end, a
-file that never ran has no last run. Seven fields on a directory row behave this way. Other
+file that never ran has no last run. Several fields on a directory row behave this way. Other
 sections have such fields too, and each document names its own — such as a fill's `timestamp` on
 [trade history](/api/v1/docs/trade-history), `window_end` and the provenance fields on
 [signal](/api/v1/docs/signal), `first_tick_time` · `last_tick_time` and the two error fields on
@@ -76,12 +76,13 @@ before the field existed **may** have a parent whose kind is simply unknown. If 
 distinction, `parent_id` tells you which you have: an id with no kind is the second case.
 
 `run_purpose` is the one exception to "always will": for a run recorded before it, the value is
-filled in when the run index is rebuilt, from the current declaration of its configuration, looked
-up by the configuration's file name — and null before that rebuild and where the configuration can
-no longer be read. `report_contract` has no such source and is null on every
-run older than it. So are the four `origin_` fields of the run list on a run older than the
-header's `origin` block, and an order event's `fee_source` on an event recorded before it — or on
-a fill nothing could be booked for, whose venue reported no fee.
+filled in when the run index is rebuilt, from the current declaration of its configuration. That
+file is looked up by its path in the project; where none is there any more, by its file name, as
+long as every file of that name declares the same. It is null before that rebuild, where the files
+of that name differ, and where one of them cannot be read. `report_contract` has no such source
+and is null on every run older than it. So are the four `origin_` fields of the run list on a run
+older than the header's `origin` block, and an order event's `fee_source` on an event recorded
+before it — or on a fill nothing could be booked for, whose venue reported no fee.
 
 **A few fields answer an older record with a value rather than null.** For example:
 `fill_fees_by_source` on [portfolio](/api/v1/docs/portfolio) reads `{}` on a run recorded before

@@ -23,7 +23,6 @@ from python.framework.logging.bootstrap_logger import get_global_logger
 from python.framework.store.broker_config_freeze import read_frozen_broker_config
 from python.framework.store.entry_members.run_entry_reader import RunEntryReader
 from python.framework.store.run_config_store import RunConfigStore
-from python.framework.types.config_directory_types import ConfigKind
 from python.framework.types.config_types.autotrader_defaults_config_types import OrderGuardDefaults
 from python.framework.types.config_types.backtesting_config_types import (
     DefaultScenarioExecutionConfig,
@@ -60,7 +59,6 @@ from python.framework.utils.config_check_utils import (
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
 from python.framework.utils.file_utils import create_directory
 from python.framework.utils.time_utils import parse_datetime
-from python.framework.validators.config_name_validator import refuse_config_name_conflict
 from python.framework.validators.config_variant_validator import (
     declared_variant_kind,
     refuse_disallowed_blocks,
@@ -239,12 +237,9 @@ class ScenarioConfigLoader:
                 (e.g., "eurusd_3_windows.json")
 
         Returns:
-            Resolved Path, existing or not — refused when its name is also an AutoTrader
-            profile's, because a run records its configuration by file name alone
+            Resolved Path, existing or not
         """
-        path = find_configuration(filename, self._roots) or self.config_path / filename
-        refuse_config_name_conflict(path.name, ConfigKind.SCENARIO_SET)
-        return path
+        return find_configuration(filename, self._roots) or self.config_path / filename
 
     def load_config(self, config_file: str) -> LoadedScenarioConfig:
         """

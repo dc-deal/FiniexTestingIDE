@@ -5,9 +5,8 @@ The walk that finds every file that could be a run configuration — and nothing
 `stat`, and the root it was found under. No file is opened here, nothing is created and nothing is
 logged; the reading happens in the builder, and only for files whose `stat` changed.
 
-The precedence is `user_configs/` over the user algo directories over `configs/`. A file name is the
-identity a run records (`config_snapshot`), so a same-named file lower in that order is SHADOWED —
-listed on the winner, never served as a second row.
+Every file is a candidate of its own, whatever others are called: what tells them apart is their
+configuration name, which holds the folder (`config_name_resolver`, #674).
 """
 
 import os
@@ -30,43 +29,32 @@ _REQUESTS_AT_ONCE = 8
 
 def discover_config_files(app_config: AppConfigManager) -> List[DiscoveredConfigFile]:
     """
-    Every candidate configuration file, one per file name, the precedence winner.
+    Every JSON file under every configuration root.
 
     Args:
         app_config: Supplies the roots
 
     Returns:
-        The winners, each carrying the origins it shadows and those files; sorted by file name
+        One candidate per file, in root order — a file two configured roots both reach is one
     """
-    found: Dict[str, List[DiscoveredConfigFile]] = {}
-    for candidate in discover_all_config_files(app_config):
-        found.setdefault(candidate.path.name, []).append(candidate)
-
-    winners = []
-    rank = {origin: position for position, origin in enumerate(ConfigOrigin)}
-    for name in sorted(found):
-        ranked = sorted(found[name], key=lambda candidate: rank[candidate.origin])
-        winner = ranked[0]
-        winner.shadowed = [candidate.origin for candidate in ranked[1:]]
-        winner.shadowed_files = ranked[1:]
-        winners.append(winner)
-    return winners
+    candidates: Dict[Path, DiscoveredConfigFile] = {}
+    for root, origin in _roots(app_config):
+        for candidate in _walk(root, origin):
+            candidates.setdefault(candidate.path.absolute(), candidate)
+    return list(candidates.values())
 
 
-def discover_all_config_files(app_config: AppConfigManager) -> List[DiscoveredConfigFile]:
+def config_roots(app_config: AppConfigManager) -> List[Path]:
     """
-    Every candidate configuration file under every root — same-named ones included.
+    The folders the walk covers.
 
     Args:
-        app_config: Supplies the roots
+        app_config: Supplies the configured paths
 
     Returns:
-        One candidate per JSON file, in root order
+        The roots, the operator's own first
     """
-    candidates: List[DiscoveredConfigFile] = []
-    for root, origin, keeps_folder in _roots(app_config):
-        candidates.extend(_walk(root, origin, keeps_folder))
-    return candidates
+    return [root for root, _ in _roots(app_config)]
 
 
 def is_user_owned(path: Path) -> bool:
@@ -85,7 +73,7 @@ def is_user_owned(path: Path) -> bool:
     """
     resolved = Path(path).resolve()
     return any(resolved.is_relative_to(root.resolve())
-               for root, origin, _ in _roots(AppConfigManager())
+               for root, origin in _roots(AppConfigManager())
                if origin is not ConfigOrigin.CONFIGS)
 
 
@@ -105,21 +93,7 @@ def profile_homes(app_config: AppConfigManager) -> List[Path]:
             *(Path(directory) for directory in app_config.get_user_algo_dirs())]
 
 
-def location_label(origin: ConfigOrigin, folder: str) -> str:
-    """
-    Where a configuration file lives, as the directory names it — never an operator's own path.
-
-    Args:
-        origin: The root it lives under
-        folder: Its sub-folder inside `configs/`, '' otherwise
-
-    Returns:
-        `configs/backtesting`, `user_algos`, …
-    """
-    return f'{origin.value}/{folder}' if folder else origin.value
-
-
-def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin, bool]]:
+def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin]]:
     """
     The directories the walk covers, each with its origin.
 
@@ -127,17 +101,17 @@ def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin, bool]
         app_config: Supplies the configured paths
 
     Returns:
-        (root, origin, whether its sub-folder is served) per root
+        (root, origin) per root
     """
     roots = [
-        (Path(app_config.get_user_scenario_sets_path()), ConfigOrigin.USER_CONFIGS, False),
-        (Path(app_config.get_user_autotrader_profiles_path()), ConfigOrigin.USER_CONFIGS, False),
+        (Path(app_config.get_user_scenario_sets_path()), ConfigOrigin.USER_CONFIGS),
+        (Path(app_config.get_user_autotrader_profiles_path()), ConfigOrigin.USER_CONFIGS),
     ]
-    roots += [(Path(directory), ConfigOrigin.USER_ALGOS, False)
+    roots += [(Path(directory), ConfigOrigin.USER_ALGOS)
               for directory in app_config.get_user_algo_dirs()]
     roots += [
-        (Path(app_config.get_scenario_sets_path()), ConfigOrigin.CONFIGS, True),
-        (Path(app_config.get_autotrader_profiles_path()), ConfigOrigin.CONFIGS, True),
+        (Path(app_config.get_scenario_sets_path()), ConfigOrigin.CONFIGS),
+        (Path(app_config.get_autotrader_profiles_path()), ConfigOrigin.CONFIGS),
     ]
     return roots
 
@@ -218,14 +192,13 @@ def _stat_of(path: Path) -> Optional[os.stat_result]:
         return None
 
 
-def _walk(root: Path, origin: ConfigOrigin, keeps_folder: bool) -> List[DiscoveredConfigFile]:
+def _walk(root: Path, origin: ConfigOrigin) -> List[DiscoveredConfigFile]:
     """
     The JSON files under one root as candidates, each with its stat.
 
     Args:
         root: The directory to walk; a missing one yields nothing and is never created
         origin: Its origin
-        keeps_folder: Whether the sub-folder of each file is recorded
 
     Returns:
         One candidate per JSON file
@@ -237,8 +210,6 @@ def _walk(root: Path, origin: ConfigOrigin, keeps_folder: bool) -> List[Discover
     for path, stat in zip(paths, stats):
         if stat is None:
             continue
-        relative = path.relative_to(root)
-        folder = relative.parent.as_posix() if keeps_folder and relative.parent.parts else ''
         candidates.append(DiscoveredConfigFile(
-            path=path, origin=origin, folder=folder, mtime=stat.st_mtime, size=stat.st_size))
+            path=path, origin=origin, mtime=stat.st_mtime, size=stat.st_size))
     return candidates

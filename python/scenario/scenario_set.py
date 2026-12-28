@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from python.api.api_contract import API_CONTRACT_VERSION
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.config_name_resolver import configuration_name
 from python.framework.constants.run_layout_constants import (
     BACKTEST_GLOBAL_LOG_NAME,
     BACKTEST_SYSTEM_INFO_LOG_NAME,
@@ -222,6 +223,7 @@ class ScenarioSet:
                 # The SOURCE file, not a copy in the run directory — that copy was retired
                 # once the store began freezing the same content under `config_id`.
                 config_snapshot=Path(self.config_path).name,
+                configuration_name=configuration_name(self.config_path),
                 config_id=config_id,
                 rendered_config_id=rendered_config_id,
                 rendered_config_layers_id=rendered_config_layers_id,

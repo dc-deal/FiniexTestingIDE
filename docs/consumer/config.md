@@ -18,12 +18,13 @@ GET /api/v1/reports/runs/{run_id}/config
 — a configuration names a broker, and what that broker's specifications were is
 [broker](/api/v1/docs/broker).
 
-## Four fields
+## The fields
 
 | Field | Meaning |
 |---|---|
 | `run_id` | the run this configuration was served for |
-| `config_snapshot` | the file name the run's header declared |
+| `configuration_name` | which file it was, by its path in the project; null on a run recorded before contract 77 whose file is not known any more |
+| `config_snapshot` | that file's name alone, as the run's header declared it |
 | `config_id` | the content fingerprint of that configuration |
 | `config` | the configuration itself, parsed |
 
@@ -44,8 +45,8 @@ appears here and on [scenario details](/api/v1/docs/scenario-details) with its r
 [Run summary](/api/v1/docs/run-summary) states the difference as numbers, so the three lists never
 have to be compared by hand.
 
-No local path reaches you. The configuration store's own index row carries the workspace path the
-file was read from, and that row is never served — the content is.
+No path outside the project reaches you. The configuration store's own index row carries where on
+disk the file was read from, and that row is never served — the content is.
 
 ## A sweep's combinations are served their base set
 

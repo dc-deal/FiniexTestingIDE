@@ -8,7 +8,6 @@ API serves.
 
 from typing import List, Optional, Tuple
 
-from python.framework.config_directory.config_directory_discovery import location_label
 from python.framework.types.api.directory_types import (
     DirectoryDetailResponse,
     DirectoryListResponse,
@@ -38,25 +37,25 @@ def render_config_directory(listing: DirectoryListResponse, kind: Optional[Confi
         indent: Left padding
     """
     kinds = [kind] if kind else list(ConfigKind)
-    # The file name is what `show` takes, so it is never cut: the column is as wide as the longest.
-    file_width = max([len('file')] + [len(row.file) for row in listing.rows])
-    rule = '─' * (file_width + 125)
+    # The name is what `show` takes, so it is never cut: the column is as wide as the longest.
+    name_width = max([len('configuration')] + [len(row.configuration_name) for row in listing.rows])
+    rule = '─' * (name_width + 100)
     for shown in kinds:
         rows = [row for row in listing.rows if row.kind == shown]
         print(f'\n{indent}{_KIND_TITLES[shown]} — {len(rows)} file(s)')
         print(f'{indent}{rule}')
-        print(f'{indent}{"file":<{file_width}} {"where":<24} {"scen":>7}  {"symbols":<22} '
+        print(f'{indent}{"configuration":<{name_width}} {"scen":>7}  {"symbols":<22} '
               f'{"runs":>5}  {"last run":<16}  {"net P&L":>16}  {"trades":>6}  outcome')
         print(f'{indent}{rule}')
         for row in rows:
-            _render_row(row, file_width, indent)
+            _render_row(row, name_width, indent)
     unreadable = [row for row in listing.rows if row.status == ConfigReadStatus.UNREADABLE]
     if unreadable:
         print(f'\n{indent}⚠️  UNREADABLE — {len(unreadable)} file(s), shown so an edit in progress '
               f'is not mistaken for a file that is gone')
         print(f'{indent}{rule}')
         for row in unreadable:
-            print(f'{indent}{row.file:<{file_width}} {_where(row):<24} {row.reason}')
+            print(f'{indent}{row.configuration_name:<{name_width}} {row.reason}')
     print()
 
 
@@ -69,7 +68,7 @@ def render_config_directory_entry(detail: DirectoryDetailResponse, indent: str =
         indent: Left padding
     """
     row = detail.row
-    print(f'\n{indent}📄 {row.file}  ({row.kind or "unreadable"}, {_where(row)})')
+    print(f'\n{indent}📄 {row.configuration_name}  ({row.kind or "unreadable"})')
     print(f'{indent}{_RULE}')
     if row.status == ConfigReadStatus.UNREADABLE:
         print(f'{indent}  unreadable: {row.reason}')
@@ -84,9 +83,6 @@ def render_config_directory_entry(detail: DirectoryDetailResponse, indent: str =
         dry_run = {True: 'true', False: 'FALSE — real orders', None: 'broker default'}
         print(f'{indent}  bot:         {row.bot_id or "—"}  ·  adapter {row.adapter_type}  ·  '
               f'dry_run {dry_run[row.dry_run_declared]}')
-    if row.shadowed:
-        print(f'{indent}  shadows:     {", ".join(origin.value for origin in row.shadowed)} — a '
-              f'same-named file there is NOT the one that runs')
     if detail.scenarios:
         print(f'\n{indent}  {"scenario":<34} {"symbol":<9} {"market":<8} {"start":<26} '
               f'{"end / ticks":<26} {"on":<3}')
@@ -116,26 +112,27 @@ def render_config_validation(results: List[ConfigValidationResult], indent: str 
         indent: Left padding
     """
     failed = [result for result in results if not result.ok]
+    name_width = max([50] + [len(result.configuration_name) for result in results])
     print(f'\n{indent}🔎 SCENARIO SETS THROUGH THE LOADER — {len(results) - len(failed)} of '
           f'{len(results)} accepted')
     print(f'{indent}{_RULE}')
     for result in results:
         if result.ok:
-            print(f'{indent}✅ {result.file:<50} {result.scenarios} scenario(s)')
+            print(f'{indent}✅ {result.configuration_name:<{name_width}} {result.scenarios} scenario(s)')
         else:
-            print(f'{indent}❌ {result.file:<50} {result.reason.splitlines()[0][:120]}')
+            print(f'{indent}❌ {result.configuration_name:<{name_width}} {result.reason.splitlines()[0]}')
     print(f'\n{indent}Parameter names are checked later, at the start of a batch — a set '
           f'accepted here can still be refused there.')
     print()
 
 
-def _render_row(row: DirectoryRow, file_width: int, indent: str) -> None:
+def _render_row(row: DirectoryRow, name_width: int, indent: str) -> None:
     """
     One readable row of the list.
 
     Args:
         row: The row
-        file_width: Width of the file column — the longest file name in the listing
+        name_width: Width of the name column — the longest name in the listing
         indent: Left padding
     """
     scenarios = (f'{row.scenarios_enabled}/{row.scenarios_declared}'
@@ -144,7 +141,7 @@ def _render_row(row: DirectoryRow, file_width: int, indent: str) -> None:
     symbols = symbols if len(symbols) <= 22 else symbols[:21] + '…'
     last_run = format_iso_to_the_minute(row.last_run_at)
     net, trades, outcome = _last_run_cells(row.last_run_figures)
-    print(f'{indent}{row.file:<{file_width}} {_where(row)[:24]:<24} {scenarios:>7}  {symbols:<22} '
+    print(f'{indent}{row.configuration_name:<{name_width}} {scenarios:>7}  {symbols:<22} '
           f'{row.run_count:>5}  {last_run:<16}  {net:>16}  {trades:>6}  {outcome}')
 
 
@@ -184,15 +181,3 @@ def _count(value: Optional[int]) -> str:
     """
     return '—' if value is None else str(value)
 
-
-def _where(row: DirectoryRow) -> str:
-    """
-    A row's origin as the operator knows it — the sub-folder too, inside `configs/`.
-
-    Args:
-        row: The row
-
-    Returns:
-        `configs/backtesting`, `user_algos`, …
-    """
-    return location_label(row.origin, row.folder)

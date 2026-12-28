@@ -104,7 +104,8 @@ class StrategyRunnerCli:
         Run the loader over the scenario sets the config directory lists.
 
         Args:
-            files: Only these file names; None validates every scenario set
+            files: Only these, by configuration name or by a file name one file has; None validates
+                every scenario set
         """
         render_config_validation(validate_scenario_sets(files))
 
@@ -141,7 +142,8 @@ def main():
     validate_parser = subparsers.add_parser(
         'validate', help='Run the loader over the scenario sets the config directory lists')
     validate_parser.add_argument(
-        'files', nargs='*', help='Only these file names (default: every scenario set)')
+        'files', nargs='*', help='Only these, by name as config_directory_cli.py list gives it, or by a '
+                                'file name one file has (default: every scenario set)')
 
     # ─────────────────────────────────────────────────────────────────────────
     # Parse and execute

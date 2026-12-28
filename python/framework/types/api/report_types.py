@@ -1341,6 +1341,10 @@ class RunHeader(BaseModel):
             differently can only guess. None on a standalone run — and also on a run written
             before this field existed, which is why nothing refuses the pair
         config_snapshot: File name of the config this run was commissioned with
+        configuration_name: Which file that was (#674): its path below the data home or the
+            project root, the file name alone for a file outside both. File names repeat, so this
+            is what a run is matched to its configuration by. None on a run recorded before the
+            field existed
         config_id: The registered identity of that configuration (#538) — SHA256 over its
             normalised content, so two runs naming the same id were given the same file and a
             changed file mints a new one. Empty on a run that started before the store existed,
@@ -1410,6 +1414,7 @@ class RunHeader(BaseModel):
     parent_id: Optional[str] = None
     parent_kind: Optional[ParentKind] = None
     config_snapshot: str = ''
+    configuration_name: Optional[str] = None
     config_id: str = ''
     rendered_config_id: str = ''
     rendered_config_layers_id: Optional[str] = None
@@ -1456,6 +1461,8 @@ class RunConfigSnapshot(BaseModel):
     # snapshot nothing can resolve. That case is a 404 naming the snapshot, never a 404 naming
     # the run.
     config_snapshot: str
+    # Which file that was, as the run list names it; None where it is not known.
+    configuration_name: Optional[str] = None
     # The content fingerprint the run-config store minted (#538). Served so a consumer can
     # assert the bytes it received are the ones the index attributes to this run, rather than
     # trusting the join. Empty for a run that predates the store.
@@ -1551,6 +1558,10 @@ class RunInfo(BaseModel):
     app_version: str = ''
     git_commit: Optional[str] = None
     config_snapshot: str = ''
+    # Which file that was: its path below the data home or the project root (#674). For a run older
+    # than the field the index takes it from the run-config store; None where that names no file of
+    # the project, so the run belongs to no row of the configuration directory.
+    configuration_name: Optional[str] = None
     # Whether the run was COMMISSIONED to report. Read it together with `artifacts`: empty +
     # 'expected' means the run is still going or died before reporting, empty + 'none' means
     # it was never meant to. Without the pair a crashed run looks like a deliberately silent

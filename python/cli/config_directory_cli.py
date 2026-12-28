@@ -21,12 +21,16 @@ import sys
 
 from python.framework.config_directory.config_directory import ConfigDirectory
 from python.framework.config_directory.config_layer_listing import config_layer_listing
+from python.framework.exceptions.config_name_errors import AmbiguousConfigNameError
 from python.framework.reporting.console.config_directory_summary import (
     render_config_directory,
     render_config_directory_entry,
 )
 from python.framework.reporting.console.config_layer_display import print_config_layer_listing
 from python.framework.types.config_directory_types import ConfigKind
+
+# How the commands about one file take it
+_FILE_HELP = 'Its name as the list gives it, or its file name where only one file has it'
 
 
 class ConfigDirectoryCli:
@@ -51,12 +55,17 @@ class ConfigDirectoryCli:
         One configuration file.
 
         Args:
-            file: The file name, as the list names it
+            file: Its name as the list gives it, or its file name where one file has it
 
         Returns:
-            Exit code — 1 when the directory lists no such file
+            Exit code — 1 when the directory lists no such file, or several fit
         """
-        detail = self._directory.detail(file)
+        try:
+            name = self._directory.name_of(file)
+        except AmbiguousConfigNameError as error:
+            print(f'❌ {error}')
+            return 1
+        detail = self._directory.detail(name) if name else None
         if detail is None:
             print(f"❌ No configuration file '{file}' in the directory")
             return 1
@@ -68,7 +77,7 @@ class ConfigDirectoryCli:
         Every value of one configuration file with the layer that set it, without a run (#674).
 
         Args:
-            file: The file name, as the list names it
+            file: Its name as the list gives it, or its file name where one file has it
             scenario: For a scenario set, the one scenario to list; None for all
 
         Returns:
@@ -98,11 +107,11 @@ def main():
                              help='Walk the configuration roots now')
 
     show_parser = subparsers.add_parser('show', help='One configuration file in detail')
-    show_parser.add_argument('file', help='The file name, as the list names it')
+    show_parser.add_argument('file', help=_FILE_HELP)
 
     layers_parser = subparsers.add_parser(
         'layers', help='Every value of one configuration file and the layer that set it, without a run')
-    layers_parser.add_argument('file', help='The file name, as the list names it')
+    layers_parser.add_argument('file', help=_FILE_HELP)
     layers_parser.add_argument('--scenario', default=None, help='For a scenario set, one scenario only')
 
     args = parser.parse_args()

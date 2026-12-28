@@ -134,6 +134,10 @@ a name of its own, or name it by its path.
 
 An AutoTrader profile is always given by its path.
 
+The full name is also what a run records (`configuration_name` in its header) and what the
+[config directory](consumer/directory.md) lists a file under, so a run of the copy is never counted as
+a run of the shipped file.
+
 Don't mix this with System A. A partial credentials file under `user_configs/credentials/` would not merge against the base file — it would simply be the new full credentials file.
 
 ---

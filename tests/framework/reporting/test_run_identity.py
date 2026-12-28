@@ -16,6 +16,8 @@ Three things replaced it, and this suite pins each:
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from python.framework.constants.run_layout_constants import (
     IO_SUBDIR,
     RUN_HEADER_ARTIFACT,
@@ -52,6 +54,10 @@ def _header(run_id: str, run_type: str = RUN_TYPE_SIMULATION, parent: str = None
                      run_name='my_set', parent_id=parent, parent_kind=parent_kind,
                      config_snapshot='scenario_config.json',
                      app_version='1.4.0', git_commit='abc1234')
+
+
+# The project's name of the file `_header` calls `scenario_config.json`
+_NAME = 'configs/scenario_sets/scenario_config.json'
 
 
 class TestTheIdIsDistinctAndStillReadable:
@@ -367,7 +373,9 @@ class TestTheRunSaysWhatItIsFor:
         run_dir = roots.simulation / 'my_set' / older.run_id
         write_run_header(older, run_dir)
         index = RunIndex(tmp_path / 'index.parquet', roots,
-                         declared_purposes=lambda: {'scenario_config.json': RunPurpose.FIXTURE})
+                         declared_purposes=lambda: {_NAME: RunPurpose.FIXTURE},
+                         registered_names=lambda: {
+                             (older.config_id, 'scenario_config.json'): _NAME})
 
         index.rebuild()
 
@@ -376,6 +384,32 @@ class TestTheRunSaysWhatItIsFor:
             'the contract has no source to be derived from and stays unknown'
         assert read_run_header(run_dir / RUN_HEADER_ARTIFACT).run_purpose is None, \
             'the record was rewritten — the derivation belongs to the index alone'
+
+    @pytest.mark.parametrize('declared, expected', [
+        ({'configs/moved/scenario_config.json': RunPurpose.FIXTURE}, RunPurpose.FIXTURE),
+        ({'configs/a/scenario_config.json': RunPurpose.FIXTURE,
+          'configs/b/scenario_config.json': RunPurpose.FIXTURE}, RunPurpose.FIXTURE),
+        ({'configs/a/scenario_config.json': RunPurpose.FIXTURE,
+          'configs/b/scenario_config.json': RunPurpose.REGULAR}, None),
+        ({'scenario_config.json': RunPurpose.REGULAR,
+          'configs/b/scenario_config.json': RunPurpose.FIXTURE}, None),
+        ({_NAME: None, 'configs/b/scenario_config.json': RunPurpose.FIXTURE}, None),
+        ({'configs/a/scenario_config.json': None,
+          'configs/b/scenario_config.json': RunPurpose.FIXTURE}, None),
+    ], ids=['moved', 'two that agree', 'two that differ', 'one outside the project differs',
+            'its own file cannot be read', 'one of them cannot be read'])
+    def test_an_older_run_whose_file_moved_takes_what_every_file_of_its_name_says(
+            self, tmp_path, declared, expected):
+        roots = _run_tree(tmp_path)
+        older = _header('20260830_132034_aaaaaaaa')
+        write_run_header(older, roots.simulation / 'my_set' / older.run_id)
+        index = RunIndex(tmp_path / 'index.parquet', roots, declared_purposes=lambda: declared,
+                         registered_names=lambda: {
+                             (older.config_id, 'scenario_config.json'): _NAME})
+
+        index.rebuild()
+
+        assert index.list_runs()[0].run_purpose is expected
 
     def test_an_older_run_whose_configuration_is_gone_reads_as_unknown(self, tmp_path):
         roots = _run_tree(tmp_path)
@@ -391,10 +425,10 @@ class TestTheRunSaysWhatItIsFor:
         """The declaration fills a gap; it never overrides what the run recorded at its start."""
         roots = _run_tree(tmp_path)
         header = _header('20260830_132034_aaaaaaaa').model_copy(
-            update={'run_purpose': RunPurpose.REGULAR})
+            update={'run_purpose': RunPurpose.REGULAR, 'configuration_name': _NAME})
         write_run_header(header, roots.simulation / 'my_set' / header.run_id)
         index = RunIndex(tmp_path / 'index.parquet', roots,
-                         declared_purposes=lambda: {'scenario_config.json': RunPurpose.FIXTURE})
+                         declared_purposes=lambda: {_NAME: RunPurpose.FIXTURE})
 
         index.rebuild()
 
@@ -407,3 +441,53 @@ class TestTheRunSaysWhatItIsFor:
 
         row = index.list_runs()[0]
         assert (row.run_purpose, row.report_contract) == (None, None)
+
+
+class TestTheRunSaysWhichFileItStartedFrom:
+    """
+    #674: a run names its configuration by its path in the project. A run recorded before the field
+    is given its name by the run-config store, which saw the file — in the index only.
+    """
+
+    @staticmethod
+    def _rebuilt(tmp_path, header: RunHeader, registered: dict):
+        """The one row a rebuild writes for a header, given what the run-config store knows."""
+        roots = _run_tree(tmp_path)
+        write_run_header(header, roots.simulation / 'my_set' / header.run_id)
+        index = RunIndex(tmp_path / 'index.parquet', roots, registered_names=lambda: registered)
+        index.rebuild()
+        return index.list_runs()[0]
+
+    def test_the_name_survives_the_index_and_its_rebuild(self, tmp_path):
+        roots = _run_tree(tmp_path)
+        index = RunIndex(tmp_path / 'index.parquet', roots)
+        header = _header('20260830_132035_bbbbbbbb').model_copy(
+            update={'configuration_name': _NAME})
+        index.register_run(header, roots.simulation / 'my_set' / header.run_id)
+
+        for rows in (index.list_runs(), (index.rebuild(), index.list_runs())[1]):
+            assert rows[0].configuration_name == _NAME
+
+    def test_an_older_run_is_named_by_the_registered_content_and_file_name(self, tmp_path):
+        older = _header('20260830_132034_aaaaaaaa').model_copy(update={'config_id': 'c1'})
+
+        row = self._rebuilt(tmp_path, older, {('c1', 'scenario_config.json'): _NAME})
+
+        assert row.configuration_name == _NAME
+
+    def test_a_copy_registered_under_another_file_name_does_not_name_it(self, tmp_path):
+        """One content may have been two files; the store names the one registered last."""
+        older = _header('20260830_132034_aaaaaaaa').model_copy(update={'config_id': 'c1'})
+
+        row = self._rebuilt(tmp_path, older, {('c1', 'a_copy.json'): 'configs/a_copy.json'})
+
+        assert row.configuration_name is None
+
+    def test_a_recorded_name_is_never_replaced(self, tmp_path):
+        header = _header('20260830_132034_aaaaaaaa').model_copy(
+            update={'config_id': 'c1', 'configuration_name': _NAME})
+
+        row = self._rebuilt(tmp_path, header, {
+            ('c1', 'scenario_config.json'): 'user_configs/scenario_sets/scenario_config.json'})
+
+        assert row.configuration_name == _NAME

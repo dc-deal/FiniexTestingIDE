@@ -43,15 +43,20 @@ class RunConfigCli:
 
     def cmd_history(self, source_name: str) -> int:
         """
-        Print the versions one source file has had.
+        Print the versions a configuration file has had, one table per file of that name.
 
         Args:
-            source_name: The config file name
+            source_name: Its configuration name, or a file name
 
         Returns:
-            Process exit code
+            Process exit code — 1 when nothing is registered under the name
         """
-        render_run_config_history(self._store.history(source_name))
+        histories = self._store.history(source_name)
+        if not histories:
+            print(f'No version is registered under {source_name!r}')
+            return 1
+        for history in histories:
+            render_run_config_history(history)
         return 0
 
     def cmd_show(self, config_id: str) -> int:
@@ -104,8 +109,10 @@ def main() -> int:
     subparsers.add_parser('list', help='Every registered configuration version')
 
     history_parser = subparsers.add_parser(
-        'history', help='The versions one source file has had')
-    history_parser.add_argument('source_name', help='Config file name, e.g. my_set.json')
+        'history', help='The versions a configuration file has had')
+    history_parser.add_argument(
+        'source_name', help='Its path in the project, e.g. configs/scenario_sets/my_set.json, or its '
+                            'file name — every file of that name is then shown')
 
     show_parser = subparsers.add_parser('show', help='One version in full')
     show_parser.add_argument('config_id', help='Content id, or its leading characters')

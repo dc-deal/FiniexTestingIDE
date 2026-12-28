@@ -143,7 +143,13 @@ Only a walk over the surface tells them apart, which is why `assert_no_identity_
 runs in the suite.
 
 **A grant names a thing, not a route:** `<surface>:<name>`, where the surface is the router and the
-name is the route's first path parameter. So `bars:kraken_spot` is one venue's bar data. Report
+name is the route's first path parameter. So `bars:kraken_spot` is one venue's bar data. One route
+names its thing by a query parameter: a configuration's name is a path
+(`/directory/entry?configuration_name=configs/scenario_sets/my_set.json`), and a slash inside a path
+segment does not survive every proxy. The shared package reads path parameters only and holds such a
+route to the surface alone, so the route checks the name itself, before it looks the file up
+(`python/api/item_grant.py`), against the same registry and in the same words. The suite's walk cannot
+see it either; its refusals are named by hand (`TestAGrantOnOneConfiguration`). Report
 routes are addressed by a generated run id nobody would write into a token, so `reports:*` is the
 realistic grant there — the model degrades to surface level by design.
 
@@ -152,7 +158,7 @@ realistic grant there — the model degrades to surface level by design.
 | `brokers` | `broker_router` | `brokers:*` |
 | `bars` | `bars_router` | `bars:kraken_spot`, `bars:mt5` |
 | `deployments` | `deployments_router` | `deployments:*`, `deployments:deploy_20260918_091413_a1b2c3d4` |
-| `directory` | `directory_router` | `directory:*` — it names the operator's own configuration files |
+| `directory` | `directory_router` | `directory:*`, `directory:configs/scenario_sets/my_set.json` — it names the operator's own configuration files, folders included |
 | `docs` | `docs_router` | `docs:*` — the documents are one set, and a grant per document would name files rather than data |
 | `machine` | `machine_router` | `machine:*` — the machine's load and what runs on it; neither route has a path parameter |
 | `reports` | `reports_router` | `reports:*` |
@@ -180,7 +186,8 @@ hole.** Measured 2026-09-13 against a token holding only `bars:*` and `brokers:*
 `/api/v1/reports/runs` answered 200 with the full run index, naming every AutoTrader session, and
 `/api/v1/sweeps` answered 200 — while every identity route beside them was correctly refused. The
 package closes it with a floor: a collection route requires **at least one** grant on its router's
-surface, and a caller entitled to part of a list still reaches the handler, which filters it.
+surface, and a caller entitled to part of a list still reaches the handler, which filters it. The
+directory's list does (`permitted_names`); the other lists still serve every row (#614).
 
 **The walk cannot see this.** It calls routes whose path contains a parameter, so a collection route
 gives it nothing to call. Those refusals are named by hand in the suite, and a new collection route

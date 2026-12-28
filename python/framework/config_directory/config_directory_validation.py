@@ -10,9 +10,10 @@ Parameter-schema validation is still not part of it: that runs at the start of a
 the resolved components, and is where a stale parameter name surfaces.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Set, Tuple
 
 from python.framework.config_directory.config_directory import ConfigDirectory
+from python.framework.exceptions.config_name_errors import AmbiguousConfigNameError
 from python.framework.types.config_directory_types import (
     ConfigKind,
     ConfigReadStatus,
@@ -26,29 +27,63 @@ def validate_scenario_sets(files: Optional[List[str]] = None) -> List[ConfigVali
     Run the loader over the directory's scenario sets.
 
     Args:
-        files: Only these file names; None validates every scenario set the directory lists
+        files: Only these — a configuration name each, or a file name where one file has it; None
+            validates every scenario set the directory lists
 
     Returns:
         One result per file, in the directory's order; an unreadable file is a failed result
-        with its read error, never an exception
+        with its read error, never an exception. So is a name asked for that no file or several
+        files have, and those come first
     """
     directory = ConfigDirectory()
-    rows = [row for row in directory.list_configs(refresh=True).rows
+    listed = directory.list_configs(refresh=True).rows
+    names, results = (None, []) if files is None else _names_of(directory, files)
+    rows = [row for row in listed
             if row.kind in (ConfigKind.SCENARIO_SET, None)
-            and (files is None or row.file in files)]
+            and (names is None or row.configuration_name in names)]
     loader = ScenarioConfigLoader()
-    results = []
     for row in rows:
         if row.status == ConfigReadStatus.UNREADABLE:
-            results.append(ConfigValidationResult(file=row.file, ok=False, reason=row.reason))
+            results.append(ConfigValidationResult(
+                configuration_name=row.configuration_name, ok=False, reason=row.reason))
             continue
         try:
-            loaded = loader.load_config(str(directory.path_of(row.file)))
+            loaded = loader.load_config(str(directory.path_of(row.configuration_name)))
         except (ValueError, KeyError, TypeError, OSError) as error:
             # A configuration the loader refuses is the finding (§33); anything else is a defect
             # in the loader and propagates.
-            results.append(ConfigValidationResult(file=row.file, ok=False, reason=str(error)))
+            results.append(ConfigValidationResult(
+                configuration_name=row.configuration_name, ok=False, reason=str(error)))
             continue
         results.append(ConfigValidationResult(
-            file=row.file, ok=True, scenarios=len(loaded.scenarios)))
+            configuration_name=row.configuration_name, ok=True, scenarios=len(loaded.scenarios)))
     return results
+
+
+def _names_of(directory: ConfigDirectory,
+              files: List[str]) -> Tuple[Set[str], List[ConfigValidationResult]]:
+    """
+    The configurations asked for, and a failed result for each request that names none.
+
+    Args:
+        directory: The directory that knows the names
+        files: What was asked for
+
+    Returns:
+        (their configuration names, the refusals)
+    """
+    names: Set[str] = set()
+    refused = []
+    for file in files:
+        try:
+            name = directory.name_of(file)
+        except AmbiguousConfigNameError as error:
+            refused.append(ConfigValidationResult(
+                configuration_name=file, ok=False, reason=str(error)))
+            continue
+        if name is None:
+            refused.append(ConfigValidationResult(
+                configuration_name=file, ok=False, reason='no configuration file has this name'))
+        else:
+            names.add(name)
+    return names, refused

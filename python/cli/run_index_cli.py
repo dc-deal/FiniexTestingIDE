@@ -40,6 +40,7 @@ from python.framework.reporting.store.run_completion_audit import (
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.reporting.store.run_results_ledger import RunResultsLedger
 from python.framework.reporting.store.run_tree_pruner import RunTreePruner
+from python.framework.store.run_config_store import registered_configuration_names
 from python.framework.types.api.report_types import ParentKind
 from python.framework.types.run_prune_types import PruneCandidate, PruneSelectors
 from python.framework.utils.time_utils import parse_age_duration
@@ -52,7 +53,8 @@ class RunIndexCli:
         """Initialize CLI with paths from AppConfigManager."""
         self._file_logging = AppConfigManager().get_file_logging_config_object()
         self._index = RunIndex(self._file_logging.run_index, self._file_logging.run_logs,
-                               declared_purposes=declared_run_purposes)
+                               declared_purposes=declared_run_purposes,
+                               registered_names=registered_configuration_names)
 
     def cmd_rebuild(self) -> int:
         """

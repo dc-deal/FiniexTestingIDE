@@ -15,6 +15,7 @@ import pytest
 
 from python.cli.config_directory_cli import ConfigDirectoryCli
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.data_home import DATA_HOME_ENV
 from python.framework.config_directory.config_directory import (
     ConfigDirectory,
     clear_config_directory_memo,
@@ -23,7 +24,6 @@ from python.framework.config_directory.config_layer_listing import config_layer_
 from python.framework.reporting.console.config_layer_display import config_layer_listing_lines
 from python.framework.types.config_types.config_layer_types import ConfigLayer
 from python.framework.types.config_types.robustness_config_types import RobustnessConfig
-from python.framework.validators.config_name_validator import clear_config_name_memo
 from python.scenario.rendered_scenario_set_builder import (
     render_scenario_set,
     render_scenario_set_layers,
@@ -68,10 +68,10 @@ class _Roots:
 
 
 @pytest.fixture
-def directory(tmp_path):
+def directory(tmp_path, monkeypatch):
     """A directory over a tmp tree holding copies of two shipped sets and a shipped profile."""
+    monkeypatch.setenv(DATA_HOME_ENV, str(tmp_path))
     clear_config_directory_memo()
-    clear_config_name_memo()
     sets = tmp_path / 'configs' / 'scenario_sets'
     profiles = tmp_path / 'configs' / 'autotrader_profiles'
     sets.mkdir(parents=True)
@@ -81,7 +81,6 @@ def directory(tmp_path):
     shutil.copy(next((_ROOT / 'configs' / 'autotrader_profiles').rglob(_PROFILE)), profiles / _PROFILE)
     yield ConfigDirectory(_Roots(tmp_path))
     clear_config_directory_memo()
-    clear_config_name_memo()
 
 
 class TestEveryValueWithItsLayer:
@@ -99,7 +98,7 @@ class TestEveryValueWithItsLayer:
 
     def test_every_value_the_run_would_record_has_its_line(self, directory):
         # The rows are the layer map a run of the file freezes (#674-E), one per value
-        path = directory.path_of(_SET)
+        path = directory.path_of(f'configs/scenario_sets/{_SET}')
         loaded = ScenarioConfigLoader().load_config(str(path))
         document = render_scenario_set(loaded.scenarios, loaded.run_purpose, loaded.features_beyond_venue,
                                        loaded.robustness or RobustnessConfig(), AppConfigManager(),
@@ -169,7 +168,7 @@ class TestTheCommand:
         monkeypatch.setattr('python.cli.config_directory_cli.ConfigDirectory', lambda: directory)
 
         assert ConfigDirectoryCli().cmd_layers(_PROFILE) == 0
-        assert f'🧾 {_PROFILE}' in capsys.readouterr().out
+        assert f'🧾 configs/autotrader_profiles/{_PROFILE}' in capsys.readouterr().out
 
     def test_a_file_the_directory_cannot_read_exits_1_with_its_reason(self, directory, capsys, monkeypatch,
                                                                       tmp_path):
@@ -178,7 +177,7 @@ class TestTheCommand:
         monkeypatch.setattr('python.cli.config_directory_cli.ConfigDirectory', lambda: directory)
 
         assert ConfigDirectoryCli().cmd_layers('broken.json') == 1
-        assert "'broken.json' cannot be read" in capsys.readouterr().out
+        assert "'configs/scenario_sets/broken.json' cannot be read" in capsys.readouterr().out
 
     def test_a_defect_is_not_turned_into_a_refusal(self, directory, monkeypatch):
         # Only the listing's and the loader's refusals (ValueErrors) end as exit 1; a fault in the

@@ -25,10 +25,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.data_home import DATA_HOME_ENV
 from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.factory.broker_config_factory import BrokerConfigFactory
 from python.framework.store.broker_config_freeze import freeze_broker_config
-from python.framework.store.run_config_store import RunConfigStore
+from python.framework.store import run_config_store as run_config_store_module
+from python.framework.store.run_config_store import (
+    RunConfigStore,
+    registered_configuration_names,
+)
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.utils.config_fingerprint_utils import to_plain
 
@@ -100,7 +105,7 @@ class TestTheIdentityIsTheContent:
         _write(source, changed)
         store.register(source, RunConfigKind.SCENARIO_SET)
 
-        assert len(store.history('my_set.json').versions) == 2
+        assert [len(history.versions) for history in store.history('my_set.json')] == [2]
 
     def test_the_first_seen_date_of_a_known_version_does_not_move(self, store, source):
         """It is the date the HISTORY reads; re-registering an unchanged file must not touch it."""
@@ -271,7 +276,7 @@ class TestAVariantIsRegisteredWithItsBase:
 
         assert after.config_id != before.config_id
         assert after.param_hash != before.param_hash
-        assert [v.config_id for v in store.history('my_set_rejecting.json').versions] == [
+        assert [v.config_id for v in store.history('my_set_rejecting.json')[0].versions] == [
             before.config_id, after.config_id]
 
     def test_its_hashes_are_its_bases(self, store, source, variant):
@@ -295,6 +300,71 @@ class TestARunIsCountedAgainstItsConfiguration:
 
     def test_an_unknown_id_is_ignored_rather_than_raising(self, store):
         store.note_run('not_a_registered_id')
+
+
+class TestAVersionKnowsWhichFileItCameFrom:
+    """
+    #674: file names repeat, so a version records its file by its path in the project. Two files of
+    one name then have two histories, and a run recorded by file name alone can still be named.
+    """
+
+    @pytest.fixture
+    def twins(self, store, tmp_path, monkeypatch):
+        """Two files of one name and different content, both registered."""
+        monkeypatch.setenv(DATA_HOME_ENV, str(tmp_path))
+        entries = {}
+        for folder, symbol in (('production', 'BTCUSD'), ('mock', 'ETHUSD')):
+            path = tmp_path / 'configs' / folder / 'my_bot.json'
+            path.parent.mkdir(parents=True)
+            _write(path, {'strategy_config': {}, 'symbol': symbol})
+            entries[folder] = store.register(path, RunConfigKind.AUTOTRADER_PROFILE)
+        return entries
+
+    def test_the_path_asks_for_one_file_and_the_file_name_for_both(self, store, twins):
+        def ids(name):
+            return [version.config_id for version in store.get_index().versions_of(name)]
+
+        assert twins['mock'].configuration_name == 'configs/mock/my_bot.json'
+        assert ids('configs/mock/my_bot.json') == [twins['mock'].config_id]
+        assert ids('my_bot.json') == [twins['production'].config_id, twins['mock'].config_id]
+        assert [(h.source_name, len(h.versions)) for h in store.history('my_bot.json')] == [
+            ('configs/production/my_bot.json', 1), ('configs/mock/my_bot.json', 1)], \
+            'a version was compared with one of another file'
+
+    def test_a_kind_this_code_does_not_know_stops_no_other_name(self, store, twins):
+        """An index a newer version wrote into is still asked by name."""
+        index = store.get_index()
+        frame = index.read()
+        frame.loc[frame['config_id'] == twins['mock'].config_id, ['kind', 'source_name']] = [
+            'a_later_kind', 'later.json']
+        frame.to_parquet(index.get_path())
+
+        assert len(index.versions_of('configs/production/my_bot.json')) == 1
+
+    def test_a_row_written_before_the_field_is_read_from_its_path(self, store, twins, monkeypatch):
+        index = store.get_index()
+        index.read().drop(columns='configuration_name').to_parquet(index.get_path())
+        monkeypatch.setattr(run_config_store_module, 'AppConfigManager', lambda: MagicMock(
+            get_run_configs_path=lambda: str(index.get_path().parent)))
+
+        assert [v.config_id for v in index.versions_of('configs/mock/my_bot.json')] == [
+            twins['mock'].config_id]
+        assert registered_configuration_names() == {
+            (twins[folder].config_id, 'my_bot.json'): f'configs/{folder}/my_bot.json'
+            for folder in twins}
+
+    def test_a_file_outside_the_project_and_a_document_name_no_file(
+            self, store, tmp_path_factory, monkeypatch):
+        outside = _write(tmp_path_factory.mktemp('outside') / 'my_set.json', _BASE)
+        store.register(outside, RunConfigKind.SCENARIO_SET)
+        store.register_document({'kind': 'x'}, RunConfigKind.BROKER_CONFIG)
+        index = store.get_index()
+        monkeypatch.setattr(run_config_store_module, 'AppConfigManager', lambda: MagicMock(
+            get_run_configs_path=lambda: str(index.get_path().parent)))
+
+        assert registered_configuration_names() == {}
+        index.read().drop(columns='configuration_name').to_parquet(index.get_path())
+        assert registered_configuration_names() == {}, 'a row older than the field answers the same'
 
 
 class TestADocumentWithoutAFileIsFrozenByContent:
@@ -331,7 +401,7 @@ class TestADocumentWithoutAFileIsFrozenByContent:
         rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)
 
         assert (rendered.source_name, rendered.source_path) == ('', '')
-        assert [v.config_id for v in store.history('bot.json').versions] == [source.config_id]
+        assert [v.config_id for v in store.history('bot.json')[0].versions] == [source.config_id]
 
     def test_a_source_kind_is_refused_from_content(self, store):
         with pytest.raises(ValueError, match='registered from its file'):

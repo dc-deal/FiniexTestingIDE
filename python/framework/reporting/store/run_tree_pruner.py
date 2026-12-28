@@ -34,6 +34,7 @@ from python.framework.store.entry_members.run_entry_members import (
     RUN_ENTRY_SUBDIRS,
     run_member_path,
 )
+from python.framework.store.run_config_store import registered_configuration_names
 from python.framework.types.api.report_types import RunInfo, RunReporting
 from python.framework.types.config_types.file_logging_config_types import RunLogPaths
 from python.framework.types.run_prune_types import (
@@ -96,7 +97,8 @@ class RunTreePruner:
         # isolated tree and is rebuilt from its headers alone.
         self._index = RunIndex(
             index_path, self._roots,
-            declared_purposes=None if run_index_path else declared_run_purposes)
+            declared_purposes=None if run_index_path else declared_run_purposes,
+            registered_names=None if run_index_path else registered_configuration_names)
         # The fixture catalog's record lives beside the index it describes runs of (#576).
         self._fixture_record = FixtureProductionStore(index_path.parent / PRODUCTION_RECORD_FILE,
                                                       declared_entries=set(entry_ids()))

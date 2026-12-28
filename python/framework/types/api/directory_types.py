@@ -18,12 +18,11 @@ from python.framework.types.config_directory_types import (
 )
 from python.framework.types.run_purpose_types import RunPurpose
 
-# What makes one directory row unique (§49): the FILE NAME, across every root and both kinds.
-# A name is how a configuration is addressed everywhere — the run's `config_snapshot`, the
-# scenario-set resolver, the run-config store's `source_name` — so the walk resolves each name
-# once, by precedence, before it knows what the file holds. `kind` is an attribute of the row,
+# What makes one directory row unique: which FILE it is, by its path below the data home or the
+# project root — the name a run records under `configuration_name`. The file name alone does not:
+# a real-money profile and its rehearsal may share it (#674). `kind` is an attribute of the row,
 # and it is None on an unreadable one.
-DIRECTORY_ROW_KEY = ['file']
+DIRECTORY_ROW_KEY = ['configuration_name']
 
 
 class DirectoryRow(BaseModel):
@@ -32,12 +31,12 @@ class DirectoryRow(BaseModel):
 
     Args:
         kind: Which pipeline it starts; None when the file could not be read
-        file: The file name — the identity a run records in its `config_snapshot`
+        configuration_name: Which file it is — its path below the data home or the project root,
+            the last segment being the file name. A file outside both has no slash in its name,
+            and its folder is not served
         origin: The root it lives under
-        folder: Its sub-folder inside `configs/` ('' otherwise — the operator's own layout is not
-            served)
-        status: `readable` or `unreadable` (it does not parse, or its name is also a
-            configuration of the other kind); never a validation verdict
+        status: `readable` or `unreadable` (it does not parse, or it lies outside the project and
+            shares its name with another file there); never a validation verdict
         reason: Why it is unreadable, '' otherwise
         name: The scenario set's `scenario_set_name`, or the profile's `profile_name`
         modified_at: When the file last changed, ISO-8601 UTC — a file being edited shows here
@@ -68,13 +67,10 @@ class DirectoryRow(BaseModel):
         last_run_figures: What that newest run DID, as the run-results ledger recorded it — the
             same figures the run list carries; None when there is no run or the ledger holds
             nothing for it
-        shadowed: Origins of same-named files this one wins over — why an edit elsewhere does not
-            take effect
     """
     kind: Optional[ConfigKind] = None
-    file: str
+    configuration_name: str
     origin: ConfigOrigin
-    folder: str = ''
     status: ConfigReadStatus
     reason: str = ''
     name: str = ''
@@ -95,7 +91,6 @@ class DirectoryRow(BaseModel):
     last_run_at: str = ''
     last_run_id: str = ''
     last_run_figures: Optional[RunListFigures] = None
-    shadowed: List[ConfigOrigin] = []
 
 
 class DirectoryScenario(BaseModel):

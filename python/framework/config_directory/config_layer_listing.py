@@ -44,35 +44,41 @@ def config_layer_listing(directory: ConfigDirectory, file: str, scenario: Option
 
     Args:
         directory: The configuration directory
-        file: The file name, as the directory lists it
+        file: Its configuration name, or its file name where one file has it
         scenario: For a scenario set, the one scenario to list; None for all
 
     Returns:
         The listing; a ConfigLayerListingRefusedError names a file the directory does not list or
-        cannot read, and a scenario the set does not hold
+        cannot read, and a scenario the set does not hold, an AmbiguousConfigNameError the files a
+        file name fits
     """
     rows = directory.list_configs().rows
-    row = next((candidate for candidate in rows if candidate.file == file), None)
+    name = directory.name_of(file)
+    row = next((candidate for candidate in rows if candidate.configuration_name == name), None)
     if row is None:
-        close = difflib.get_close_matches(file, [candidate.file for candidate in rows], n=3)
+        # Compared as it was typed: a file name against file names, a path against whole names
+        called = {candidate.configuration_name if '/' in file
+                  else Path(candidate.configuration_name).name: candidate.configuration_name
+                  for candidate in rows}
+        close = [called[match] for match in difflib.get_close_matches(file, called, n=3)]
         hint = f" — did you mean {', '.join(close)}?" if close else ' — `list` names them'
         raise ConfigLayerListingRefusedError(f"No configuration file '{file}' in the directory{hint}")
     if row.status != ConfigReadStatus.READABLE:
-        raise ConfigLayerListingRefusedError(f"'{file}' cannot be read: {row.reason}")
-    path = directory.path_of(file)
+        raise ConfigLayerListingRefusedError(f"'{name}' cannot be read: {row.reason}")
+    path = directory.path_of(name)
     if row.kind == ConfigKind.SCENARIO_SET:
-        return _scenario_set_listing(file, path, scenario)
+        return _scenario_set_listing(name, path, scenario)
     if scenario is not None:
-        raise ConfigLayerListingRefusedError(f"'{file}' is an AutoTrader profile — only a scenario set has scenarios")
-    return _profile_listing(file, path)
+        raise ConfigLayerListingRefusedError(f"'{name}' is an AutoTrader profile — only a scenario set has scenarios")
+    return _profile_listing(name, path)
 
 
-def _scenario_set_listing(file: str, path: Path, scenario: Optional[str]) -> ConfigLayerListing:
+def _scenario_set_listing(name: str, path: Path, scenario: Optional[str]) -> ConfigLayerListing:
     """
     A scenario set's listing.
 
     Args:
-        file: The file name
+        name: Its configuration name
         path: Where it lives
         scenario: The one scenario to list; None for all
 
@@ -80,9 +86,9 @@ def _scenario_set_listing(file: str, path: Path, scenario: Optional[str]) -> Con
         Its listing
     """
     loaded = ScenarioConfigLoader().load_config(str(path))
-    names = [candidate.name for candidate in loaded.scenarios]
-    if scenario is not None and scenario not in names:
-        raise ConfigLayerListingRefusedError(f"'{file}' holds no scenario '{scenario}' — it holds {', '.join(names)}")
+    scenarios = [candidate.name for candidate in loaded.scenarios]
+    if scenario is not None and scenario not in scenarios:
+        raise ConfigLayerListingRefusedError(f"'{name}' holds no scenario '{scenario}' — it holds {', '.join(scenarios)}")
     document = render_scenario_set(loaded.scenarios, loaded.run_purpose, loaded.features_beyond_venue,
                                    loaded.robustness or RobustnessConfig(), AppConfigManager(),
                                    variant=loaded.variant)
@@ -91,15 +97,16 @@ def _scenario_set_listing(file: str, path: Path, scenario: Optional[str]) -> Con
                  render_scenario_set_replaced(loaded.scenarios, document, loaded.declaration_layers))
     if scenario is not None:
         rows = [row for row in rows if row.path[0] != 'scenarios' or row.path[1] == scenario]
-    return ConfigLayerListing(file=file, rows=rows, scenario_names=[scenario] if scenario else names)
+    return ConfigLayerListing(configuration_name=name, rows=rows,
+                              scenario_names=[scenario] if scenario else scenarios)
 
 
-def _profile_listing(file: str, path: Path) -> ConfigLayerListing:
+def _profile_listing(name: str, path: Path) -> ConfigLayerListing:
     """
     An AutoTrader profile's listing.
 
     Args:
-        file: The file name
+        name: Its configuration name
         path: Where it lives
 
     Returns:
@@ -107,8 +114,9 @@ def _profile_listing(file: str, path: Path) -> ConfigLayerListing:
     """
     config = load_autotrader_config(str(path))
     rendered = render_autotrader_profile(config)
-    return ConfigLayerListing(file=file, rows=_rows(rendered, render_profile_layers(config, rendered),
-                                                    render_profile_replaced(config, rendered)))
+    return ConfigLayerListing(configuration_name=name,
+                              rows=_rows(rendered, render_profile_layers(config, rendered),
+                                         render_profile_replaced(config, rendered)))
 
 
 def _rows(document: Dict[str, Any], layers: ValueLayers, replaced: ReplacedValues) -> List[LayerListingRow]:

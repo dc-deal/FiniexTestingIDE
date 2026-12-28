@@ -33,6 +33,33 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 77 — 2026-12-28 (#674)
+
+A configuration is named by its path in the project instead of by its file name, because file names
+repeat: a profile and its rehearsal may be called alike. A run says which of the two it was, and the
+directory lists both.
+
+- [Run header](/api/v1/docs/run-header), [runs](/api/v1/docs/runs) and
+  [config](/api/v1/docs/config): **`configuration_name`** (new, nullable) — which file the run was
+  started from, such as `configs/scenario_sets/my_set.json`. `config_snapshot` does not move: it stays
+  the file name alone.
+- [Directory](/api/v1/docs/directory): **`configuration_name`** (new) is the key of a row, and
+  **`file`**, **`folder`** and **`shadowed`** are removed. Two files of one name are two rows, each
+  counting its own runs; before, one hid the other, and a scenario set and a profile of one name made
+  each other `unreadable`. The operator's own folder names are now served as part of the name.
+- [Directory](/api/v1/docs/directory): **`GET /directory/entry?configuration_name=<name>`** (new)
+  replaces **`GET /directory/{file}`** (removed). It takes the exact name the list gives.
+- [Directory](/api/v1/docs/directory): a grant on one configuration names its path,
+  `directory:configs/scenario_sets/my_set.json`. The list serves such a token the rows it holds, and
+  `count` counts those (a changed meaning: any grant on the surface used to show every row).
+
+**A run recorded before this contract** carries `configuration_name` as null on its header. The run
+list and the run's configuration still name its file where the server's own records do, and answer
+null where they do not; such a run counts on no directory row. Its `run_purpose`, read from today's
+declaration, is now null where several files of its name declare different purposes.
+
+One field added on three sections, one row key replaced, three fields removed, one route replaced.
+
 ## Version 76 — 2026-12-28 (#579)
 
 A backtest's scenario is a unit with recorded streams of its own: its state frames and its workers'
@@ -102,28 +129,13 @@ base together.
 
 Every other run is served as before. Two meanings broadened; nothing added or removed.
 
-## Version 72 — 2026-12-06 (#652)
-
-A session whose start found a market buy of its own still working at the venue follows that order, and
-the hold over it ends by itself once the order has ended.
-
-- [Order history](/api/v1/docs/order-history): **`rejection_reason: entries_held`** (a changed meaning
-  of its third cause) — where the start found a market buy of its own still working at the venue, the
-  session takes the order over: its fill is booked as it comes, and the hold ends by itself once the
-  order has ended with an outcome the venue reported — filled, or cancelled, expired or refused without
-  a fill. Every other cause of this kind still lasts until an operator lifts it at a start they watch.
-- [Order events](/api/v1/docs/order-events) and [execution stats](/api/v1/docs/execution-stats):
-  **`adopted`** and **`orders_adopted`** (a broadened meaning) — an order a session took over at its
-  start can now also be such a market buy, not only a resting order.
-
-One value's meaning changed and two broadened; nothing added or removed.
-
-## Versions 71 and earlier
+## Versions 72 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 72** — 2026-12-06 (#652): A session whose start found a market buy of its own still working at the venue follows that order, and the hold over it ends by itself once the order has ended — `rejection_reason: entries_held` (a changed meaning of its third cause) on [order history](/api/v1/docs/order-history), `adopted` on [order events](/api/v1/docs/order-events) and `orders_adopted` on [execution stats](/api/v1/docs/execution-stats) (a broadened meaning: such an order counts too).
 - **Version 71** — 2026-12-06: An AutoTrader session records the backtest its profile names as the one that tested its strategy, and what its start found when it compared the two — `twin_pairing` (new) on the [run header](/api/v1/docs/run-header), null on a backtest and on a run recorded before this contract; `GET /api/v1/validation-checks` gains `twin_pairing_different`, `twin_pairing_not_checked` and `twin_pairing_not_declared`.
 - **Version 70** — 2026-11-30 (#615): A run names the rules its results are grouped under, frozen when it starts — `composite_definition_id`, `composite_definition_fingerprint` (the section for the run's kind) and `composite_key_version` (new) on the [run header](/api/v1/docs/run-header); a run recorded before this contract carries all three as null.
 - **Version 69** — 2026-11-26 (#652): A session also holds its entries when its start finds a fill of its own its record does not hold, or cannot finish reading the venue's closed orders — `rejection_reason: entries_held` (a broadened meaning, a third cause) on [order history](/api/v1/docs/order-history); the hold lasts until an operator lifts it at a start they watch.

@@ -71,7 +71,7 @@ class RunConfigEntry:
         kind: Which pipeline it starts
         frozen_file: The store's own copy, named after the id. The store owns these bytes: a
             source may live in `user_algos/`, which is a separate repository
-        source_name: The file name a caller asks for — the key the resolver looks up
+        source_name: The file's name without its folder
         source_path: Where that file was last seen. A hint, not the identity: the frozen copy is
             what a run is reproducible from
         source_mtime: Its modification time when it was registered, which is how a later call
@@ -84,6 +84,8 @@ class RunConfigEntry:
         scope_hash: Fingerprint of WHICH DATA runs — symbols, windows, tick caps, enabled flags.
             None for a profile, which has no scenario list to scope
         run_count: How many runs have named this id
+        configuration_name: Which file it was (#674): its path below the data home or the project
+            root. None for a document frozen from content, and on a row written before the field
     """
     config_id: str
     kind: RunConfigKind
@@ -97,15 +99,17 @@ class RunConfigEntry:
     param_hash: str = ''
     scope_hash: Optional[str] = None
     run_count: int = 0
+    configuration_name: Optional[str] = None
 
 
 @dataclass
 class RunConfigHistory:
     """
-    Every registered version of ONE source file, oldest first.
+    Every registered version of one configuration file, oldest first.
 
     Args:
-        source_name: The file these versions belong to
+        source_name: Which file — its configuration name, or its path where it lies outside the
+            project
         versions: Its entries, ordered by `first_seen`
     """
     source_name: str

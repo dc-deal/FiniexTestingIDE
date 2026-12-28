@@ -44,7 +44,7 @@ has two entries there, and folding them into one loses data. See
 | `ticks_from` · `orders_to` | which KIND of run this is |
 | `data_windows` | the market window each unit was declared to cover, one per unit |
 | `app_version` · `git_commit` | the program version and the commit it ran from |
-| `config_snapshot` · `config_id` | the configuration it was commissioned with |
+| `configuration_name` · `config_snapshot` · `config_id` | the configuration it was commissioned with: which file, what that file is called, and its content |
 | `run_purpose` | what the run is FOR — `regular`, `fixture` or `certificate` |
 | `report_contract` | the contract its reports were written under |
 | `fixture_superseded` | for a run of the fixture catalog, whether it is no longer its entry's current one |
@@ -60,8 +60,10 @@ trap in one line: **`group` is the pipeline, never the nesting** — a sweep com
 window per unit and never one span over all of them. A date filter asks the second question, not
 the first.
 
-`config_snapshot` is the configuration's **file name** — the same name
-[the directory](/api/v1/docs/directory) addresses a file by. `config_id` is the registered identity
+`configuration_name` is which **file** the run was started from, by its path in the project — the
+same name [the directory](/api/v1/docs/directory) addresses a file by, so this is the key to join on.
+It is null on a run recorded before contract 77 whose file is not known any more. `config_snapshot`
+is that file's name alone, which several files may share. `config_id` is the registered identity
 of that file's **content** as it stood when the run started: two runs naming the same id were given
 the same file, and a changed file mints a new one. A stress variant run names the variant file, and
 its id covers the variant and its base together, so a changed base mints one too. It is empty on a run that started before that

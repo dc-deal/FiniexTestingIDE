@@ -137,7 +137,7 @@ to infer one from another:
 | Which kind of run is it? | `ticks_from` · `orders_to` — the table above |
 | Does it stand alone? | `parent_kind` · `parent_id` — the sweep or the deployment it belongs to |
 | Who started it, and where? | `origin` — channel, client, principal, host |
-| Which configuration was it given? | `config_snapshot` · `config_id` |
+| Which configuration was it given? | `configuration_name`, the file · `config_id`, its content |
 | Which configuration did it run with? | `rendered_config_id` — a session's rendered profile, a backtest's rendered scenario set |
 | Which rules group its results with another run's? | `composite_definition_id` · `composite_definition_fingerprint` · `composite_key_version` |
 | Which code ran it? | `code_identity` |

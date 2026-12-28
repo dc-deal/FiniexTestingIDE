@@ -345,8 +345,9 @@ can say *naming only, no decision, no scope*, which is the distinction a reader 
 no single hash can make. `param_hash` is the same value the run ledger carries, so a config row
 and a run row compare directly.
 
-**The store never says where a file lives.** An entry records the path a version was registered
-from — one path per name, so it cannot tell that a second file has that name today. A run started
+**The store never says where a file lives today.** An entry records which file a version was
+registered from (`configuration_name`, with the path on disk beside it) — the last one, where two
+files held the same content. A run started
 by a file name is resolved by searching the configuration folders, which finds both and refuses
 ([User Configs](../user_configs_override_system.md#naming-a-configuration)). The search reads eight
 folders at once: over 840 folders on the container's bridged drive it takes 1.1 s, against 13.4 s
@@ -378,17 +379,19 @@ data/runtime/config_directory/
 - **A file that does not parse is a row**, `unreadable` with its reason — never an error, never
   cached as anything but what it is. JSON carrying neither marker (an analysis result beside a
   strategy) is cached as `not_a_config`, so it is not read again, and never served.
-- **One name, one kind.** A file name is how a configuration is addressed everywhere a record
-  names it, so a scenario set and an AutoTrader profile named alike is a conflict, not a
-  precedence: the row is `unreadable` with that as its reason (judged at serve time, because it
-  is a fact about another file), and both loaders refuse to start a run from the name —
-  `validators/config_name_validator.py`, which only reads, so an AutoTrader start depends on
-  nothing it has to write.
+- **A row is a file, named by its path in the project** (`configuration_name`,
+  `config_name_resolver.py`), so two files of one name are two rows and neither hides the other. Files
+  outside the project can share a name, because theirs holds no folder: they become one row,
+  `unreadable` with that as its reason — judged at serve time, because it is a fact about other files.
 - **The run figures are not in it.** They are joined at serve time from the run index, matched on
-  `config_snapshot` (the source file name, in both pipelines) and the run type, so a run that just
-  started counts at once — and deleting this cache loses nothing. What the newest of those runs DID
-  comes from the run-results ledger through the run list's own join, so the directory and the run
-  list cannot disagree about a run.
+  `configuration_name` and the run type, so a run that just started counts at once — and deleting this
+  cache loses nothing. What the newest of those runs DID comes from the run-results ledger through the
+  run list's own join, so the directory and the run list cannot disagree about a run.
+- **An older run is matched through the run-config store.** A header written before the field holds
+  the file name alone. A rebuild of the run index asks the store which file its `config_id` was
+  registered from, and takes the answer only where the file name agrees too; the header is never
+  rewritten. A run neither knows counts on no row. Measured 2026-12-28: 155 of 238 recorded runs were
+  named this way, the others had come from files outside the project.
 - **`derived_from` is None on purpose:** its sources are hand-written configuration files, which
   are not a store.
 

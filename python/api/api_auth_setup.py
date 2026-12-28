@@ -44,7 +44,7 @@ class ApiAuthBundle:
     identities: Dict[str, ApiConsumerIdentity] = field(default_factory=dict)
 
 
-def _api_exception(status_code: int, error: str, detail: str,
+def auth_exception(status_code: int, error: str, detail: str,
                    headers: Optional[Dict[str, str]] = None) -> Exception:
     """
     Turn the package's failure into this project's error contract.
@@ -101,12 +101,12 @@ def setup_api_auth() -> ApiAuthBundle:
         # while a script hammering the door still does. Only 401s count; a wrong GRANT is a
         # configuration error a client cannot fix by retrying, and is never throttled.
         limiter = RateLimiter(per_minute=_FAILED_ATTEMPTS_PER_MINUTE)
-        bearer = build_bearer_dependency(registry, limiter, _api_exception)
+        bearer = build_bearer_dependency(registry, limiter, auth_exception)
 
     return ApiAuthBundle(
         registry=registry,
         bearer=bearer,
-        grant=build_grant_dependency(registry, _api_exception),
+        grant=build_grant_dependency(registry, auth_exception),
         boot_line=boot_line,
         identities=manager.get_identities(),
     )

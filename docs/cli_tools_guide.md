@@ -108,14 +108,15 @@ touched, because every version carries three identities — the content id, `par
 algo decides) and `scope_hash` (which data runs):
 
 ```
-  📜 cautious_macd_sandbox.json — 2 version(s)
+  📜 configs/scenario_sets/cautious_macd_sandbox.json — 2 version(s)
     #  config_id      first seen         runs  what changed
     1  d7d779962397   2026-09-22 10:27      1  first registered
     2  7c60c44a56ef   2026-09-22 10:33      1  naming only — no decision, no scope
 ```
 
 A version whose decisions and scope both held is a change of NAMING only: the bytes differ, what
-the run would do does not.
+the run would do does not. A file name several files have prints one table per file; the path in the
+project asks for one of them.
 
 ## A) Data Pipeline - Import
 
@@ -917,8 +918,10 @@ Scenario Set: eurusd_3_windows_reference.json
 
 The same model `GET /api/v1/directory` serves. It reads each file's raw JSON and never runs the
 loader, so it is fast (a lean CLI: no batch pipeline imported) and a file being edited shows as
-`unreadable` with its reason instead of disappearing. `show <file>` adds the scenarios and the
-runs started from the file.
+`unreadable` with its reason instead of disappearing. The list names each file by its path in the
+project. `show <file>` adds the scenarios and the runs started from the file; like `layers` and
+`validate` it takes that name, or the file name where only one file has it
+([Naming a configuration](user_configs_override_system.md#naming-a-configuration)).
 
 ### 📙 Show Configuration Layers — every value and the layer that set it
 

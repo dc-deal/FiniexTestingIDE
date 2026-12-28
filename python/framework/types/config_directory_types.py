@@ -6,10 +6,9 @@ where it came from, and whether it could be read. The served models are in
 `framework/types/api/directory_types.py`.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import List
 
 
 class ConfigKind(StrEnum):
@@ -53,26 +52,18 @@ class ConfigReadStatus(StrEnum):
 @dataclass
 class DiscoveredConfigFile:
     """
-    One candidate file, found by the directory's walk — only what a `stat` knows.
+    One JSON file found by the directory's walk — only what a `stat` knows.
 
     Args:
         path: Where the file lives
         origin: Which root it was found under
-        folder: Its sub-folder inside a `configs/` root ('' at the root, and always '' for the
-            operator's own roots, whose layout is not served)
         mtime: Its modification time, the cache key's first half
         size: Its size in bytes, the cache key's second half
-        shadowed: The origins of same-named files this one wins over
-        shadowed_files: Those files themselves — read only to tell whether one of them is a
-            configuration of the OTHER kind, which makes the name ambiguous
     """
     path: Path
     origin: ConfigOrigin
-    folder: str
     mtime: float
     size: int
-    shadowed: List[ConfigOrigin] = field(default_factory=list)
-    shadowed_files: List['DiscoveredConfigFile'] = field(default_factory=list)
 
 
 @dataclass
@@ -82,12 +73,12 @@ class ConfigValidationResult:
     make on every read.
 
     Args:
-        file: The file name
+        configuration_name: Which file it is
         ok: Whether the loader accepted it
         scenarios: How many scenarios it loaded (disabled ones excluded)
         reason: The loader's refusal, '' when accepted
     """
-    file: str
+    configuration_name: str
     ok: bool
     scenarios: int = 0
     reason: str = ''

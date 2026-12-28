@@ -66,6 +66,7 @@ from python.framework.store.entry_members.sweep_entry_members import (
     SWEEP_ENTRY_MEMBERS_BY_ID,
 )
 from python.framework.store.run_config_index import RUN_CONFIG_INDEX_FILE, RunConfigIndex
+from python.framework.store.run_config_store import registered_configuration_names
 from python.framework.store.run_patch_store import PATCH_SUFFIX
 from python.framework.store.store_descriptor import StoreDescriptor
 from python.framework.types.activity_registry_types import ACTIVITY_ID_PREFIX
@@ -131,7 +132,8 @@ def build_registrations() -> Dict[StoreId, StoreDescriptor]:
             entry_glob=f'**/{run_header}',
             index_path=Path(file_logging.run_index),
             index_factory=lambda: RunIndex(file_logging.run_index, file_logging.run_logs,
-                                           declared_purposes=declared_run_purposes),
+                                           declared_purposes=declared_run_purposes,
+                                           registered_names=registered_configuration_names),
             entry_members=RUN_ENTRY_MEMBERS,
         ),
         StoreId.SWEEPS: StoreDescriptor(
@@ -387,7 +389,7 @@ def build_registrations() -> Dict[StoreId, StoreDescriptor]:
             purpose='every configuration that can start a run, cached',
             doc='docs/architecture/data_storage_layout.md#the-config-directory-reads-and-writes-nothing-but-itself-554',
             root=config_directory_root,
-            key='path of the configuration file (the file name is the served identity)',
+            key='path of the configuration file (its path in the project is the served identity)',
             form=RetrievalForm.SET,
             backend=StoreBackend.DISK,
             entry_glob=CONFIG_DIRECTORY_INDEX_FILE,

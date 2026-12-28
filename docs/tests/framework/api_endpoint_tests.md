@@ -95,12 +95,14 @@ count is held to the OpenAPI schema, so a router the count misses fails here.
 ## Directory routes (`test_directory_endpoint.py`)
 
 `TestDirectory` pins the router's wiring over a directory double: the list serves its rows and
-declares `key = ["file"]` (a file that never ran is a row with `run_count: 0`), `refresh`
+declares `key = ["configuration_name"]` (a file that never ran is a row with `run_count: 0`), `refresh`
 reaches the directory, a known file's detail is served, and an unknown one is
 `config_file_not_found`. What a row SAYS is the config directory suite's
-([Config Directory Tests](config_directory_tests.md)). Gating: `/directory/{file}` is in the
-auth walk's required routes, and the collection route has its refused/admitted pair in
-`TestACollectionRouteIsGatedToo`.
+([Config Directory Tests](config_directory_tests.md)). Gating: the
+collection route has its refused/admitted pair in `TestACollectionRouteIsGatedToo`. The entry route
+takes its name as a query parameter, which the auth walk cannot see, so `TestAGrantOnOneConfiguration`
+(`test_api_auth.py`) holds it: the list serves and counts only what the caller holds, the entry is
+refused without its grant whether or not the file exists, and both are open while gating is off.
 
 ## Error vocabulary (`test_api_error_catalog.py`)
 

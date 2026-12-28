@@ -569,6 +569,7 @@ class ReportStore:
         return RunConfigSnapshot(
             run_id=run_id,
             config_snapshot=info.config_snapshot,
+            configuration_name=info.configuration_name,
             config_id=info.config_id,
             config=json.loads(frozen.read_text(encoding='utf-8')),
         )

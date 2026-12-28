@@ -107,7 +107,7 @@ SWEEP_OBJECTIVE_UNRANKABLE = ApiErrorKind(
 # --- Directory: every configuration that can start a run --------------------------------------
 
 CONFIG_FILE_NOT_FOUND = ApiErrorKind(
-    404, 'config_file_not_found', "No configuration file '{file}' in the directory")
+    404, 'config_file_not_found', "No configuration '{configuration_name}' in the directory")
 
 # --- Documentation: the served documents and the search over them -----------------------------
 

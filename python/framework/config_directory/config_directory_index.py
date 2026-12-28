@@ -33,7 +33,8 @@ class ConfigDirectoryIndex(AbstractStoreIndex):
     # profile's data broker follows its `scenario_settings` (2026-09-29).
     # 3 → 4: the builder reads `run_purpose` and `description` (#576); an older row lacks both.
     # 4 → 5: a file outside `configs/` that declares a `run_purpose` is unreadable (#576).
-    LOGIC_VERSION = 5
+    # 5 → 6: a row names its file by its path in the project instead of by file name and folder (#674).
+    LOGIC_VERSION = 6
 
     def __init__(self, root: Path):
         super().__init__(Path(root) / CONFIG_DIRECTORY_INDEX_FILE)
