@@ -44,7 +44,7 @@ real one reads (`_Roots`), so nothing here reads the operator's files.
 
 | Test | Description |
 |------|-------------|
-| `test_the_operators_copy_wins_and_names_what_it_shadows` | the resolver's order — `user_configs` over `user_algos` over `configs` — and `shadowed` names the losers |
+| `test_the_operators_copy_wins_and_names_what_it_shadows` | the order — `user_configs` over `user_algos` over `configs` — and `shadowed` names the losers |
 | `test_the_operators_own_layout_is_not_served` | no sub-folder from a user root |
 
 ### `TestOneNameBelongsToOneKind`

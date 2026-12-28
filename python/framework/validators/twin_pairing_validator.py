@@ -24,6 +24,7 @@ from python.configuration.market_config_manager import MarketConfigManager
 from python.configuration.optimization_config_loader import OptimizationConfigLoader
 from python.framework.config_directory.config_directory_builder import variant_kind_of
 from python.framework.constants.composite_constants import MARKET_MODEL_PATHS
+from python.framework.exceptions.config_name_errors import AmbiguousConfigNameError
 from python.framework.logging.scenario_logger import ScenarioLogger
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.composite_types import (
@@ -153,7 +154,7 @@ def compare_twin(tested_by: Optional[str],
         documents = [render_scenario(scenario, execution_defaults, market_config)
                      for scenario in loaded.scenarios]
     except Exception as error:
-        return _not_checked(tested_by, _unreadable_reason(tested_by),
+        return _not_checked(tested_by, _unreadable_reason(tested_by, error),
                             reason_detail=_error_text(error), session_strategy=session_strategy)
     set_path = str(loaded.config_path)
     frozen = freeze_named_set(loaded)
@@ -215,17 +216,28 @@ def _market_model(document: Dict[str, Any], document_kind: CompositeDocument) ->
     return tuple(str(leaves.get(path)) for path in MARKET_MODEL_PATHS)
 
 
-def _unreadable_reason(tested_by: str) -> str:
+def _unreadable_reason(tested_by: str, error: Exception) -> str:
     """
-    Why the named file could not be read as a scenario set — and whether it is a sweep instead.
+    Why the named file could not be read as a scenario set — whether several files have the name,
+    or it is a sweep instead.
 
     Args:
         tested_by: The file as the profile names it
+        error: What reading it raised
 
     Returns:
         The reason, as the run header serves it; the error itself goes to the log line only
     """
-    if _is_sweep_spec(tested_by):
+    several_files = ('several files have the name it gives; name the one that tested this strategy '
+                     'by its path')
+    if isinstance(error, AmbiguousConfigNameError):
+        return several_files
+    try:
+        is_sweep = _is_sweep_spec(tested_by)
+    except AmbiguousConfigNameError:
+        # One scenario set fits, but looked for as a sweep the name fits a second file as well
+        return several_files
+    if is_sweep:
         return ('it names a sweep: a sweep chooses a combination, and what tested that combination '
                 'is its confirmation backtest over a window the sweep did not see; name that '
                 'scenario set')

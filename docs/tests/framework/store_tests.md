@@ -422,12 +422,8 @@ order the scenarios are listed in moves nothing, and a disabled scenario counts 
 profile carries no `scope_hash` at all, because it holds one symbol and no scenario list, and a
 hash over nothing would be a claim rather than an absence.
 
-Two more groups. **Resolution is a lookup and never the only way to find anything** — a registered
-name resolves without a walk, a file that MOVED resolves to None rather than to a stale path, an
-and an unknown name resolves to None. (`sync`, the bulk registration a scenario LISTING used to
-do, is gone with that listing: a read must not write this RECORD store, #554.) And **the index
-describes its store** — a missing frozen copy is reported, a `LOGIC_VERSION` bump invalidates, and
-the rebuild finds every frozen copy while leaving `source_name` empty, because `first_seen` and
+**The index describes its store** — a missing frozen copy is reported, a `LOGIC_VERSION` bump
+invalidates, and the rebuild finds every frozen copy while leaving `source_name` empty, because `first_seen` and
 `source_path` were observations made at registration and exist nowhere else. The rebuild says so
 by leaving them blank rather than inventing them.
 
@@ -442,7 +438,7 @@ copy in its own subdirectory; a changed one mints a new id; a source kind is ref
 it reads back by its id where it is of the kind asked for, and an unknown id or another kind says
 so; a rebuild finds both kinds by their directory. And the one property the design hangs on: a
 document NEVER answers a lookup by file name — its source columns stay empty, so the profile's
-`history()` and `resolve()` keep returning the profile and not its own rendering.
+`history()` keeps returning the profile and not its own rendering.
 
 ## `test_run_patch_store.py`
 

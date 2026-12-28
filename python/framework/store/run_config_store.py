@@ -15,11 +15,8 @@ rather than pointing at where it was found. That is not tidiness: a source may l
 `user_algos/`, which is a separate repository, and an index whose entries live outside its own
 root could not die with its store (§44).
 
-**Resolution by name is the second job and the one that is measured.** `_resolve_path` used to
-locate a config with a recursive glob, twice per set, over a tree of 107 directories — 11.6 s of
-a 19.5 s scenario listing, against 0.063 s spent actually reading the JSON. Here it is an index
-lookup plus one `stat` on the known path: 111 ms for all 67 configs, where a single glob costs
-613 ms.
+**It never says where a file lives.** An entry records where a version WAS, one path per name,
+and cannot tell that a second file has that name today; `config_name_resolver.py` looks (#674).
 """
 
 import json
@@ -193,27 +190,6 @@ class RunConfigStore:
             )
             self._index.upsert(entry)
         return entry
-
-    def resolve(self, source_name: str) -> Optional[Path]:
-        """
-        Where a config file lives, without walking the tree.
-
-        Answers from the index and then CONFIRMS with one `stat`, because an index entry is a
-        record of where a file was, not a promise that it still is. A moved or deleted file
-        returns None so the caller can fall back to searching — the store accelerates the common
-        case and never becomes the only way to find anything.
-
-        Args:
-            source_name: The file name a caller asks for
-
-        Returns:
-            The path, or None when the store cannot vouch for one
-        """
-        entry = self._index.current_of(source_name)
-        if entry is None or not entry.source_path:
-            return None
-        path = Path(entry.source_path)
-        return path if path.exists() else None
 
     def history(self, source_name: str) -> RunConfigHistory:
         """

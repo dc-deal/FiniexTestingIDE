@@ -22,8 +22,8 @@ class ConfigOrigin(StrEnum):
     """
     Where a configuration file lives — in the order a same-named file wins, highest first.
 
-    The order is the scenario-set resolver's (`scenario_set_resolver.py`): a file the operator put
-    in `user_configs/` shadows one in `user_algos/`, which shadows the shipped one in `configs/`.
+    A file the operator put in `user_configs/` shadows one in `user_algos/`, which shadows the
+    shipped one in `configs/`.
     """
     USER_CONFIGS = 'user_configs'
     USER_ALGOS = 'user_algos'

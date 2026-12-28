@@ -5,15 +5,15 @@ The walk that finds every file that could be a run configuration — and nothing
 `stat`, and the root it was found under. No file is opened here, nothing is created and nothing is
 logged; the reading happens in the builder, and only for files whose `stat` changed.
 
-The roots and their precedence are the scenario-set resolver's (`scenario_set_resolver.py`):
-`user_configs/` over the user algo directories over `configs/`. A file name is the identity a run
-records (`config_snapshot`), so a same-named file lower in that order is SHADOWED — listed on the
-winner, never served as a second row.
+The precedence is `user_configs/` over the user algo directories over `configs/`. A file name is the
+identity a run records (`config_snapshot`), so a same-named file lower in that order is SHADOWED —
+listed on the winner, never served as a second row.
 """
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.framework.types.config_directory_types import ConfigOrigin, DiscoveredConfigFile
@@ -21,6 +21,11 @@ from python.framework.types.config_directory_types import ConfigOrigin, Discover
 # Directories a walk never enters by name. Hidden ones are skipped by their leading dot — the
 # run-patch home a strategy repository keeps inside itself (#551) among them.
 _SKIPPED_DIR_NAMES = frozenset({'__pycache__', 'node_modules'})
+
+# Folders read, and files stamped, at once. Every one is a request to the file system that mostly
+# waits: across the container's bridged drive 840 folders took 5.6 s one after another and 0.5 s
+# eight at a time, and 32 at a time gained nothing more (2026-12-28).
+_REQUESTS_AT_ONCE = 8
 
 
 def discover_config_files(app_config: AppConfigManager) -> List[DiscoveredConfigFile]:
@@ -150,17 +155,67 @@ def json_files_under(root: Path) -> List[Path]:
     """
     if not root.is_dir():
         return []
+    # Level by level, because a folder's own folders are known only once it has been read
+    scanned: Dict[Path, Tuple[List[Path], List[Path]]] = {}
+    level = [root]
+    with ThreadPoolExecutor(max_workers=_REQUESTS_AT_ONCE) as pool:
+        while level:
+            scanned.update(zip(level, pool.map(_scan_folder, level)))
+            level = [sub_folder for folder in level for sub_folder in scanned[folder][0]]
+
+    # Put back into the order of a walk that goes down each folder in turn, sorted, so a same-named
+    # file inside one root resolves the same way on every walk
     files: List[Path] = []
-    # Pruned BEFORE descending, not filtered after: measured 2026-09-27, 241 of the 275 entries
-    # under `user_algos/` sit in its `.git`, and every one is a request across the bridged mount
-    # (§42) — a filter after `rglob` paid ~640 ms to walk what it then threw away. Sorted, so a
-    # same-named file inside one root resolves the same way on every walk.
-    for directory, dir_names, file_names in os.walk(root):
-        dir_names[:] = sorted(name for name in dir_names
-                              if not name.startswith('.') and name not in _SKIPPED_DIR_NAMES)
-        files += [Path(directory) / file_name for file_name in sorted(file_names)
-                  if not file_name.startswith('.') and file_name.endswith('.json')]
+    pending = [root]
+    while pending:
+        sub_folders, json_files = scanned[pending.pop()]
+        files += json_files
+        pending += reversed(sub_folders)
     return files
+
+
+def _scan_folder(folder: Path) -> Tuple[List[Path], List[Path]]:
+    """
+    One folder's sub-folders to walk and its JSON files, each sorted by name.
+
+    Args:
+        folder: The folder to read; one that cannot be read counts as empty
+
+    Returns:
+        The sub-folders — hidden, bytecode and linked ones left out — and the JSON files
+    """
+    sub_folders: List[Path] = []
+    json_files: List[Path] = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                # Left out BEFORE descending: a repository's `.git` holds most of its entries
+                if entry.name.startswith('.'):
+                    continue
+                if entry.is_dir():
+                    if entry.name not in _SKIPPED_DIR_NAMES and not entry.is_symlink():
+                        sub_folders.append(folder / entry.name)
+                elif entry.name.endswith('.json'):
+                    json_files.append(folder / entry.name)
+    except OSError:
+        return [], []
+    return sorted(sub_folders), sorted(json_files)
+
+
+def _stat_of(path: Path) -> Optional[os.stat_result]:
+    """
+    A file's stat.
+
+    Args:
+        path: The file
+
+    Returns:
+        Its stat, or None when it is gone or cannot be read
+    """
+    try:
+        return path.stat()
+    except OSError:
+        return None
 
 
 def _walk(root: Path, origin: ConfigOrigin, keeps_folder: bool) -> List[DiscoveredConfigFile]:
@@ -176,10 +231,11 @@ def _walk(root: Path, origin: ConfigOrigin, keeps_folder: bool) -> List[Discover
         One candidate per JSON file
     """
     candidates = []
-    for path in json_files_under(root):
-        try:
-            stat = path.stat()
-        except OSError:
+    paths = json_files_under(root)
+    with ThreadPoolExecutor(max_workers=_REQUESTS_AT_ONCE) as pool:
+        stats = list(pool.map(_stat_of, paths))
+    for path, stat in zip(paths, stats):
+        if stat is None:
             continue
         relative = path.relative_to(root)
         folder = relative.parent.as_posix() if keeps_folder and relative.parent.parts else ''

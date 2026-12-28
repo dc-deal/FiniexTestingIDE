@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.cascade.backtest_cascade import MERGE_RULES, BacktestCascade
 from python.configuration.cascade.config_merge_walk import record_layer
+from python.configuration.config_name_resolver import find_configuration
 from python.framework.bars.warmup_record_reader import read_warmup_record
 from python.framework.config_directory.config_directory_discovery import is_user_owned
 from python.framework.constants.scenario_set_constants import (
@@ -67,7 +68,6 @@ from python.framework.validators.config_variant_validator import (
 )
 from python.scenario.generator.window_materializer import WindowMaterializer
 from python.scenario.scenario_set_freezer import freeze_named_set
-from python.scenario.scenario_set_resolver import resolve_scenario_set_path
 
 vLog = get_global_logger()
 
@@ -227,27 +227,22 @@ class ScenarioConfigLoader:
         create_directory(self.config_path, holds='the scenario sets')
         self._user_config_path = Path(app_config.get_user_scenario_sets_path())
         create_directory(self._user_config_path, holds="the user's scenario sets")
-        self._user_algo_dirs = [Path(d) for d in app_config.get_user_algo_dirs()]
-        # The accelerator, not a dependency: every lookup falls back to the search that was
-        # always there, so a missing or empty store changes nothing but the speed (#538).
-        self._store = RunConfigStore(Path(app_config.get_run_configs_path()))
+        self._roots = [self._user_config_path,
+                       *(Path(d) for d in app_config.get_user_algo_dirs()), self.config_path]
 
     def _resolve_path(self, filename: str) -> Path:
         """
         Resolve scenario set file path.
 
-        One line, because the rule lived here TWICE character for character and walked
-        `user_algos/` on every call — 11.6 s of a 19.5 s listing (§538).
-
         Args:
-            filename: Full path or config filename (e.g., "eurusd_3_windows.json")
+            filename: Its path, or its file name where only one set has it
+                (e.g., "eurusd_3_windows.json")
 
         Returns:
-            Resolved Path — refused when its name is also an AutoTrader profile's, because a run
-            records its configuration by file name alone
+            Resolved Path, existing or not — refused when its name is also an AutoTrader
+            profile's, because a run records its configuration by file name alone
         """
-        path = resolve_scenario_set_path(
-            filename, self._user_config_path, self._user_algo_dirs, self.config_path, self._store)
+        path = find_configuration(filename, self._roots) or self.config_path / filename
         refuse_config_name_conflict(path.name, ConfigKind.SCENARIO_SET)
         return path
 

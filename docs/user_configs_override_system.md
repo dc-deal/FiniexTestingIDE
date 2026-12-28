@@ -106,7 +106,33 @@ These resources are not merged in content. The loader checks whether the user fi
 |---|---|---|---|
 | Credentials | `configs/credentials/<file>.json` | `user_configs/credentials/<file>.json` | User file wins if present (per-filename check) |
 | AutoTrader profiles | `configs/autotrader_profiles/.../*.json` | `user_configs/autotrader_profiles/.../*.json` | Each profile is standalone — no merging across folders |
-| Scenario sets | `configs/scenario_sets/*.json` | `user_configs/scenario_sets/*.json` | Each set is standalone — discovered by filename |
+| Scenario sets | `configs/scenario_sets/*.json` | `user_configs/scenario_sets/*.json` | Each set is standalone — see *Naming a configuration* below |
+
+### Naming a configuration
+
+A scenario set, a sweep spec, the base a variant names and the backtest a profile names
+(`tested_by`) are all given the same way. The full name is the file's path as the project writes
+it, below the data home or the project root. A file name, or the last folders with it, is enough
+where only one file fits:
+
+```bash
+python python/cli/strategy_runner_cli.py run user_algos/my_algo/my_set.json   # the full name
+python python/cli/strategy_runner_cli.py run my_algo/my_set.json              # its last folder and file name
+python python/cli/strategy_runner_cli.py run my_set.json                      # the file name alone
+```
+
+Where several files fit, nothing runs and the error lists them:
+
+```
+'my_set.json' is the name of 2 configuration files: configs/scenario_sets/my_set.json,
+user_algos/my_algo/my_set.json. Name the one you mean by its path.
+```
+
+So a copy of a shipped scenario set under `user_configs/` or an algo directory does not replace the
+shipped one: with both there, the file name alone no longer says which one is meant. Give the copy
+a name of its own, or name it by its path.
+
+An AutoTrader profile is always given by its path.
 
 Don't mix this with System A. A partial credentials file under `user_configs/credentials/` would not merge against the base file — it would simply be the new full credentials file.
 

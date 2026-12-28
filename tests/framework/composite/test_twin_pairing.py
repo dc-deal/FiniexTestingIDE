@@ -128,6 +128,29 @@ class TestTheFourStates:
         assert pairing.state is TwinPairingState.NOT_CHECKED
         assert 'names a sweep' in pairing.reason and 'confirmation backtest' in pairing.reason
 
+    def test_a_name_several_files_have_is_not_checked(self, tmp_path, rendered, monkeypatch):
+        for folder in ('first', 'second'):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / 'my_twice.json').write_text('{}')
+        monkeypatch.setattr(AppConfigManager, 'get_user_algo_dirs', lambda self: [str(tmp_path)])
+
+        pairing = compare_twin('my_twice.json', rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'several files have the name' in pairing.reason
+        assert str(tmp_path) not in pairing.reason
+
+    def test_a_sweep_whose_name_a_second_sweep_has_is_not_checked(self, tmp_path, rendered,
+                                                                  monkeypatch):
+        """A scenario set is looked for beside one of the two only, a sweep beside both."""
+        (tmp_path / Path(_SWEEP).name).write_text(Path(_SWEEP).read_text(encoding='utf-8'))
+        monkeypatch.setattr(AppConfigManager, 'get_user_algo_dirs', lambda self: [str(tmp_path)])
+
+        pairing = compare_twin(Path(_SWEEP).name, rendered)
+
+        assert pairing.state is TwinPairingState.NOT_CHECKED
+        assert 'several files have the name' in pairing.reason
+
     def test_a_set_running_two_strategies_is_not_checked(self, tmp_path, config, rendered):
         logic = config.strategy_config.get('decision_logic_config', {})
         name = next(key for key, value in logic.items()

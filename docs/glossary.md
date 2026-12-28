@@ -363,6 +363,13 @@ header (`config_snapshot`). The full strategy configuration a ledger row carries
 field, `strategy_config_json`; the copy served at `/reports/runs/{run_id}/config` is the *frozen*
 configuration the run was given (`config_id`). See [Data Storage Layout](architecture/data_storage_layout.md).
 
+**configuration name** — A configuration file's path below the data home or the project root, as the
+project writes it: `user_algos/my_algo/my_set.json`. The folder belongs to it, because file names
+repeat. A command, a variant and a profile accept a shorter form where only one file fits. Not the
+*config snapshot*, which is the file name alone, and not the name a file declares inside itself
+(`scenario_set_name`, `profile_name`). See
+[Naming a configuration](user_configs_override_system.md#naming-a-configuration).
+
 **configuration layer** (`ConfigLayer`) — Any source a configuration value can come from: a model's
 default (`code_default`), a shipped file, the operator's workspace copy of it, a scenario set's
 own top level (`scenario_set`, for its declarations such as `run_purpose`), its `global` block, a

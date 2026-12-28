@@ -278,7 +278,7 @@ that run was given.
 ## CLI
 
 ```bash
-# run a sweep (resolves configs/sweeps/<name>.json or a path)
+# run a sweep (its path, or its file name where only one spec has it)
 python python/cli/optimization_cli.py run cautious_macd_grid.json
 
 # list every recorded sweep as a one-liner (start · duration · runs · algo · objective)

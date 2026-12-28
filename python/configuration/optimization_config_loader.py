@@ -1,9 +1,9 @@
 """
 Parameter Optimization config loader (#390).
 
-Loads + validates a sweep spec (`configs/sweeps/<name>.json`). Resolution mirrors the
-scenario loader: a direct path, then the user algo dirs (private specs live there), then
-the public `configs/sweeps/` convention dir. Pydantic (`extra='forbid'`) guards the spec
+Loads + validates a sweep spec (`configs/sweeps/<name>.json`). A spec is found the way a
+scenario set is, under the user algo dirs (private specs live there) and the public
+`configs/sweeps/` convention dir. Pydantic (`extra='forbid'`) guards the spec
 structure; grid-value validation against the component schemas happens in the runner once
 the base scenario set is loaded.
 """
@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.config_name_resolver import find_configuration
 from python.framework.types.config_types.optimization_config_types import SweepSpec
 
 # Public convention directory for sweep specs (private specs live under user algo dirs).
@@ -23,7 +24,7 @@ class OptimizationConfigLoader:
 
     def __init__(self):
         """Initialize loader with user-algo search dirs from AppConfigManager."""
-        self._user_algo_dirs = [Path(d) for d in AppConfigManager().get_user_algo_dirs()]
+        self._roots = [*(Path(d) for d in AppConfigManager().get_user_algo_dirs()), SWEEPS_DIR]
 
     def load_spec(self, spec_file: str) -> SweepSpec:
         """
@@ -49,22 +50,12 @@ class OptimizationConfigLoader:
 
     def resolve_spec_path(self, filename: str) -> Path:
         """
-        Resolve a sweep spec path: direct → user algo dirs (recursive) → configs/sweeps.
+        Resolve a sweep spec path.
 
         Args:
-            filename: Full path or spec filename
+            filename: Its path, or its file name where only one spec has it
 
         Returns:
-            Resolved Path
+            Resolved Path, existing or not
         """
-        direct = Path(filename)
-        if direct.exists():
-            return direct
-
-        for algo_dir in self._user_algo_dirs:
-            if not algo_dir.exists():
-                continue
-            for found in algo_dir.rglob(filename):
-                return found
-
-        return SWEEPS_DIR / filename
+        return find_configuration(filename, self._roots) or SWEEPS_DIR / filename

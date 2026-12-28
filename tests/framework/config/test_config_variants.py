@@ -47,7 +47,6 @@ from python.framework.utils.config_fingerprint_utils import generate_config_fing
 from python.scenario.rendered_scenario_set_builder import render_scenario_set
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 from python.scenario.scenario_set import ScenarioSet
-from python.scenario.scenario_set_resolver import resolve_scenario_set_path
 from python.scenario.scenario_strategy_runner import run_scenario_batch
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -276,6 +275,17 @@ class TestARefusedVariant:
         with pytest.raises(ValueError, match='no scenario set of that name was found'):
             _load(path)
 
+    def test_a_base_whose_name_several_files_have(self, tmp_path, monkeypatch):
+        for folder in ('first', 'second'):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / 'my_twice.json').write_text('{}')
+        monkeypatch.setattr(AppConfigManager, 'get_user_algo_dirs', lambda self: [str(tmp_path)])
+        path = _write_variant(tmp_path, 'my_variant_of_two.json', _stress_variant('my_twice.json'))
+
+        with pytest.raises(ValueError, match=(
+                "my_variant_of_two.json names my_twice.json as its base — .* 2 configuration")):
+            _load(path)
+
     def test_a_base_that_is_no_scenario_set(self, tmp_path):
         other = tmp_path / 'my_notes.json'
         other.write_text(json.dumps({'description': 'not a scenario set'}))
@@ -436,22 +446,23 @@ class TestAStressVariantRun:
         assert variant_header.rendered_config_id != base_header.rendered_config_id
 
 
-class TestTheResolverWalksToAVariantWithoutRegisteringIt:
+class TestASearchRegistersNothing:
 
-    def test_a_set_found_by_the_walk_is_registered_and_a_variant_is_not(self, tmp_path):
-        algo_dir = tmp_path / 'algos' / 'my_algo'
-        algo_dir.mkdir(parents=True)
-        (algo_dir / 'my_set.json').write_text(_BASE_FILE.read_text(encoding='utf-8'))
-        (algo_dir / 'my_set_rejecting.json').write_text(
+    def test_a_set_and_a_variant_found_by_name_leave_no_record(self, tmp_path, monkeypatch):
+        """Only a run enters the history — a variant with its base, never on its own."""
+        base = json.loads(_BASE_FILE.read_text(encoding='utf-8'))
+        del base['run_purpose']   # a set in a user algo directory declares none
+        (tmp_path / 'my_set.json').write_text(json.dumps(base))
+        (tmp_path / 'my_set_rejecting.json').write_text(
             json.dumps(_stress_variant('my_set.json')))
-        store = RunConfigStore(tmp_path / 'run_configs')
+        monkeypatch.setattr(AppConfigManager, 'get_user_algo_dirs', lambda self: [str(tmp_path)])
+        registered = []
+        monkeypatch.setattr(RunConfigStore, 'register',
+                            lambda self, *args, **kwargs: registered.append(args))
 
-        for name in ('my_set.json', 'my_set_rejecting.json'):
-            assert resolve_scenario_set_path(
-                name, tmp_path / 'none', [tmp_path / 'algos'], tmp_path / 'none',
-                store=store) == algo_dir / name
+        loader = ScenarioConfigLoader()
 
-        index = store.get_index()
-        assert index.current_of('my_set.json') is not None
-        assert index.current_of('my_set_rejecting.json') is None, (
-            'a variant enters the history only with its base, when a run registers the two')
+        assert loader.find_variant_base('my_set_rejecting.json', 'my_set.json') == (
+            tmp_path / 'my_set.json')
+        assert loader.load_config('my_set.json').config_path == tmp_path / 'my_set.json'
+        assert registered == []

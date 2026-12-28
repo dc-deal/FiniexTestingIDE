@@ -3,11 +3,8 @@ FiniexTestingIDE - Run Config Index (#538)
 
 The read path over the registered run configurations.
 
-Two questions are answered from this one file, and both used to cost a directory walk. **Which
-file is called `x`** — asked on every run start and on every listing, and answered today by a
-recursive glob over `user_algos/`, which measured 11.6 s of a 19.5 s scenario listing (§42: a
-directory walk costs 282x on this tree). And **what versions has `x` had** — which nothing could
-answer at all, because a config that changed left no trace.
+It answers **what versions has `x` had** — which nothing could answer before, because a config that
+changed left no trace.
 
 Several rows per `source_name` are the NORMAL case here, unlike every other index in this
 project: each row is one version, and that is the history. Validity is therefore not a row count
@@ -163,19 +160,6 @@ class RunConfigIndex(AbstractStoreIndex):
             return []
         rows = frame[frame['source_name'] == source_name].sort_values('first_seen')
         return [_to_entry(r) for r in rows.itertuples()]
-
-    def current_of(self, source_name: str) -> Optional[RunConfigEntry]:
-        """
-        The version of a source file that was registered most recently.
-
-        Args:
-            source_name: The file name as a caller asks for it
-
-        Returns:
-            Its newest entry, or None when the name was never registered
-        """
-        versions = self.versions_of(source_name)
-        return versions[-1] if versions else None
 
     def by_id(self, config_id: str) -> Optional[RunConfigEntry]:
         """

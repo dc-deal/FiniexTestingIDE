@@ -201,28 +201,6 @@ class TestTheThreeHashesSeparateFourKindsOfChange:
         assert entry.scope_hash is None
 
 
-class TestResolutionIsALookupAndNeverTheOnlyWay:
-    """
-    The measured half. Resolution used to be a recursive glob — 11.6 s of a 19.5 s listing — and
-    is now an index read plus one stat. What must NOT happen is that the store becomes load-bearing:
-    an entry that points at a file which moved has to yield, not mislead.
-    """
-
-    def test_a_registered_name_resolves_without_a_walk(self, store, source):
-        store.register(source, RunConfigKind.SCENARIO_SET)
-
-        assert store.resolve('my_set.json') == source
-
-    def test_a_moved_file_resolves_to_nothing_rather_than_to_a_stale_path(self, store, source):
-        store.register(source, RunConfigKind.SCENARIO_SET)
-        source.unlink()
-
-        assert store.resolve('my_set.json') is None
-
-    def test_an_unknown_name_resolves_to_nothing(self, store):
-        assert store.resolve('never_seen.json') is None
-
-
 class TestTheIndexDescribesItsStore:
 
     def test_a_fresh_store_is_not_stale(self, store, source):
@@ -354,7 +332,6 @@ class TestADocumentWithoutAFileIsFrozenByContent:
 
         assert (rendered.source_name, rendered.source_path) == ('', '')
         assert [v.config_id for v in store.history('bot.json').versions] == [source.config_id]
-        assert store.resolve('bot.json') == profile
 
     def test_a_source_kind_is_refused_from_content(self, store):
         with pytest.raises(ValueError, match='registered from its file'):

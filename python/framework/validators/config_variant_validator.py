@@ -19,6 +19,7 @@ from python.framework.constants.scenario_set_constants import (
     SCENARIO_SET_GLOBAL_SECTIONS,
     VARIANT_KIND_KEY,
 )
+from python.framework.exceptions.config_name_errors import AmbiguousConfigNameError
 from python.framework.types.config_directory_types import ConfigKind
 from python.framework.types.config_types.config_variant_types import VariantKind
 
@@ -79,11 +80,16 @@ def resolve_variant_base(file_name: str, base_name: str, resolve_set: Callable[[
     Returns:
         The base file's path
     """
-    path = resolve_set(base_name)
-    if not path.exists():
+    try:
+        path = resolve_set(base_name)
         # A sweep spec is found where sweep specs are, not where scenario sets are: asked there too,
         # so a sweep named as a base is refused for what it is rather than as missing
-        if names_a_base(OptimizationConfigLoader().resolve_spec_path(base_name)):
+        is_sweep = not path.exists() and names_a_base(
+            OptimizationConfigLoader().resolve_spec_path(base_name))
+    except AmbiguousConfigNameError as error:
+        raise ValueError(_refusal(file_name, base_name, str(error))) from error
+    if not path.exists():
+        if is_sweep:
             raise ValueError(_refusal(file_name, base_name,
                                       "a variant's base is a scenario set, never another variant"))
         raise ValueError(_refusal(file_name, base_name, 'no scenario set of that name was found'))

@@ -20,6 +20,9 @@ The `tests/framework/config/` suite holds complementary test files:
   anything else.
 - **`test_data_home.py`** — where the operator's state lives (#598). See
   [The data home](#test_data_homepy--where-the-operators-state-lives) below.
+- **`test_config_name_resolver.py`** — what a configuration file is called and which file a name
+  means (#674). See
+  [Naming a configuration](#test_config_name_resolverpy--what-a-configuration-is-called) below.
 - **`test_scenario_log_prefix.py`** — the scenario log prefix is one plain name (#621): every
   backtest log's file name begins with it, so an empty value, a dot and a path are refused when the
   configuration loads rather than at the start of the first run.
@@ -342,6 +345,20 @@ moment it is read. Two processes minting on the same first start would, with a r
 earlier one's runs naming an identity the file no longer holds. The mint therefore writes a
 temporary file and hard-links it to its final name, which fails when the file already exists.
 
+## `test_config_name_resolver.py` — what a configuration is called
+
+A run is started from a name, and file names repeat. Taking the first file that fits would run one
+the command did not name, so the search answers only where one file fits (#674).
+
+| Group | What it pins |
+|------|-------------|
+| `TestTheNameOfAFile` | every way to write a path gives one name, and two files of one file name have two; a file in the data home is named below it, a code tree inside the home below itself, so a deploy into a new release folder changes no name; a linked folder keeps its name in the project; a file outside both is named by its file name |
+| `TestTheFileOfAReference` | a full name, a partial path and a file name find the same file; several files are refused with all of them listed — by their whole path outside the project — and one folder more tells them apart; only whole folder and file names fit; a file reached through a link as well is one file; an absolute path is never searched for; a file written or removed after the search is noticed; the data home is asked before the project |
+| `TestBothLoadersAskIt` | a scenario set and a sweep spec named twice are refused; a shipped file in a sub-folder is found by its file name |
+| `TestTheWalkKeepsItsOrder` | the folders read at once come back in the order of a plain walk, hidden, bytecode and linked folders left out |
+
+One check over the shipped files: every base a sweep in `configs/sweeps` names is exactly one file.
+
 ## `test_data_home.py` — where the operator's state lives
 
 A deploy on a server is a restart into another code tree, and the new tree has to find what the
@@ -377,9 +394,9 @@ test.
 |------|-------------|
 | `TestEveryKindDeclaresItsSections` | every kind declares sections a scenario set cascades and has its file model; a stress variant file's model holds exactly its kind's sections, a sweep spec's none (its grid reaches its section); the stress variant and a sweep combination, applied to the base, change nothing outside their kind's sections — the declaration held in both directions; no kind run as one backtest of its base may change the strategy, since its record carries the base's `param_hash`; a file is read as the kind it is, a sweep spec as a sweep |
 | `TestAStressVariantRunsItsBase` | the stress block is laid over every scenario and wins key by key, a base scenario's own seed kept; the run is named by the variant file and keeps its base's purpose; the base is named by the two ids a backtest of it records, both frozen in the run-config store; the rendered document carries the `variant` block, and a set run as it is carries none |
-| `TestARefusedVariant` | a section the kind does not allow; a base that is a stress variant, a sweep spec or a variant of a kind nobody declared; a base that is missing or no scenario set; an undeclared `variant_kind`, and a misspelt `variant_kind` key told how to declare it; a misspelt top-level or stress key; a sweep spec given to the single run; a variant given to a Profile Run; a sweep whose base is a variant, missing or no scenario set |
+| `TestARefusedVariant` | a section the kind does not allow; a base that is a stress variant, a sweep spec or a variant of a kind nobody declared; a base that is missing, no scenario set or a file name several files have; an undeclared `variant_kind`, and a misspelt `variant_kind` key told how to declare it; a misspelt top-level or stress key; a sweep spec given to the single run; a variant given to a Profile Run; a sweep whose base is a variant, missing or no scenario set |
 | `TestAStressVariantRun` | the scenario-set runner runs a variant file as it runs a set; the base and its variant run as short backtests: the base trades and has nothing rejected, the variant executes nothing and has its opens rejected; the variant's header names the variant file, and its `config_id` is the variant and its base together, frozen as one document; its row in the run-config store carries the base's `param_hash` and `scope_hash`; its frozen `variant` block names exactly the ids the base's own run recorded |
-| `TestTheResolverWalksToAVariantWithoutRegisteringIt` | a set the resolver finds by walking an algo folder is registered, a variant it finds is not — a variant enters the store's history only with its base, when a run registers the two |
+| `TestASearchRegistersNothing` | a set and a variant found by name leave no record: only a run enters the store's history, a variant with its base |
 
 ## `test_config_layers.py` — every merge step names its layer
 

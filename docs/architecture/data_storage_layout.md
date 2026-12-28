@@ -345,12 +345,12 @@ can say *naming only, no decision, no scope*, which is the distinction a reader 
 no single hash can make. `param_hash` is the same value the run ledger carries, so a config row
 and a run row compare directly.
 
-**The store is an accelerator for resolution, never the only way to find anything.** A name it
-knows is answered from the index plus one `stat`; a name it does not know falls through to the
-search that was always there, and a successful search registers what it found. Measured: 111 ms
-of stats for 67 configs against 613 ms for a single recursive glob, and the scenario listing fell
-from 19.5 s to 6.7 s — of which 5.7 s is Python startup, so the work itself went from 13.8 s to
-0.95 s.
+**The store never says where a file lives.** An entry records the path a version was registered
+from — one path per name, so it cannot tell that a second file has that name today. A run started
+by a file name is resolved by searching the configuration folders, which finds both and refuses
+([User Configs](../user_configs_override_system.md#naming-a-configuration)). The search reads eight
+folders at once: over 840 folders on the container's bridged drive it takes 1.1 s, against 13.4 s
+one after another.
 
 ## The config directory reads, and writes nothing but itself (#554)
 

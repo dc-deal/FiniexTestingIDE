@@ -272,7 +272,7 @@ class TestAFileBeingEditedIsARowNotAnError:
 class TestWhichCopyWins:
 
     def test_the_operators_copy_wins_and_names_what_it_shadows(self, tree):
-        """The resolver's order: user_configs over user_algos over configs."""
+        """The order: user_configs over user_algos over configs."""
         _write(tree / 'configs/scenario_sets/my_set.json', _set('shipped', [_scenario('a')]))
         _write(tree / 'user_algos/my_algo/my_set.json', _set('algo', [_scenario('a')]))
         _write(tree / 'user_configs/scenario_sets/my_set.json', _set('mine', [_scenario('a')]))

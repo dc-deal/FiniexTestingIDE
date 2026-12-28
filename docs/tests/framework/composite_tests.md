@@ -89,8 +89,9 @@ renderings: a mock profile, and its own strategy written into a scenario set loa
 
 - **The four states:** the same strategy is *same*; a changed parameter is *different*, naming the
   setting with the set's value first; no backtest named is *not declared*; a missing file, a sweep —
-  named by path or by its bare file name — a set running two strategies and a session whose
-  configuration was not rendered are *not checked*, each with its reason
+  named by path or by its bare file name — a file name several files have, a set running two
+  strategies and a session whose configuration was not rendered are *not checked*, each with its
+  reason
 - **Both account models:** a session and a set on one market model pair — spot (Kraken) as margin
   (MT5)
 - **What is no twin:** a scenario under a stress test and one of another market model are left out
