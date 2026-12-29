@@ -53,6 +53,26 @@ class OrderType(Enum):
     ICEBERG = 'iceberg'
     UNKNOWN = 'unknown'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_TYPE_LABELS[self]
+
+
+ORDER_TYPE_LABELS: Dict[OrderType, str] = {
+    OrderType.MARKET: 'Market',
+    OrderType.LIMIT: 'Limit',
+    OrderType.STOP: 'Stop',
+    OrderType.STOP_LIMIT: 'Stop limit',
+    OrderType.TRAILING_STOP: 'Trailing stop',
+    OrderType.ICEBERG: 'Iceberg',
+    OrderType.UNKNOWN: 'Unknown',
+}
+
 
 class OrderFeature(StrEnum):
     """
@@ -105,6 +125,21 @@ class OrderDirection(StrEnum):
     LONG = 'long'
     SHORT = 'short'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_DIRECTION_LABELS[self]
+
+
+ORDER_DIRECTION_LABELS: Dict[OrderDirection, str] = {
+    OrderDirection.LONG: 'Long',
+    OrderDirection.SHORT: 'Short',
+}
+
 
 class OrderSide(StrEnum):
     """
@@ -134,6 +169,21 @@ class OrderAction(Enum):
     """
     OPEN = 'open'
     CLOSE = 'close'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_ACTION_LABELS[self]
+
+
+ORDER_ACTION_LABELS: Dict[OrderAction, str] = {
+    OrderAction.OPEN: 'Open',
+    OrderAction.CLOSE: 'Close',
+}
 
 
 class CloseType(Enum):
@@ -220,6 +270,22 @@ class OrderInitiator(Enum):
     FRAMEWORK = 'framework'      # We ended it: a timeout, the end of the run
     VENUE = 'venue'              # The venue ended it without being asked
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_INITIATOR_LABELS[self]
+
+
+ORDER_INITIATOR_LABELS: Dict[OrderInitiator, str] = {
+    OrderInitiator.STRATEGY: 'Strategy',
+    OrderInitiator.FRAMEWORK: 'Framework',
+    OrderInitiator.VENUE: 'Venue',
+}
+
 
 class OrderEndReason(Enum):
     """Why an order ended without filling — beside `initiator` on the same row."""
@@ -234,6 +300,28 @@ class OrderEndReason(Enum):
     SCENARIO_END = 'scenario_end'                # The backtest's data ended with the order still out
     VENUE_CANCELLED = 'venue_cancelled'          # The venue cancelled it on its own
     VENUE_EXPIRED = 'venue_expired'              # The venue let it expire
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_END_REASON_LABELS[self]
+
+
+ORDER_END_REASON_LABELS: Dict[OrderEndReason, str] = {
+    OrderEndReason.CANCEL_REQUESTED: 'Cancel requested',
+    OrderEndReason.PROTECTION_RELEASED: 'Protection released',
+    OrderEndReason.ORDER_TIMEOUT: 'Order timeout',
+    OrderEndReason.RESOLUTION_CEILING: 'Resolution ceiling',
+    OrderEndReason.SESSION_END: 'Session end',
+    OrderEndReason.ENTRIES_HELD: 'Entries held',
+    OrderEndReason.SCENARIO_END: 'Scenario end',
+    OrderEndReason.VENUE_CANCELLED: 'Cancelled by the venue',
+    OrderEndReason.VENUE_EXPIRED: 'Expired at the venue',
+}
 
 
 class FillType(Enum):
@@ -301,6 +389,33 @@ class RejectionReason(Enum):
     # A decision bug, like an invalid lot size, and so it feeds no cooldown.
     ORDER_FEATURE_NOT_DECLARED = 'order_feature_not_declared'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return REJECTION_REASON_LABELS[self]
+
+
+REJECTION_REASON_LABELS: Dict[RejectionReason, str] = {
+    RejectionReason.INSUFFICIENT_MARGIN: 'Insufficient margin',
+    RejectionReason.INSUFFICIENT_FUNDS: 'Insufficient funds',
+    RejectionReason.INVALID_LOT_SIZE: 'Invalid lot size',
+    RejectionReason.SYMBOL_NOT_TRADEABLE: 'Symbol not tradeable',
+    RejectionReason.MARKET_CLOSED: 'Market closed',
+    RejectionReason.INVALID_PRICE: 'Invalid price',
+    RejectionReason.ORDER_TYPE_NOT_SUPPORTED: 'Order type not supported',
+    RejectionReason.BROKER_ERROR: 'Broker error',
+    RejectionReason.REJECTION_COOLDOWN: 'Rejection cooldown',
+    RejectionReason.STALE_MARKET_DATA: 'Stale market data',
+    RejectionReason.UNACCOUNTED_ORDER: 'Unaccounted order',
+    RejectionReason.ENTRIES_HELD: 'Entries held',
+    RejectionReason.POSITION_NOT_FOUND: 'Position not found',
+    RejectionReason.REMAINDER_BELOW_MINIMUM: 'Remainder below minimum',
+    RejectionReason.ORDER_FEATURE_NOT_DECLARED: 'Order feature not declared',
+}
 
 
 class FeeReport(Enum):

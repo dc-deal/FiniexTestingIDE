@@ -7,15 +7,19 @@ itself is read from it: the hint is the first sentence of its docstring, the val
 
 Held by `tests/framework/api/test_field_catalog.py`: every field of a covered model has an entry and
 every entry a field, one key keeps one meaning wherever it is served, and no two keys share a label.
-A model joins `COVERED_MODELS` together with the entries of its fields.
+A model joins `COVERED_MODELS` together with the entries of its fields, or `PARTLY_COVERED_MODELS`
+with the keys that have one.
 """
 
 import re
-from enum import StrEnum
+from enum import Enum
 from typing import Dict, List, Optional, Tuple, Type, get_args
 
 from pydantic import BaseModel
 
+from python.api.field_catalog.broker_field_entries import BROKER_FIELD_ENTRIES
+from python.api.field_catalog.deployment_field_entries import DEPLOYMENT_FIELD_ENTRIES
+from python.api.field_catalog.order_field_entries import ORDER_FIELD_ENTRIES
 from python.api.field_catalog.run_block_field_entries import RUN_BLOCK_FIELD_ENTRIES
 from python.api.field_catalog.run_header_field_entries import RUN_HEADER_FIELD_ENTRIES
 from python.api.field_catalog.run_list_field_entries import RUN_LIST_FIELD_ENTRIES
@@ -27,11 +31,21 @@ from python.framework.types.api.field_catalog_types import (
     ServedField,
 )
 from python.framework.types.api.report_types import (
+    BookingPeriodRow,
+    BrokerSymbolRow,
     DataWindow,
+    DeploymentSessionRow,
+    DeploymentSummary,
+    OrderEventRow,
+    OrderHistoryRow,
     RunHeader,
     RunInfo,
     RunListResponse,
     RunResultFigures,
+    RunSummary,
+    ScenarioDetailsRow,
+    TradeHistoryRow,
+    WarningsErrorsOutcome,
 )
 from python.framework.types.run_origin_types import (
     CodeIdentity,
@@ -56,6 +70,24 @@ COVERED_MODELS: Tuple[Type[ServedModel], ...] = (
     ComponentIdentity,
 )
 
+# The served models of which only single fields have an entry, each with their keys. A model whose
+# last field gets one moves to `COVERED_MODELS`
+PARTLY_COVERED_MODELS: Dict[Type[ServedModel], Tuple[str, ...]] = {
+    RunSummary: ('tick_timespan_total_seconds',),
+    WarningsErrorsOutcome: ('shutdown_mode',),
+    ScenarioDetailsRow: ('execution_time_ms',),
+    BrokerSymbolRow: ('swap_long', 'swap_short'),
+    TradeHistoryRow: ('position_id', 'direction', 'lots'),
+    OrderHistoryRow: ('order_id', 'position_id', 'direction', 'action', 'event_time', 'order_type',
+                      'rejection_reason', 'initiator', 'end_reason'),
+    OrderEventRow: ('event_type', 'order_id', 'position_id', 'action', 'order_type', 'direction',
+                    'lots', 'fill_price', 'in_flight_ms', 'event_time', 'initiator', 'end_reason',
+                    'rejection_reason', 'venue_reason', 'message'),
+    BookingPeriodRow: ('opening_equity',),
+    DeploymentSummary: ('deployment_id', 'max_drawdown', 'bot', 'longest_gap_hours', 'changed'),
+    DeploymentSessionRow: ('max_drawdown', 'bot', 'ran_hours', 'gap_hours', 'gap_between_starts'),
+}
+
 # The served models left out on purpose, each with the reason
 UNCOVERED_MODELS: Dict[Type[ServedModel], str] = {
     RunListResponse: 'the envelope of a list: its keys hold the rows and say how to tell them apart, '
@@ -63,7 +95,8 @@ UNCOVERED_MODELS: Dict[Type[ServedModel], str] = {
 }
 
 FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
-    RUN_BLOCK_FIELD_ENTRIES + RUN_HEADER_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES)
+    RUN_BLOCK_FIELD_ENTRIES + RUN_HEADER_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES
+    + ORDER_FIELD_ENTRIES + DEPLOYMENT_FIELD_ENTRIES + BROKER_FIELD_ENTRIES)
 
 # Where a sentence ends: a full stop, a space and a new start — never after an abbreviation
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[`A-Z])')
@@ -78,13 +111,13 @@ def build_field_catalog() -> FieldCatalogResponse:
     """
     fields = covered_fields()
     return FieldCatalogResponse(fields=[
-        _describe(entry, fields[entry.field_key][0]) for entry in FIELD_ENTRIES])
+        _describe(entry, fields[entry.field_key]) for entry in FIELD_ENTRIES])
 
 
 def covered_fields() -> Dict[str, List[ServedField]]:
     """
-    The fields of the covered models by key, computed ones included; a key several of them serve has
-    several.
+    The fields with an entry by key, computed ones included: every field of a covered model, and the
+    named ones of a model covered in part. A key several models serve has several.
 
     Returns:
         Key → its fields
@@ -93,6 +126,10 @@ def covered_fields() -> Dict[str, List[ServedField]]:
     for model in COVERED_MODELS:
         for field_key, field in fields_of(model).items():
             fields.setdefault(field_key, []).append(field)
+    for model, field_keys in PARTLY_COVERED_MODELS.items():
+        served = fields_of(model)
+        for field_key in field_keys:
+            fields.setdefault(field_key, []).append(served[field_key])
     return fields
 
 
@@ -126,10 +163,10 @@ def hint_of(field: ServedField) -> str:
     return _SENTENCE_END.split(' '.join((field.description or '').split()), maxsplit=1)[0]
 
 
-def value_enum_of(annotation: object) -> Optional[Type[StrEnum]]:
+def value_enum_of(annotation: object) -> Optional[Type[Enum]]:
     """
-    The enum a field takes its values from, alone, optional or in a list. Only an enum of words
-    counts, because its members carry their labels; a covered field declares no other kind of set.
+    The enum a field takes its values from, alone, optional or in a list. Only an enum whose members
+    have a `label()` counts; a described field declares no other kind of set.
 
     Args:
         annotation: The field's type
@@ -137,28 +174,43 @@ def value_enum_of(annotation: object) -> Optional[Type[StrEnum]]:
     Returns:
         The enum, or None where the field has no fixed set of values
     """
-    if isinstance(annotation, type) and issubclass(annotation, StrEnum):
-        return annotation
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        return annotation if hasattr(annotation, 'label') else None
     return next((found for argument in get_args(annotation)
                  if (found := value_enum_of(argument)) is not None), None)
 
 
-def _describe(entry: FieldEntry, field: ServedField) -> FieldRow:
+def value_enum_among(fields: List[ServedField]) -> Optional[Type[Enum]]:
+    """
+    The enum a key takes its values from. One field that declares it is enough: another may serve the
+    same words as plain text, as `direction` on a trade does.
+
+    Args:
+        fields: The fields that serve the key
+
+    Returns:
+        The enum, or None where none of them has a fixed set of values
+    """
+    return next((found for field in fields
+                 if (found := value_enum_of(field.annotation)) is not None), None)
+
+
+def _describe(entry: FieldEntry, fields: List[ServedField]) -> FieldRow:
     """
     One entry as it is served.
 
     Args:
         entry: What is declared about the key
-        field: A field that serves it
+        fields: The fields that serve it
 
     Returns:
         The row
     """
-    values = value_enum_of(field.annotation)
+    values = value_enum_among(fields)
     return FieldRow(
         field_key=entry.field_key,
         label=entry.label,
-        hint=hint_of(field),
+        hint=hint_of(fields[0]),
         document=entry.document,
         heading=entry.heading,
         example=entry.example,

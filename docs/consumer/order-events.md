@@ -100,7 +100,7 @@ zero.
 | `scenario_name` | the unit the event belongs to: a scenario, or the session | never |
 | `seq` | the event's place in its unit's stream — the order to read in, never a timestamp | never |
 | `event_type` | what happened, above | never |
-| `order_id` | the order's own id; a position's open and its market closes share one | never |
+| `order_id` | the id of the position the order belongs to, so a position's open and its market closes share one | never |
 | `submitted_seq` | the `seq` of the submission this event belongs to — the join key for one order's steps | on `denied`, which was never submitted |
 | `record_plane` | whose account this is: `bot` for this side's own steps | never |
 | `position_id` | the position the order opens or closes | the order belongs to no position yet |
@@ -121,13 +121,13 @@ zero.
 | `fee_source` | where `fee` came from: `venue` — the figure the venue's answer reported for this fill, what the account was charged (in a mock session, the mock venue's); `estimate` — our fee model's, the declared rate times the order's value. A backtest is always `estimate`, and so is a live fill whose venue reports no fee per fill. | the event is no execution; a fill nothing could be booked for, its position already gone, whose venue reported no fee; or it was recorded before the field existed |
 | `submission_mid` | the market's mid when the order was submitted | every event but the submission |
 | `submission_time_msc` | that market moment, in epoch milliseconds | as above |
-| `in_flight_ms` | on the acceptance or refusal that answers a submission: how long the answer took — modelled in a backtest, measured live | every other event |
+| `in_flight_ms` | on the acceptance or refusal that answers a submission: how long the answer took — modelled in a backtest, measured live | every other event, and an answer whose time was not measured |
 | `event_time` | when it happened, on the run's own clock | only before the run's clock was set — an order taken over at a session's start |
 | `ts_init` | when this process saw it, on the wall clock | a backtest, which has to stay reproducible |
 | `ts_event` | when the venue says it happened, on the venue's own clock — today a live fill in full, at the time the venue closed the order | a backtest, a mock session and a dry run; every event the venue gave no time for; or a session recorded before the field existed |
-| `initiator` | who ended the order: `strategy`, `framework` or `venue` | the event ends nothing, or the order was refused |
-| `end_reason` | why it ended | as above |
-| `rejection_reason` | why it was refused | the event is no refusal |
+| `initiator` | who ended the order, or asked for its cancel: `strategy`, `framework` or `venue` | the event is no ending and no cancel request, or the order was refused |
+| `end_reason` | why it ended, or why its cancel was asked for | as above |
+| `rejection_reason` | why the order was refused | the order itself was not refused — a refused cancel or modification included |
 | `venue_reason` | the venue's own code for a refusal, passed through unread | no venue code was given |
 | `message` | the sentence that goes with it, for a person to read | there is none |
 | `lost_request` | on `unresolved` and `resolved`: which request's answer was lost | every other event |

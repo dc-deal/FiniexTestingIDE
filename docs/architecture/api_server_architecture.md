@@ -459,9 +459,12 @@ serves them ([`consumer/fields.md`](../consumer/fields.md)). To bring a model in
    `COVERED_MODELS`. A key that already has an entry needs none. A key that holds the same fact as
    another one, as `origin_channel` repeats `channel` and `group` repeats `run_type`, names it in
    `same_as` and takes its label. The envelope of a list gets no rows; it is named in
-   `UNCOVERED_MODELS` with the reason.
+   `UNCOVERED_MODELS` with the reason. Where only single fields of a model get a row, name the model
+   with their keys in `PARTLY_COVERED_MODELS`; it moves to `COVERED_MODELS` with its last field.
 3. An enum among its fields labels its own members, in a `label()` beside them, as `RunChannel` does.
-   It is a `StrEnum`; a `Literal` has no place for a label, so a covered field does not use one.
+   Any enum of text values will do, a `StrEnum` or a plain one; a `Literal` has no place for a
+   label, so a described field does not use one. Where one model serves the key as plain text, the
+   enum of another one gives the words.
 
 New rows are content, not shape, and do not raise the contract.
 

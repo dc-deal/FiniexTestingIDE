@@ -106,9 +106,18 @@ class ExecutionRow(ServedModel):
 class TradeHistoryRow(ServedModel):
     """One closed trade, rendered identically to CSV / console / API."""
     position_id: str
+    """The id of the position the row belongs to. It is unique within its run unit."""
+
     symbol: str
-    direction: str          # 'long' | 'short'
+    direction: str
+    """The direction of the position, `long` or `short`."""
+
     lots: float
+    """
+    The size the row states, in lots. Here what this record closed: the position's size when it
+    opened is `entry_lots`.
+    """
+
     entry_price: float
     entry_time: str         # ISO-8601 UTC
     exit_price: float
@@ -332,31 +341,62 @@ class OrderHistoryRow(ServedModel):
     their values.
     """
     order_id: str
+    """
+    The id of the position the order belongs to; the orders of one position share it. A close
+    refused before it was sent reads `close_` and that id.
+    """
+
     scenario_name: str = '' # owning run unit (sim: scenario; live: session) — #393 grouping
-    position_id: Optional[str] = None           # null until a position exists
+    position_id: Optional[str] = None
+    """The id of the position the row belongs to. Null until a position exists."""
+
     symbol: str
-    direction: Optional[OrderDirection] = None  # open: requested; close: the position's
+    direction: Optional[OrderDirection] = None
+    """
+    The direction of the position, `long` or `short`. On an open the one requested, on a close the
+    one of the position it closes.
+    """
+
     action: Optional[OrderAction] = None
+    """Whether the order opens or closes a position. An order that extends a position opens."""
+
     status: OrderStatus
     requested_lots: Optional[float] = None      # null where the order did not know it
     executed_lots: Optional[float] = None       # null unless something executed
     executed_price: Optional[float] = None      # null unless something executed
-    event_time: Optional[str] = None            # ISO-8601 UTC, on the run's canonical clock —
-                                                # when this row's event happened: the submission
-                                                # on a `pending` row, else the fill, the refusal,
-                                                # the cancel, the expiry
+    event_time: Optional[str] = None
+    """
+    When the row's event happened, on the run's own clock. ISO-8601 UTC; the submission on a
+    `pending` row, else the fill, the refusal, the cancel or the expiry.
+    """
+
     commission: float
     fee_source: Optional[FeeSource] = None      # where `commission` came from — the venue's own
                                                 # figure, or our model's estimate; null unless
                                                 # something executed
-    order_type: Optional[OrderType] = None      # the type the order was ASKED as, refusals
-                                                # included; a close is `market`
+    order_type: Optional[OrderType] = None
+    """
+    The type the order was asked as. A refused order has it too, a close is `market`, and a
+    stop-limit order keeps it after its stop triggered.
+    """
+
     close_type: Optional[CloseType] = None      # full / partial — close rows only
-    rejection_reason: Optional[RejectionReason] = None  # null unless denied or rejected
+    rejection_reason: Optional[RejectionReason] = None
+    """Why the order was refused, as a code. Null unless the row is `denied` or `rejected`."""
+
     rejection_message: Optional[str] = None             # null unless denied or rejected
-    initiator: Optional[OrderInitiator] = None  # who ended it — cancelled, expired and
-                                                # unaccounted rows only
-    end_reason: Optional[OrderEndReason] = None  # why it ended — the same rows
+    initiator: Optional[OrderInitiator] = None
+    """
+    Who ended the order without a fill, or asked for its cancel. Null unless the row is `cancelled`,
+    `expired` or `unaccounted`.
+    """
+
+    end_reason: Optional[OrderEndReason] = None
+    """
+    Why the order ended without a fill, or why its cancel was asked for. Null unless the row is
+    `cancelled`, `expired` or `unaccounted`.
+    """
+
     # The order event this row was booked with (#631) — its key into the order-event stream.
     # Null on a pending row, which has no event yet, and on a record from before contract 44
     order_event_seq: Optional[int] = None
@@ -430,21 +470,45 @@ class OrderEventRow(ServedModel):
     scenario_name: str                          # owning run unit (sim: scenario; live: session)
     seq: int                                    # strictly increasing within the unit — THE order
     event_type: OrderEventType
+    """What happened to the order in this step."""
+
     order_id: str
+    """
+    The id of the position the order belongs to; the orders of one position share it. A close
+    refused before it was sent reads `close_` and that id.
+    """
+
     submitted_seq: Optional[int] = None         # null only on `denied`, which was never submitted
     record_plane: OrderEventPlane = OrderEventPlane.BOT
     position_id: Optional[str] = None
+    """The id of the position the row belongs to. Null while the order belongs to none."""
+
     action: Optional[OrderAction] = None
-    order_type: Optional[OrderType] = None      # the type the order was ASKED as; null if unknown
+    """Whether the order opens or closes a position. An order that extends a position opens."""
+
+    order_type: Optional[OrderType] = None
+    """The type the order was asked as. Null where it is not known."""
+
     symbol: Optional[str] = None
-    direction: Optional[OrderDirection] = None  # the POSITION's — a close's is the closed position's
+    direction: Optional[OrderDirection] = None
+    """
+    The direction of the position, `long` or `short`. A close has the direction of the position it
+    closes.
+    """
+
     client_order_id: Optional[str] = None       # our wire key (live)
     broker_ref: Optional[str] = None            # the venue's handle (live)
     previous_broker_ref: Optional[str] = None   # the handle an amend replaced
     trade_id: Optional[str] = None
     lots: Optional[float] = None
+    """
+    The size the row states, in lots. Here the quantity of this step: asked for, executed or ended.
+    """
+
     cum_lots: Optional[float] = None
     fill_price: Optional[float] = None
+    """The price the execution happened at."""
+
     limit_price: Optional[float] = None
     trigger_price: Optional[float] = None
     fee: Optional[float] = None
@@ -452,16 +516,35 @@ class OrderEventRow(ServedModel):
     fee_source: Optional[FeeSource] = None      # the venue's own figure, or our model's estimate
     submission_mid: Optional[float] = None
     submission_time_msc: Optional[int] = None
-    in_flight_ms: Optional[float] = None        # the answer to a submission: modelled / measured
-    event_time: Optional[str] = None            # ISO-8601 UTC, the run's canonical clock
+    in_flight_ms: Optional[float] = None
+    """
+    How long the venue took to answer the submission, in milliseconds. It stands on the acceptance
+    or refusal that answers it, modelled in a backtest and measured in a live session.
+    """
+
+    event_time: Optional[str] = None
+    """When the row's event happened, on the run's own clock. ISO-8601 UTC."""
+
     ts_init: Optional[str] = None               # ISO-8601 UTC, when this process saw it — live only
     ts_event: Optional[str] = None              # ISO-8601 UTC, when the venue says it happened —
                                                 # live only, where its answer gives a stamp
     initiator: Optional[OrderInitiator] = None
+    """Who ended the order without a fill, or asked for its cancel. Null on every other step."""
+
     end_reason: Optional[OrderEndReason] = None
+    """
+    Why the order ended without a fill, or why its cancel was asked for. Null on every other step.
+    """
+
     rejection_reason: Optional[RejectionReason] = None
-    venue_reason: Optional[str] = None          # the venue's own code, passed through unread
+    """Why the order was refused, as a code. Null where the order itself was not refused."""
+
+    venue_reason: Optional[str] = None
+    """The venue's own code for a refusal, passed on as it came."""
+
     message: Optional[str] = None
+    """The sentence that goes with the row, for a person to read."""
+
     lost_request: Optional[OrderOperation] = None  # on unresolved / resolved: which request
 
 
@@ -1107,9 +1190,12 @@ class ScenarioDetailsRow(ServedModel):
     account_currency: str = ''      # resolved P&L denomination currency
     account_currency_explicit: bool = False  # True when set in config (not auto-derived)
     status: str = 'success'         # 'success' | 'failed' | 'hybrid' (partial + error)
-    # Wall time the scenario's subprocess took, preparation to result, in MILLISECONDS
-    # (monotonic clock)
     execution_time_ms: float = 0.0
+    """
+    How long the scenario took to compute, in milliseconds. Real time from its preparation to its
+    result, on a clock that only moves forward; the market time it covered is another figure.
+    """
+
     ticks_processed: int = 0
     # The algo's passes (#460): the ticks that arrived in one millisecond are one pass, so the
     # passes fall below the ticks where ticks share a millisecond. The heartbeat logic's passes
@@ -1946,9 +2032,12 @@ class BookingPeriodRow(ServedModel):
     modelled_spread_cost: float | None = None
     win_rate: float
     profit_factor: float | None
-    # What the account stood at when the period OPENED — the previous period's close, or a
-    # unit's first observed value. None where it was not recorded.
     opening_equity: float | None = None
+    """
+    What the account stood at when the period or the unit began. For a period the close of the one
+    before it, or the unit's first observed value.
+    """
+
     # None where the account could not be valued at the seal — a spot holding before the first
     # tick priced it (#476); a zero would be an equity nobody measured
     final_equity: float | None = None
@@ -2150,11 +2239,15 @@ class RunSummary(RunScopedReport):
     orders_unaccounted: int = 0
     sl_tp_triggered: int = 0
     unit_count: int = 0     # sim: N scenarios | live: 1
-    # The market time the run processed, as its units' TICK TIMESPANS: covered together (a
-    # stretch two scenarios share counts once) and summed (the work, each scenario simulating
-    # its own). None where no unit recorded one.
+    # The market time the run processed, as its units' TICK TIMESPANS covered together: a stretch
+    # two scenarios share counts once. None where no unit recorded one.
     tick_timespan_seconds: float | None = None
     tick_timespan_total_seconds: float | None = None
+    """
+    The market time of the run's units added up, in seconds. It measures the work, each scenario
+    simulating its own stretch: one that two scenarios share counts twice.
+    """
+
     # Which units are MISSING from the figures above, and why (contract 6). Before these, a run
     # of ten scenarios with two rejected read as a run of eight, with nothing on the response
     # saying so. `units_declared == units_disabled + len(units_absent) + unit_count` wherever
@@ -2189,7 +2282,6 @@ class RunSummary(RunScopedReport):
             Executed over sent plus adopted, in percent; 0.0 when no order was handled
         """
         return execution_rate_pct(self.orders_executed, self.orders_submitted, self.orders_adopted)
-
 
 
 class RunResultRow(ServedModel):
@@ -2598,17 +2690,9 @@ class DeploymentSessionRow(ServedModel):
             `booking_state` says why: it failed before it measured anything (#646), or the run
             index registered it at its start and no ledger row names it yet, because it runs
             before its first seal or ended before reaching it (#645)
-        max_drawdown: The CUMULATIVE account drawdown as of that session — a live row carries
-            the running figure against the inherited peak, never that session's own. None where
-            the session's rows carry none
-        max_drawdown_pct: Its share of the peak standing at the time — None where the session's
-            rows carry none: rows written before the column existed, or a session whose every
+        max_drawdown_pct: `max_drawdown` as a share of the peak standing at the time — None where
+            the session's rows carry none: rows written before the column existed, or a session whose every
             sealed day came before its account curve began
-        bot: Which bot ran it — the AutoTrader profile's name, which the ledger stores in
-            `scenario_set_name` for a live row. Carried so the OVERVIEW can show that two
-            deployments belong to the same bot: `--new-deployment` mints a fresh identity and
-            records no link back, so without the name a deliberate restart reads as two
-            unrelated bots
         bot_id: The DECLARED identity, and the only one that does not move. `bot` is what the
             profile is CALLED and an operator improves that; `deployment_id` is minted per
             deployment. A reader asking *is this the same bot as the row above* has no other
@@ -2623,15 +2707,6 @@ class DeploymentSessionRow(ServedModel):
             ledger holds no such row: the session is still running or died before its close,
             and its sealed trading days are rows already (#476); also None on a row written
             before the stamp existed
-        ran_hours: How long it ran, None when its end is unknown. Derived from the two
-            stamps rather than stored: the row is written as the session closes, so this is
-            the session's length plus the seconds its reports took
-        gap_hours: Hours the bot was NOT running before this session, None for the first of a
-            series and on a session without booked figures, which marks no change either
-        gap_between_starts: True when the gap could only be measured from one START to the
-            next, because the predecessor's row predates `recorded_at_utc`. That figure
-            contains the predecessor's whole runtime and overstates the downtime, so it is
-            marked rather than quietly shown as the same measure
         strategy_changed: True when `param_hash` differs from the previous session's
         operation_changed: True when `profile_hash` differs from the previous session's
         orders_to: Where the session's orders went — `venue` is real money, `simulated` a
@@ -2662,15 +2737,41 @@ class DeploymentSessionRow(ServedModel):
     started: Optional[datetime]
     net_pnl: Optional[float]
     max_drawdown: Optional[float]
+    """
+    The account's deepest drawdown so far, as an amount in its currency. Cumulative as of this
+    session, against the peak it inherited, and never the session's own.
+    """
+
     max_drawdown_pct: Optional[float]
     currency: Optional[str]
     booking_state: SessionBookingState
+    # The ledger stores it as `scenario_set_name` on a live row. Carried so the overview can show
+    # that two deployments belong to one bot: `--new-deployment` records no link back
     bot: str = ''
+    """
+    The bot's name, which is the name of the AutoTrader profile that ran it. An operator can change
+    it; `bot_id` is the identity that does not move.
+    """
+
     bot_id: str = ''
     ended: Optional[datetime] = None
+    # Derived from the two stamps rather than stored
     ran_hours: Optional[float] = None
+    """
+    How long the session ran, in hours. The seconds its reports took are part of it, because its row
+    is written as it closes.
+    """
+
     gap_hours: Optional[float] = None
+    """How many hours the bot was not running before the session."""
+
+    # Set where the predecessor's row has no `recorded_at_utc` to measure from
     gap_between_starts: bool = False
+    """
+    Whether the gap could only be measured from one start to the next. It then contains the whole
+    runtime of the session before and overstates the downtime.
+    """
+
     strategy_changed: bool = False
     operation_changed: bool = False
     orders_to: Optional[OrdersTo] = None
@@ -2763,7 +2864,6 @@ class DeploymentSummary(ServedModel):
     scanning a dozen deployments wants to know which one to open, not what happened inside it.
 
     Args:
-        deployment_id: The identity its sessions name
         sessions: How many sessions the row stands for — on a booked row the sessions in its
             currency, on the row of a deployment that has booked nothing all of its sessions
         sessions_without_figures: How many of the deployment's sessions have no booked figures —
@@ -2776,21 +2876,14 @@ class DeploymentSummary(ServedModel):
         last_started: When its most recent session began
         net_pnl: Realised P&L summed over its sessions — this one DOES add up. None on the row of
             the sessions without booked figures (see `currency`)
-        max_drawdown: The deepest decline, which is the LARGEST of the rows and never a sum:
-            a live row carries the running figure against the inherited peak. None where no
-            session carries one
-        max_drawdown_pct: That decline as a share of the peak standing when it happened — None
+        max_drawdown_pct: `max_drawdown` as a share of the peak standing when it happened — None
             where the deepest session carries no share
-        bot: The AutoTrader profile that ran it
-        bot_id: Its DECLARED identity — see `DeploymentSessionRow.bot_id`. Two deployments
+        bot_id: The bot's DECLARED identity — see `DeploymentSessionRow.bot_id`. Two deployments
             sharing one `bot_id` are one bot restarted with `--new-deployment`
         currency: The account currency the figures are in. None only on the row of a deployment
             that has booked nothing: its sessions failed before they measured anything (#646) or
             no ledger row names them yet, and a currency is known only from a ledger row that
             measured something. Such a row carries no figure at all
-        longest_gap_hours: The longest stretch the bot was not running
-        changed: True when the sessions did not all run alike: the configuration moved, the code
-            moved, or both
         configuration_changed: True when the configuration moved, the advisory's question alone.
             False with `changed` true means only the code moved, and the advisory is null
         code_summary: How often the code moved and when it last did, None under two code stands
@@ -2805,6 +2898,8 @@ class DeploymentSummary(ServedModel):
             all sessions, can then lie in an earlier one
     """
     deployment_id: str
+    """The id of the deployment, which all its sessions share."""
+
     sessions: int
     sessions_without_figures: int
     sessions_failed: int
@@ -2812,12 +2907,29 @@ class DeploymentSummary(ServedModel):
     last_started: Optional[datetime]
     net_pnl: Optional[float]
     max_drawdown: Optional[float]
+    """
+    The account's deepest drawdown so far, as an amount in its currency. The largest of the
+    sessions' figures and never their sum, because each carries the running one against the peak it
+    inherited.
+    """
+
     max_drawdown_pct: Optional[float]
     currency: Optional[str]
     bot: str = ''
+    """
+    The bot's name, which is the name of the AutoTrader profile that ran it. An operator can change
+    it; `bot_id` is the identity that does not move.
+    """
+
     bot_id: str = ''
     longest_gap_hours: Optional[float] = None
+    """The longest stretch the bot was not running between two sessions, in hours."""
+
     changed: bool = False
+    """
+    Whether the sessions did not all run alike. The configuration moved, the code moved, or both.
+    """
+
     configuration_changed: bool = False
     code_summary: Optional[DeploymentCodeSummary] = None
     orders_to: list[OrdersTo] = []
@@ -3551,7 +3663,18 @@ class BrokerSymbolRow(ServedModel):
     base_currency: str = ''
     quote_currency: str = ''
     swap_long: float = 0.0
+    """
+    The overnight rate a long position pays or earns past rollover. Its unit is the broker's swap
+    mode, which this row does not name, so it is no amount of money. 0.0 where the venue charges no
+    swap.
+    """
+
     swap_short: float = 0.0
+    """
+    The overnight rate a short position pays or earns past rollover. Its unit is the broker's swap
+    mode, which this row does not name, so it is no amount of money. 0.0 where the venue charges no
+    swap.
+    """
 
 
 class BrokerInfoRow(ServedModel):
@@ -4284,7 +4407,13 @@ class WarningsErrorsOutcome(ServedModel):
     first_failure_name: str = ''
     first_failure_error: str = ''
     emergency_reason: str = ''      # live villain
-    shutdown_mode: str = ''         # live outcome ('normal' | 'emergency'); '' on sim (not applicable)
+    shutdown_mode: str = ''
+    """
+    How a live session ended, `normal` or `emergency`; empty on a backtest. Empty means not
+    applicable, never unknown. An operator's stop also reads `emergency`, and `operator_interrupted`
+    tells it from a crash.
+    """
+
     # An operator Ctrl+C also arrives as shutdown_mode='emergency', so the mode alone cannot
     # separate a deliberate stop from a crash — this flag is the discriminator get_outcome() uses.
     operator_interrupted: bool = False

@@ -68,7 +68,7 @@ sent. It happens only in a live session — a simulated venue answers every orde
 
 | Field | Meaning |
 |---|---|
-| `order_id` | the order |
+| `order_id` | the id of the position the order belongs to, as in the [order events](/api/v1/docs/order-events) |
 | `submitted_seq` | its submission's `seq` in the [order events](/api/v1/docs/order-events) |
 | `event_type` | `undelivered`: the venue confirmed it never received the order · `unaccounted`: the session stopped asking, and the venue may still hold the order |
 | `end_reason` | why the asking stopped, where it was given |

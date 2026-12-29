@@ -1,7 +1,7 @@
 """
 The field entries of the small blocks a run is described with: who started it, the window a unit was
-declared to cover, a strategy setting that differs from the backtest it was held against, and what a
-run earned per currency.
+declared to cover, a strategy setting that differs from the backtest it was held against, what a run
+earned per currency, and how long it took and how it ended.
 """
 
 from typing import Tuple
@@ -55,4 +55,13 @@ RUN_BLOCK_FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     FieldEntry('net_pnl', 'Net P&L', 'runs', _RUN_FIGURES, 412.75, null_text=_NO_FIGURES),
     FieldEntry('total_trades', 'Closed trades', 'runs', _RUN_FIGURES, 38, glossary_term='trade',
                null_text=_NO_FIGURES),
+    # --- How long a run took, and how it ended ------------------------------------------------
+    FieldEntry('tick_timespan_total_seconds', 'Market time added up', 'run-summary',
+               'Two timespans, and they answer different questions', 1263600.0,
+               glossary_term='tick-timespan',
+               null_text='no unit of the run recorded its market time'),
+    FieldEntry('execution_time_ms', 'Execution time', 'scenario-details', 'What the scenario did',
+               8412.5, glossary_term='execution-time'),
+    FieldEntry('shutdown_mode', 'Shutdown', 'warnings-errors',
+               'An emergency is not always a failure', 'normal'),
 )

@@ -302,11 +302,11 @@ walk over the served models is shared with the suite above (`tests/shared/served
 
 | Test | What it holds |
 |---|---|
-| `TestTheCatalogIsComplete` | every field of a covered model has an entry and every entry a field; every covered model is served; every value of a fixed set has a label of its own, and the set is an enum of words. A model left out on purpose is served and says why. `test_how_many_served_models_are_covered` prints what is left, without a threshold |
+| `TestTheCatalogIsComplete` | every field of a covered model has an entry and every entry a field; every covered model is served; every value of a fixed set has a label of its own, and the set is an enum with a `label()`. A model covered in part names fields it serves, and not all of them. A model left out on purpose is served and says why. `test_how_many_served_models_are_covered` prints what is left, without a threshold |
 | `TestOneKeyHasOneMeaning` | the covered models say the same first sentence about a key; every served model, covered or not, gives it one type; no two keys share a label, except a key that repeats another one, which says the same as the original; a label table in a served document gives a key the catalog's label. The pairs of model and key with another type or another meaning are declared with their reason, and a pair that is gone fails. The table in the served `fields.md` names the keys of the pairs with another meaning and no others, because only that tells a consumer |
 | `TestWhatAnEntryNames` | the hint is one sentence of at most 120 characters; the whole description holds no path, issue or code name; the heading stands in the document; the glossary term is an article; null is explained exactly where some served model can hold it; the example is a value of the field's type |
 | `TestTheHint` | the first sentence, on one line, not cut at an abbreviation or a version number |
-| `TestTheRoute` | the served rows, keyed on `field_key`, with those of a computed field and of a repeated key |
+| `TestTheRoute` | the served rows, keyed on `field_key`, with those of a computed field, of a repeated key and of a key that one model serves as plain text |
 
 ## Row keys (`test_row_keys.py`)
 

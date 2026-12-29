@@ -9,7 +9,7 @@ held against the thing it names.
 
 import json
 import re
-from enum import Enum, StrEnum
+from enum import Enum
 from pathlib import Path
 from typing import Dict, List, Literal, Set, Tuple, get_args, get_origin
 
@@ -21,11 +21,13 @@ from python.api.api_app import create_app
 from python.api.field_catalog.field_catalog import (
     COVERED_MODELS,
     FIELD_ENTRIES,
+    PARTLY_COVERED_MODELS,
     UNCOVERED_MODELS,
     build_field_catalog,
     covered_fields,
     fields_of,
     hint_of,
+    value_enum_among,
     value_enum_of,
 )
 from python.framework.docs_articles.doc_article_index import doc_article_index
@@ -54,6 +56,10 @@ _OTHER_TYPE: Dict[Tuple[str, str], str] = {
     ('RunResultRow', 'features_beyond_venue'): 'the ledger keeps the names in one text, comma-joined',
     ('SweepSummary', 'features_beyond_venue'): 'read from the ledger, comma-joined',
     ('CodeStand', 'repositories'): "the ledger's short form of each repository",
+    ('TradeHistoryRow', 'direction'): 'the same words as plain text; typed like the others with the '
+                                      'next contract that moves a shape',
+    ('OpenPositionRow', 'direction'): 'as on a closed trade',
+    ('LogEntryRow', 'event_time'): 'a timestamp there, the same text in the answer',
 }
 # Where a model means something else by a key: (model, key) → what. Exempt from every comparison of
 # the key, its type and its null included, because the row does not describe it. One key with one
@@ -68,6 +74,9 @@ _OTHER_MEANING: Dict[Tuple[str, str], str] = {
     ('ApiContractResponse', 'changes'): 'what a contract moved',
     ('PriceFormat', 'type'): 'how a price is written on an axis',
     ('DrawingStyle', 'role'): 'what a drawn series is for',
+    ('VenueOrderRow', 'direction'): "the order's side at the venue: one that closes a long is short",
+    ('BookingPeriodRow', 'max_drawdown'): "the period's own drawdown, not the account's so far",
+    ('DeploymentBookingPeriodRow', 'max_drawdown'): 'as on the booking period of a run',
 }
 
 
@@ -95,18 +104,18 @@ def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
 
 def _other_fixed_sets(annotation: object) -> List[object]:
     """
-    The fixed sets of values a type holds that are no enum of words.
+    The fixed sets of values a type holds whose values have no label.
 
     Args:
         annotation: The type
 
     Returns:
-        Each `Literal` and each enum that is no `StrEnum`, nested ones included
+        Each `Literal` and each enum without a `label()`, nested ones included
     """
     if get_origin(annotation) is Literal:
         return [annotation]
     if isinstance(annotation, type) and issubclass(annotation, Enum):
-        return [] if issubclass(annotation, StrEnum) else [annotation]
+        return [] if value_enum_of(annotation) else [annotation]
     return [found for argument in get_args(annotation) for found in _other_fixed_sets(argument)]
 
 
@@ -155,16 +164,25 @@ class TestTheCatalogIsComplete:
         assert not set(UNCOVERED_MODELS) & set(COVERED_MODELS)
         assert all(UNCOVERED_MODELS.values())
 
+    @pytest.mark.parametrize('model', PARTLY_COVERED_MODELS, ids=lambda model: model.__name__)
+    def test_a_model_covered_in_part_names_fields_it_serves_and_not_all_of_them(self, model):
+        """With its last field described it belongs to the covered models, which are held whole."""
+        field_keys = PARTLY_COVERED_MODELS[model]
+        assert model in SERVED_MODELS
+        assert model not in COVERED_MODELS and model not in UNCOVERED_MODELS
+        assert field_keys and len(set(field_keys)) == len(field_keys)
+        assert set(field_keys) < set(fields_of(model))
+
     @pytest.mark.parametrize('field_key', ENTRIES)
     def test_every_value_of_a_fixed_set_has_a_label(self, field_key):
         """`label()` raises for a member without one; two values under one label read as one."""
-        values = value_enum_of(COVERED_FIELDS[field_key][0].annotation)
+        values = value_enum_among(COVERED_FIELDS[field_key])
         labels = [member.label() for member in values or ()]
         assert all(labels) and len(set(labels)) == len(labels)
 
     @pytest.mark.parametrize('field_key', ENTRIES)
-    def test_a_fixed_set_is_an_enum_of_words(self, field_key):
-        """A `Literal` or an enum of another kind has no labels and would be served as no set."""
+    def test_a_fixed_set_is_an_enum_with_labels(self, field_key):
+        """A `Literal` or an enum without `label()` would be served as a field with no fixed set."""
         for field in COVERED_FIELDS[field_key]:
             assert not _other_fixed_sets(field.annotation)
 
@@ -174,9 +192,11 @@ class TestTheCatalogIsComplete:
     def test_how_many_served_models_are_covered(self):
         """A measurement without a threshold: read it with `pytest <this file> -s -k how_many`."""
         left = sorted(model.__name__ for model in
-                      set(SERVED_MODELS) - set(COVERED_MODELS) - set(UNCOVERED_MODELS))
+                      set(SERVED_MODELS) - set(COVERED_MODELS) - set(PARTLY_COVERED_MODELS)
+                      - set(UNCOVERED_MODELS))
         print(f'\nfield catalog: {len(COVERED_MODELS)} of {len(SERVED_MODELS)} served models '
-              f'covered, {len(ENTRIES)} keys\n  not covered: {", ".join(left)}')
+              f'covered, {len(PARTLY_COVERED_MODELS)} in part, {len(ENTRIES)} keys\n'
+              f'  not covered: {", ".join(left)}')
 
 
 class TestOneKeyHasOneMeaning:
@@ -205,10 +225,11 @@ class TestOneKeyHasOneMeaning:
 
     @pytest.mark.parametrize(('model', 'field_key'), _OTHER_MEANING)
     def test_a_declared_other_meaning_is_still_served(self, model, field_key):
-        """And its model is not covered: a covered one says what the key means everywhere."""
+        """And has no entry there: a described field says what the key means everywhere."""
         served = {name.__name__: name for name in SERVED_MODELS}
         assert field_key in fields_of(served[model])
-        assert model not in {covered.__name__ for covered in COVERED_MODELS}
+        assert served[model] not in COVERED_MODELS
+        assert field_key not in PARTLY_COVERED_MODELS.get(served[model], ())
 
     def test_the_consumer_is_told_of_every_other_meaning_and_of_no_other(self):
         """The table of the served document is where a reader learns that the row does not apply."""
@@ -317,3 +338,9 @@ class TestTheRoute:
         assert rows['group']['label'] == rows['run_type']['label'] == 'Pipeline'
         assert rows['origin_channel']['null_text'] == 'not recorded'
         assert 'same_as' not in rows['origin_channel']
+
+    def test_a_key_one_model_serves_as_plain_text_keeps_the_words_of_its_values(self):
+        """A trade serves `direction` as text and stands first; the order rows declare the enum."""
+        assert value_enum_of(COVERED_FIELDS['direction'][0].annotation) is None
+        assert [(row.value, row.label) for row in ROWS['direction'].value_labels] == [
+            ('long', 'Long'), ('short', 'Short')]
