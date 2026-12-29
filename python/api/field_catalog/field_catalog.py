@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple, Type, get_args
 from pydantic import BaseModel
 
 from python.api.field_catalog.run_block_field_entries import RUN_BLOCK_FIELD_ENTRIES
+from python.api.field_catalog.run_header_field_entries import RUN_HEADER_FIELD_ENTRIES
 from python.api.field_catalog.run_list_field_entries import RUN_LIST_FIELD_ENTRIES
 from python.framework.types.api.field_catalog_types import (
     FieldCatalogResponse,
@@ -27,13 +28,19 @@ from python.framework.types.api.field_catalog_types import (
 )
 from python.framework.types.api.report_types import (
     DataWindow,
+    RunHeader,
     RunInfo,
     RunListResponse,
     RunResultFigures,
 )
-from python.framework.types.run_origin_types import RunOrigin
+from python.framework.types.run_origin_types import (
+    CodeIdentity,
+    ComponentIdentity,
+    RepositoryState,
+    RunOrigin,
+)
 from python.framework.types.served_model import ServedModel
-from python.framework.types.twin_pairing_types import StrategyChange
+from python.framework.types.twin_pairing_types import StrategyChange, TwinPairingRecord
 
 # The served models whose every field has an entry
 COVERED_MODELS: Tuple[Type[ServedModel], ...] = (
@@ -42,6 +49,11 @@ COVERED_MODELS: Tuple[Type[ServedModel], ...] = (
     StrategyChange,
     RunResultFigures,
     RunInfo,
+    RunHeader,
+    TwinPairingRecord,
+    CodeIdentity,
+    RepositoryState,
+    ComponentIdentity,
 )
 
 # The served models left out on purpose, each with the reason
@@ -50,7 +62,8 @@ UNCOVERED_MODELS: Dict[Type[ServedModel], str] = {
                      'no screen shows them, and `docs/consumer/runs.md` explains them',
 }
 
-FIELD_ENTRIES: Tuple[FieldEntry, ...] = RUN_BLOCK_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES
+FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
+    RUN_BLOCK_FIELD_ENTRIES + RUN_HEADER_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES)
 
 # Where a sentence ends: a full stop, a space and a new start — never after an abbreviation
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[`A-Z])')

@@ -1358,122 +1358,163 @@ class RunHeader(ServedModel):
     What a run IS — written once, at the run's START, into its own directory.
 
     The single source of truth for a run's identity. Everything else that answers "which run is
-    this" is derived from it: the index, and every consumer that used to reconstruct the answer
-    from the directory path. Directories stay human-navigable (§36) but stop carrying meaning.
+    this" is derived from it.
 
     Written at the START, not the end, for one reason that decides the design: a run that
-    crashes is exactly the run somebody needs to identify. An artifact produced on the way out
+    crashes is exactly the run somebody needs to identify. A record produced on the way out
     is missing whenever it matters most.
-
-    Args:
-        run_id: The run's identity — also its directory name
-        start_time: When the run began (UTC, tz-aware)
-        run_type: Its category, the same value the API serves as `RunInfo.group`
-        run_name: The owning scenario set (sim) or profile (AutoTrader)
-        parent_id: What this run belongs to, or None when it stands alone — a sweep's id for one
-            of its combinations, a deployment's id for one of its sessions. Named `parent_id`
-            and not `parent_run_id` on purpose: neither parent is itself a run (a sweep has no
-            header — it is defined by the runs naming it). One field, several kinds of parent,
-            and the name has to stay true for all of them
-        parent_kind: WHICH kind of parent `parent_id` names. Written together with it and never
-            apart: the id alone is an untagged union, so a consumer that has to treat the kinds
-            differently can only guess. None on a standalone run — and also on a run written
-            before this field existed, which is why nothing refuses the pair
-        config_snapshot: File name of the config this run was commissioned with
-        configuration_name: Which file that was (#674): its path below the data home or the
-            project root, the file name alone for a file outside both. File names repeat, so this
-            is what a run is matched to its configuration by. None on a run recorded before the
-            field existed
-        config_id: The registered identity of that configuration (#538) — SHA256 over its
-            normalised content, so two runs naming the same id were given the same file and a
-            changed file mints a new one. Empty on a run that started before the store existed,
-            and on one whose config could not be registered. It names the INPUT to the cascade —
-            what the run was given, not what it ran with
-        rendered_config_id: What the run RAN with (#547): the run-config store's id of its
-            rendered configuration — for an AutoTrader session the rendered profile, for a
-            backtest the rendered scenario set with a section per scenario; either way the
-            `app_config` layer merged in, every schema default filled, the broker's
-            `market_config` entry beside it. Rendered before this header is written, so a run
-            that dies at its first tick still names it. Empty on a run written before the field
-            existed — for a backtest, one recorded before backtests rendered theirs — and on one
-            whose configuration could not be rendered or frozen, which its log then says
-        rendered_config_layers_id: Which configuration layer set each value of that rendered
-            configuration (#674): the run-config store's id of a document with the rendered
-            document's shape and a layer at each leaf, frozen beside it and naming it. Null on a run
-            recorded before the field existed, and where the rendered configuration or its layers
-            could not be built or frozen, which its log then says
-        composite_definition_id: The run-config store's id of the composite definition the run's
-            keys are made under (#615), frozen at the start — the rules for both pipelines, both
-            layers merged. Null where the definition could not be loaded or the store not
-            written, and on a run recorded before the field existed
-        composite_definition_fingerprint: The fingerprint of the definition's rules for the run's
-            own pipeline — what every key the run makes carries. Not the stored copy's id, which
-            covers both pipelines. Null only where the definition could not be loaded, and on a
-            run recorded before the field existed
-        composite_key_version: The version of the projection the run's keys are made by; keys
-            made under two versions never compare. Null as the fingerprint is
-        twin_pairing: What an AutoTrader session's start found when it held its strategy against
-            the backtest its profile names (#628), written once with the header. Null on a backtest
-            and on a session recorded before the field existed
-        app_version: The app version that produced it
-        git_commit: The commit it ran from, when the working tree exposes one
-        reporting: Whether this run was COMMISSIONED to write report artifacts. Declared at
-            the start, by the caller that decides it — not read from config, because there is
-            no config for it: the sim test path simply never builds a report coordinator.
-            Without this field an empty artifact list means three different things — the run is
-            still going, it CRASHED before reporting, or it was never meant to report — and a
-            crashed run is then indistinguishable from an intentionally silent one. It also
-            makes cleanup decidable: `none` is the machine-checkable statement "there is
-            nothing here anyone wants to look at"
-        origin: Who or what started the run, for whom, and on which installation (#551). None
-            on a run written before the field existed — read as unknown, never as a guess
-        code_identity: Which code ran — this repository, every other repository a component
-            came from, and one entry per component (#551). Captured only for a run that is
-            COMMISSIONED to report: the capture costs a `git status` (~1.8 s on this tree,
-            §42), which the ledger used to pay at the end anyway and now reads from here
-        ticks_from: Where its ticks came from, from the RESOLVED configuration. None on a run
-            written before the field existed — unknown, never guessed from a profile file that
-            may have changed since
-        orders_to: Where its orders went, from the RESOLVED dry-run rule. None as above, and on
-            a session whose profile the dry-run rule refuses (it never trades)
-        data_windows: The market window each unit was declared to cover; None as above
-        run_purpose: What the run is FOR (#576), from its configuration's declaration — absent
-            there means REGULAR, so every run started since the field exists carries a value. A
-            header written before that takes its configuration's current declaration; None where
-            that configuration is gone or cannot be read
-        report_contract: The API contract the run's reports were written under (#576) — the
-            contract version of the code that started it. A later contract can add a figure that
-            an older run serves as 0 or null; this is what tells such a run apart from a wrong
-            one. None on a header written before the field existed
     """
+
     run_id: str
+    """A run's identity, made of a timestamp and a hash."""
+
     start_time: datetime
+    """When the run started, in UTC."""
+
     run_type: str
+    """
+    Which pipeline ran the run. `simulation` is a backtest, `autotrader` an AutoTrader session. The run
+    list serves the same value as `group`.
+    """
+
     run_name: str
+    """What the run ran, by name: the scenario set of a backtest, the profile of a session."""
+
+    # Not `parent_run_id`: neither kind of parent is a run, and the name has to hold for both
     parent_id: Optional[str] = None
+    """
+    The sweep or the deployment a run belongs to. Null where the run stands alone. Read it together
+    with `parent_kind`: from the id alone the two cannot be told apart.
+    """
+
     parent_kind: Optional[ParentKind] = None
+    """
+    What kind of parent the parent id names. Null where the run stands alone; beside a `parent_id` it
+    is null on a run recorded before the field existed, whose parent kind is unknown.
+    """
+
     config_snapshot: str = ''
+    """
+    The name of the configuration file alone, without its folder. Two files may share it;
+    `configuration_name` tells them apart.
+    """
+
     configuration_name: Optional[str] = None
+    """
+    Which configuration file it is, by its path in the project. For a file outside the project it is the
+    file name alone. Null on a run recorded before the field existed; the run list may still name the
+    file, found through `config_id`.
+    """
+
     config_id: str = ''
+    """
+    The identity of the content of the configuration a run was given. Two runs naming one id were given
+    the same configuration. It is what the run was given, not what it ran with. Empty on a run from
+    before configurations were registered, and where the registration failed.
+    """
+
     rendered_config_id: str = ''
+    """
+    The identity of the configuration a run ran with, every default filled in. For a session it is the
+    rendered profile, for a backtest the rendered scenario set. It is written before the first tick, so
+    a run that died at once still names it. Empty on a run recorded before the field existed, and where
+    the configuration could not be rendered or kept.
+    """
+
     rendered_config_layers_id: Optional[str] = None
+    """
+    The identity of the record that says which layer set each value of the rendered configuration. It
+    has the rendered configuration's shape with a layer at each value. Null on a run recorded before
+    the field existed, and where the record could not be built or kept.
+    """
+
     composite_definition_id: Optional[str] = None
+    """
+    The identity of the composite definition the run started under. The definition says which settings
+    two accounts must share before their results add up. Null on a run recorded before the field
+    existed, and where the definition could not be loaded or kept.
+    """
+
     composite_definition_fingerprint: Optional[str] = None
+    """
+    The fingerprint of the composite rules that apply to this kind of run. Two runs with the same one
+    group their results by the same rules. It is not `composite_definition_id`, which covers the rules
+    of every kind of run. Null on a run recorded before the field existed, and where the definition
+    could not be loaded.
+    """
+
     composite_key_version: Optional[int] = None
+    """
+    Which version of the method the run's composite keys are made with. Keys of two versions are never
+    compared. Null on a run recorded before the field existed, and where the definition could not be
+    loaded.
+    """
+
     twin_pairing: Optional[TwinPairingRecord] = None
+    """
+    How the session's strategy compares with the backtest its profile names. Null on a backtest, and on
+    a session recorded before the field existed.
+    """
+
     app_version: str = ''
+    """The version of the application. On a run it is the version that produced it."""
+
     git_commit: Optional[str] = None
+    """The commit the code came from. Null where it could not be read."""
+
+    # Declared by the caller: no configuration says it, the simulation test path never builds a
+    # report coordinator
     reporting: RunReporting = RunReporting.EXPECTED
+    """
+    Whether the run was meant to write reports. It tells a run that crashed before its report from one
+    that was never meant to write any.
+    """
+
     origin: Optional[RunOrigin] = None
+    """
+    Who started the run, for whom, and where. Null on a run recorded before the block existed: unknown,
+    never a guess.
+    """
+
+    # Captured only for a run that is meant to report, because the capture costs a `git status`
     code_identity: Optional[CodeIdentity] = None
+    """
+    Which code ran. Null on a run recorded before the block existed, on one that was not meant to write
+    reports, and where the code could not be read.
+    """
+
     ticks_from: Optional[TicksFrom] = None
+    """Where the ticks came from. Null on a run recorded before the field existed."""
+
     orders_to: Optional[OrdersTo] = None
+    """
+    Where the orders went. `venue` is the only value that means real money. Null on a run recorded
+    before the field existed, and on a session whose dry-run setting was refused.
+    """
+
     data_windows: Optional[list[DataWindow]] = None
+    """
+    The market window each unit was declared to cover. Null on a run recorded before the field existed.
+    """
+
     run_purpose: Optional[RunPurpose] = None
-    # The order features this backtest was allowed beyond what its venue's API holds (#625);
-    # empty for every other run, None on a run recorded before the field existed.
+    """
+    What a run is for, as its configuration declares it. For a run older than the field it was filled in
+    from the current declaration of its configuration; null where that could not be read.
+    """
+
     features_beyond_venue: Optional[list[OrderFeature]] = None
+    """
+    The order features a scenario set allows beyond what its venue's API holds. Empty for every run
+    whose configuration declares none. Null on a run recorded before the field existed.
+    """
+
     report_contract: Optional[int] = None
+    """
+    The API contract the run's reports were written under. A run older than a contract that added a
+    figure serves that figure as 0 or null: compare this number with the server's own to tell an old
+    run from a wrong one. Null on a run from before the field.
+    """
 
 
 class RunConfigSnapshot(ServedModel):

@@ -54,7 +54,7 @@ class OrderType(Enum):
     UNKNOWN = 'unknown'
 
 
-class OrderFeature(Enum):
+class OrderFeature(StrEnum):
     """
     What an order or a position carries beyond its type, and a venue's API holds or does not.
 
@@ -67,6 +67,21 @@ class OrderFeature(Enum):
     """
     STOP_LOSS = 'stop_loss'
     TAKE_PROFIT = 'take_profit'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_FEATURE_LABELS[self]
+
+
+ORDER_FEATURE_LABELS: Dict[OrderFeature, str] = {
+    OrderFeature.STOP_LOSS: 'Stop loss',
+    OrderFeature.TAKE_PROFIT: 'Take profit',
+}
 
 
 # Order types that actually REST at a venue — a placed order waiting for a price rather

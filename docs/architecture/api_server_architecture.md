@@ -456,21 +456,25 @@ serves them ([`consumer/fields.md`](../consumer/fields.md)). To bring a model in
    model that serves the key; what is particular to one model follows in the second sentence. At
    most 120 characters, with no path, issue number or code name in it.
 2. Declare one `FieldEntry` per new key in the module of its block, and add the model to
-   `COVERED_MODELS`. A key that already has an entry needs none. A key that repeats another one in a
-   flat row, as `origin_channel` repeats `channel`, names it in `same_as` and takes its label. The
-   envelope of a list gets no rows; it is named in `UNCOVERED_MODELS` with the reason.
+   `COVERED_MODELS`. A key that already has an entry needs none. A key that holds the same fact as
+   another one, as `origin_channel` repeats `channel` and `group` repeats `run_type`, names it in
+   `same_as` and takes its label. The envelope of a list gets no rows; it is named in
+   `UNCOVERED_MODELS` with the reason.
 3. An enum among its fields labels its own members, in a `label()` beside them, as `RunChannel` does.
    It is a `StrEnum`; a `Literal` has no place for a label, so a covered field does not use one.
 
 New rows are content, not shape, and do not raise the contract.
 
 `tests/framework/api/test_field_catalog.py` holds the rest: one key has one type, one first sentence
-and one label, no two keys share a label unless one repeats the other, and null is explained exactly where any served model can
-hold it. Where a model serves a key in another type, or means something else by it, the test names the
-pair and the reason, and fails once the pair is gone. **There is no label per context**, though tools such as Looker or SAP CDS allow one: where
-two figures need telling apart, they are two keys, and the difference stands in their two labels. The
-label is not a `title` on the field either, because several models serve one key and each would repeat
-it.
+and one label, no two keys share a label unless one repeats the other, and null is explained exactly
+where any served model can hold it. Where a model serves a key in another type, or means something else
+by it, the test names the pair and the reason, and fails once the pair is gone.
+[`consumer/fields.md`](../consumer/fields.md) names each pair of the second kind to the consumer, who
+would otherwise read the row for the wrong figure.
+
+**There is no label per context**, though tools such as Looker or SAP CDS allow one: where two figures
+need telling apart, they are two keys, and the difference stands in their two labels. The label is not
+a `title` on the field either, because several models serve one key and each would repeat it.
 
 ### Raising the contract
 

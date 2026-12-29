@@ -24,39 +24,55 @@ class StrategyChange(ServedModel):
 
 
 class TwinPairingRecord(ServedModel):
-    """
-    What a session's start found when it held its strategy against the backtest its profile names.
+    """What a session's start found when it held its strategy against the backtest its profile names."""
 
-    Args:
-        state: same · different · not_checked · not_declared
-        tested_by: The named set's file name — the name part of what the profile wrote, never a
-            path; null where the profile names no backtest
-        set_config_id: The content id of the named set's file as it stood at the start — the id
-            a backtest of it records, so a reader holding the backtests joins on it; computed from
-            the file, so it stands where the store could not freeze a copy; null where the set was
-            not read, and where the profile names none
-        set_rendered_config_id: The named set's rendered document, frozen at the start — what the
-            session was held against; rendered under this machine's application settings, so it is
-            no join key. Null where set_config_id is, and where it could not be rendered or frozen
-        set_composite_strategy: The strategy part of the named set's composite key; null in every
-            not_checked and not_declared state
-        session_composite_strategy: The strategy part of the session's composite key; null where
-            the session's configuration was not rendered, and where the profile names no backtest
-        reason: Why the comparison could not be made, as a sentence — no error's text and no path,
-            which only the session log carries; null where it was made
-        left_out: The set's scenarios no twin can be, each with why; empty where none was left out,
-            null where the set was not read
-        strategy_changes: The strategy settings that differ, for different; empty otherwise
-    """
     state: TwinPairingState
+    """What the comparison with the named backtest found."""
+
     tested_by: Optional[str] = None
+    """
+    The scenario set the profile names as the test of its strategy. Its file name, never a path. Null
+    where the profile names no backtest.
+    """
+
     set_config_id: Optional[str] = None
+    """
+    The identity of the content of the named scenario set. It is the id a backtest of that set records
+    as `config_id`, so join the backtests on it. Null where the profile names no backtest, and where
+    the set was not read.
+    """
+
     set_rendered_config_id: Optional[str] = None
+    """
+    The identity of the rendered scenario set the session was held against. It was rendered with this
+    machine's settings, so do not join on it. Null where `set_config_id` is, and where the set could
+    not be rendered or kept.
+    """
+
     set_composite_strategy: Optional[str] = None
+    """The strategy part of the scenario set's composite key. Null unless the comparison was made."""
+
     session_composite_strategy: Optional[str] = None
+    """
+    The strategy part of the session's composite key. Null where the profile names no backtest, and
+    where the session's own could not be made.
+    """
+
     reason: Optional[str] = None
+    """
+    The reason for what the row states. Here it says in a sentence why the comparison could not be made,
+    without an error's text or a path, which only the session's log holds. Null where it was made, and
+    where the profile names no backtest.
+    """
+
     left_out: Optional[List[str]] = None
+    """
+    The scenarios of the set that cannot be compared, each with why. Empty where none was left out,
+    null where the set was not read.
+    """
+
     strategy_changes: List[StrategyChange] = []
+    """The strategy settings that differ. Empty unless `state` is `different`."""
 
     @classmethod
     def of(cls, pairing: TwinPairing) -> 'TwinPairingRecord':

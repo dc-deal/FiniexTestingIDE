@@ -51,8 +51,7 @@ translate, but do not coin another: the label is how a reader finds the term in 
 and a word invented beside it already means something else somewhere.
 
 [Fields](/api/v1/docs/fields) serves the labels as data, with a sentence for a tooltip and the words
-for each value — so far for every key the run list repeats, the origin block, the data windows and the
-settings of a twin pairing. The tables here give the same labels.
+for each value, for every key of this header. The tables here give the same labels.
 
 ## What the header holds
 
@@ -77,7 +76,7 @@ settings of a twin pairing. The tables here give the same labels.
 | `reporting` | Reporting | whether the run was commissioned to write reports | `expected` · `none` | never | `reporting` |
 | `origin` | Origin | who started the run — the block below | | the run predates the block | the four `origin_` fields |
 | `twin_pairing` | Twin pairing | the backtest an AutoTrader session's profile names, and what its start found — the block below | | a backtest; a session recorded before the field existed | — |
-| `code_identity` | Code | which code ran — the block below | | the run predates the block, or was not commissioned to report | — |
+| `code_identity` | Code | which code ran — the block below | | the run predates the block, was not commissioned to report, or its code could not be read | — |
 | `ticks_from` | Ticks from | where the run's ticks came from | `archive` · `venue` | the run predates the field | `ticks_from` |
 | `orders_to` | Orders to | where the run's orders went | `simulated` · `venue` | the run predates the field, or a session whose dry-run setting was refused — it never traded | `orders_to` |
 | `data_windows` | Data windows | the market window each unit was declared to cover | | the run predates the field | `data_windows` |
@@ -117,9 +116,9 @@ the set changes later. It informs and never refuses a start.
 | `tested_by` | Tested by | the named set's file name — never a path | | null: the profile names no backtest |
 | `set_config_id` | Set configuration id | the content identity of the named set's file as it stood at the start — the id a backtest of it records, so this is the key to join the backtests on. Computed from the file's content, so it is there even where the session's machine could not keep a copy | | null: the set was not read, or the profile names none |
 | `set_rendered_config_id` | Set rendered configuration id | the named set's rendered document, frozen at the start — what the session was held against. Rendered with the session machine's application settings, so it is no key to join on | | null where `set_config_id` is, and where it could not be rendered or frozen; the session's log then says why |
-| `set_composite_strategy` · `session_composite_strategy` | Set strategy · Session strategy | the strategy part of each side's composite key | | the set's: null unless the comparison was made; the session's: null where its configuration was not rendered or no backtest is named |
-| `reason` | Why not checked | why the comparison could not be made, as a sentence — never an error's text or a path, which only the session's log carries: the file is missing or unreadable, it names a sweep, the set allows order features beyond its venue, runs more than one strategy, runs only on another market model or under stress, the session itself runs under a stress test, or the comparison itself failed | | null: the comparison was made |
-| `left_out` | Left out | the set's scenarios that can be no twin, each with why — one under a stress test, one of another market model | | empty: none left out; null: the set was not read |
+| `set_composite_strategy` · `session_composite_strategy` | Set strategy · Session strategy | the strategy part of each side's composite key | | the set's: null unless the comparison was made; the session's: null where the profile names no backtest, and where its own strategy part could not be made |
+| `reason` | Reason | why the comparison could not be made, as a sentence — never an error's text or a path, which only the session's log carries: the file is missing or unreadable, it names a sweep, the set allows order features beyond its venue, runs more than one strategy, runs only on another market model or under stress, the session itself runs under a stress test, or the comparison itself failed | | null: the comparison was made, or the profile names no backtest |
+| `left_out` | Left out | the set's scenarios that can be no twin, each with why — one under a stress test, one of another market model | | empty: none left out; null: the set was not read, or the profile names none |
 | `strategy_changes` | Strategy changes | for `different`: one entry per differing setting, as below | | empty otherwise |
 
 Each entry of `strategy_changes`:
@@ -137,7 +136,8 @@ dry run included — is also a finding in the run's validation result: `twin_pai
 ## Code — which code ran
 
 `code_identity` names this repository (`framework`), every other repository a component came from
-(`repositories`), and one entry per decision logic and worker (`components`).
+(`repositories`), and one entry per decision logic and worker (`components`). Their labels are
+Framework repository, Repositories and Components.
 
 **Every path in it is relative to a repository the run recorded.** A repository's `root` — and its
 `patch_ref` — is `.` for this repository, its path inside this one for one within it (`user_algos`,
@@ -152,17 +152,17 @@ absolute path of the machine the run ran on is served.
 
 | key | label | what it says |
 |---|---|---|
-| `root` | Repository | which repository, as above |
-| `in_repository` | Versioned | whether that directory is under version control at all: false also for a directory the repository around it ignores; null when version control could not be asked |
+| `root` | Repository folder | which repository, as above |
+| `in_repository` | Versioned | whether that directory is under version control at all: false also for a directory the repository around it ignores; null when version control gave no answer, or the code could not be read |
 | `commit` · `branch` | Repository commit · Branch | as checked out when the run started; null when unknown |
 | `commit_subject` · `recent_commits` | Commit message · Recent commits | the commit's message line, and the last commits on its first-parent line, newest first, each the first 12 characters of its hash. Null on every run but a session of a deployment, and where they could not be read; a shallow clone lists only the commits it holds. A commit message is free text, so it can say what a strategy does, and whoever may read this run's header reads it |
 | `dirty` | Uncommitted changes | whether the working tree differed from its commit |
 | `uncommitted_count` · `changes` | Uncommitted count · Changes | how many changes there were, and the first of them |
-| `diff_hash` | Change hash | a hash over the content of every changed path |
+| `diff_hash` | Change hash | a hash over the content of every changed path; null when nothing was changed, and when the state is unknown |
 | `patch_ref` | Patch | where the patch restoring those changes was kept, relative as above; null when none was |
 | `patch_excluded` | Not in the patch | changed paths deliberately left out, such as credential files |
 | `restorable` | Restorable | whether the repository's code can be put back exactly |
 | `components[].role` | Role | `decision` · `worker` |
-| `components[].name` · `type` · `version` | Name · Type · Component version | the instance's name — a decision's is its type — the type the configuration named, the version the component declares |
-| `components[].source_path` · `repository` | Source · Repository | the file it was loaded from, the repository it belongs to |
-| `components[].package_digest` | Package digest | a hash over the files of a user's own component |
+| `components[].name` · `type` · `version` | Name · Type · Version | the instance's name — a decision's is its type — the type the configuration named, the version the component declares |
+| `components[].source_path` · `repository` | Source · Repository | the file it was loaded from, null when the component could not be found; the repository it belongs to, null when it lies in none, and when it could not be found or read |
+| `components[].package_digest` | Package digest | a hash over the files of a user's own component; null for one that comes with the application, and when its files could not be read |

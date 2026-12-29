@@ -51,16 +51,29 @@ _OTHER_TYPE: Dict[Tuple[str, str], str] = {
     ('DeploymentComparabilityAdvisory', 'orders_to'): 'it lists the values of the sessions it names',
     ('RunHeader', 'start_time'): 'a timestamp there, the same text in the answer; the run list is '
                                  'typed alike with the next contract that moves a shape',
+    ('RunResultRow', 'features_beyond_venue'): 'the ledger keeps the names in one text, comma-joined',
+    ('SweepSummary', 'features_beyond_venue'): 'read from the ledger, comma-joined',
+    ('CodeStand', 'repositories'): "the ledger's short form of each repository",
 }
-# Where a model means something else by a key: (model, key) → what, until the key is renamed there
+# Where a model means something else by a key: (model, key) → what. Exempt from every comparison of
+# the key, its type and its null included, because the row does not describe it. One key with one
+# meaning stays the target: a pair says where a rename is planned, the others wait for one
 _OTHER_MEANING: Dict[Tuple[str, str], str] = {
-    ('SweepSummary', 'error_count'): 'how many combinations gave no usable data',
+    ('SweepSummary', 'error_count'): 'how many combinations gave no usable data; renamed '
+                                     'with the next contract that moves a shape',
+    ('DirectoryRow', 'origin'): 'where a configuration file lives; renamed with the '
+                                "directory's own rows",
+    ('RepositoryStand', 'dirty'): 'also true where nobody could read the state, or no repository '
+                                  'holds the code',
+    ('ApiContractResponse', 'changes'): 'what a contract moved',
+    ('PriceFormat', 'type'): 'how a price is written on an axis',
+    ('DrawingStyle', 'role'): 'what a drawn series is for',
 }
 
 
 def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
     """
-    What every served model declares for a key.
+    What every served model declares for a key, those apart that mean something else by it.
 
     Args:
         field_key: The key
@@ -70,7 +83,8 @@ def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
     """
     types: Dict[str, Tuple[str, bool]] = {}
     for model in SERVED_MODELS:
-        if (field := fields_of(model).get(field_key)) is not None:
+        if ((field := fields_of(model).get(field_key)) is not None
+                and (model.__name__, field_key) not in _OTHER_MEANING):
             annotation = field.annotation
             nullable = type(None) in get_args(annotation)
             held = [argument for argument in get_args(annotation) if argument is not type(None)]
@@ -192,11 +206,20 @@ class TestOneKeyHasOneMeaning:
     @pytest.mark.parametrize(('model', 'field_key'), _OTHER_MEANING)
     def test_a_declared_other_meaning_is_still_served(self, model, field_key):
         """And its model is not covered: a covered one says what the key means everywhere."""
-        assert model in _served_types(field_key)
+        served = {name.__name__: name for name in SERVED_MODELS}
+        assert field_key in fields_of(served[model])
         assert model not in {covered.__name__ for covered in COVERED_MODELS}
 
+    def test_the_consumer_is_told_of_every_other_meaning_and_of_no_other(self):
+        """The table of the served document is where a reader learns that the row does not apply."""
+        text = (DOCS_ROOT / 'fields.md').read_text(encoding='utf-8')
+        table = text.split('| not in |')[1].split('\n\n')[0].splitlines()
+        told = {key for line in table if line.count('|') > 2
+                for key in _CODE.findall(line.split('|')[1])}
+        assert told == {field_key for _, field_key in _OTHER_MEANING}
+
     def test_no_two_keys_share_a_label(self):
-        """A key that repeats another one in a flattened row shares its label, and says so."""
+        """A key that holds the same fact as another one shares its label, and says so."""
         labels = [entry.label for entry in FIELD_ENTRIES if entry.same_as is None]
         assert len(set(labels)) == len(labels)
 
@@ -291,5 +314,6 @@ class TestTheRoute:
         rows = {row['field_key']: row for row in TestClient(APP).get('/api/v1/fields').json()['fields']}
         assert rows['has_reports']['hint'] == 'Whether the run wrote any report file.'
         assert rows['origin_channel']['label'] == rows['channel']['label']
+        assert rows['group']['label'] == rows['run_type']['label'] == 'Pipeline'
         assert rows['origin_channel']['null_text'] == 'not recorded'
         assert 'same_as' not in rows['origin_channel']

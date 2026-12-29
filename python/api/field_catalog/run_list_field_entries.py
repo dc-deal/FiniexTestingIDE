@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Optional, Tuple
 
 from python.api.field_catalog.run_block_field_entries import RUN_BLOCK_FIELD_ENTRIES
+from python.api.field_catalog.run_header_field_entries import RUN_HEADER_FIELD_ENTRIES
 from python.framework.store.entry_members.run_entry_members import run_member_file_name
 from python.framework.types.api.field_catalog_types import FieldEntry
 from python.framework.types.store_member_types import RunEntryMemberId
@@ -22,19 +23,20 @@ _NOT_RECORDED = ('not recorded: the run still goes on, died before its close, or
                  'field')
 
 
-def _flattened(field_key: str, same_as: str, null_text: Optional[str]) -> FieldEntry:
+def _repeated(field_key: str, same_as: str, null_text: Optional[str] = None) -> FieldEntry:
     """
-    The entry of a key that repeats another one in a flattened row.
+    The entry of a key under which the run list repeats a fact the run header holds under another.
 
     Args:
-        field_key: The key as it is served in the flattened row
+        field_key: The key as the run list serves it
         same_as: The key it repeats
-        null_text: What null means in the flattened row, which can differ from the original
+        null_text: What null means in the run list, which can differ from the original
 
     Returns:
         The original's entry under the new key
     """
-    original = next(entry for entry in RUN_BLOCK_FIELD_ENTRIES if entry.field_key == same_as)
+    original = next(entry for entry in RUN_BLOCK_FIELD_ENTRIES + RUN_HEADER_FIELD_ENTRIES
+                    if entry.field_key == same_as)
     return replace(original, field_key=field_key, null_text=null_text, same_as=same_as)
 
 
@@ -42,8 +44,7 @@ RUN_LIST_FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     # --- What the run was ---------------------------------------------------------------------
     FieldEntry('run_id', 'Run', 'runs', _WHAT_IT_WAS, '20261018_143102_e1f2a3b4',
                glossary_term='run', null_text='the activity writes no run'),
-    FieldEntry('group', 'Pipeline', 'run-kinds', '`group` is the pipeline, never the nesting',
-               'simulation', glossary_term='run-type'),
+    _repeated('group', 'run_type'),
     FieldEntry('name', 'Name', 'runs', _WHAT_IT_WAS, 'my_scenario_set'),
     FieldEntry('start_time', 'Started', 'runs', _WHAT_IT_WAS, '2026-10-18T14:31:02.072335+00:00'),
     FieldEntry('parent_id', 'Parent id', 'run-kinds', _PARENT, 'sweep_20261018_140200_ab12cd34',
@@ -63,11 +64,11 @@ RUN_LIST_FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     FieldEntry('git_commit', 'Commit', 'runs', _WHAT_IT_WAS, '4c1d9e07', null_text='unknown'),
     FieldEntry('report_contract', 'Report contract', 'runs', _WHAT_IT_WAS, 80,
                glossary_term='report-contract', null_text=_OLDER_THAN_THE_FIELD),
-    _flattened('origin_channel', 'channel', 'not recorded'),
-    _flattened('origin_client', 'client', 'not recorded, or the server asks its callers for no '
-                                          'token'),
-    _flattened('origin_principal', 'principal', 'not recorded'),
-    _flattened('origin_host', 'host', 'not recorded'),
+    _repeated('origin_channel', 'channel', 'not recorded'),
+    _repeated('origin_client', 'client', 'not recorded, or the server asks its callers for no '
+                                         'token'),
+    _repeated('origin_principal', 'principal', 'not recorded'),
+    _repeated('origin_host', 'host', 'not recorded'),
     # --- Which kind of run it was -------------------------------------------------------------
     FieldEntry('ticks_from', 'Ticks from', 'run-kinds', _AXES, 'archive',
                glossary_term='ticks-from', null_text=_OLDER_THAN_THE_FIELD),

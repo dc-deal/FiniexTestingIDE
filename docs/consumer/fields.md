@@ -45,28 +45,39 @@ It is open, like the other routes that only state what this server's own names m
 Show the label as it is written. Translate it if you translate, but do not coin another one: it is
 how a reader finds the field in these documents.
 
-**One key has one label, in every response that serves it**, because it means the same thing in each.
-No two keys share a label either. So a label needs no word saying which list it came from, and a
-table over several sections can use the labels as its headings as they are. The one case of two keys
-with one label is one fact under two keys: a flat row repeats a nested field, as `origin_channel` on
-the run list repeats `origin.channel` of the run header.
+**One key has one label, in every response that serves it**, because it means the same thing in each —
+except where the table below names a response. No two keys share a label either. So a label needs no
+word saying which list it came from, and a table over several sections can use the labels as its
+headings as they are. Two keys have one label only where they hold one fact: the run list serves the
+header's `run_type` as `group`, and its `origin.channel` as `origin_channel`.
 
-Three things to know when you look a key up:
+In these responses the key is another figure or another thing, so do not use the row there:
+
+| key | the row describes | not in |
+|---|---|---|
+| `error_count` | the logged errors of a run | a [sweep](/api/v1/docs/sweeps): how many of its combinations gave no usable data |
+| `origin` | who started a run | a row of the [directory](/api/v1/docs/directory): where a configuration file lives |
+| `dirty` | whether a repository's files differed from its commit | the `code_stand` of a session or a [sweep](/api/v1/docs/sweeps)'s combination: also true where nobody could read the state, or no repository holds the code |
+| `role` · `type` | a component of the strategy | the drawing of an indicator series: what a drawn series is for, and how a price is written on the axis |
+| `changes` | the uncommitted changes of a repository | [the contract](/api/v1/docs/server): what a contract moved |
+
+In these the row fits, and the form differs:
 
 - **A row that stands for several runs serves a list.** `orders_to` holds one value on a run and a list
   on a deployment, the values of its sessions. The label and the words for each value are the same.
-- **`group` has no `value_labels` yet.** It holds `simulation` or `autotrader`, but is served as plain
-  text.
-- **`error_count` on a [sweep](/api/v1/docs/sweeps) is another figure:** how many of its combinations
-  gave no usable data. The row here describes the logged errors of a run.
+- **`run_type` and `group` have no `value_labels` yet.** They hold `simulation` or
+  `autotrader`, but are served as plain text.
+- **`repository` in a `code_stand`** calls the application's own repository `framework`; the run header
+  calls it `.`.
+- **`features_beyond_venue` on a sweep or a result row is one text**, the names joined by commas.
+- **`name`, `version` and `reason` are general words.** Their label and hint fit every response; the
+  document and the example are those of one.
 
 ## A field without a row
 
 Not every field is described yet: the catalog grows block by block. It holds every field of a row of
-the [run list](/api/v1/docs/runs), and of a [run header](/api/v1/docs/run-header) the origin, the
-data windows and the settings that differ in a twin pairing. The keys around a list — `key`, `runs`,
-`count` — get no row: they are the answer's frame, and the document of the list explains them. New
-rows do not raise the contract, so fetch the list again when the server was updated. For a key that
-is not in the list, use the label its document gives, as [run header](/api/v1/docs/run-header) does
-for every key of a run's header. Where no document gives one, show the key itself rather than a
-label of your own.
+the [run list](/api/v1/docs/runs) and of a [run header](/api/v1/docs/run-header), its blocks included.
+The keys around a list — `key`, `runs`, `count` — get no row: they are the answer's frame, and the
+document of the list explains them. New rows do not raise the contract, so fetch the list again when
+the server was updated. For a key that is not in the list, use the label its document gives. Where no
+document gives one, show the key itself rather than a label of your own.

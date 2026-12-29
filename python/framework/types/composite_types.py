@@ -168,6 +168,23 @@ class TwinPairingState(StrEnum):
     NOT_CHECKED = 'not_checked'
     NOT_DECLARED = 'not_declared'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return TWIN_PAIRING_STATE_LABELS[self]
+
+
+TWIN_PAIRING_STATE_LABELS: Dict[TwinPairingState, str] = {
+    TwinPairingState.SAME: 'Same strategy',
+    TwinPairingState.DIFFERENT: 'Different strategy',
+    TwinPairingState.NOT_CHECKED: 'Not checked',
+    TwinPairingState.NOT_DECLARED: 'Not declared',
+}
+
 
 @dataclass(frozen=True)
 class TwinPairing:
