@@ -14,16 +14,23 @@ import re
 from enum import StrEnum
 from typing import Dict, List, Optional, Tuple, Type, get_args
 
-from pydantic.fields import FieldInfo
+from pydantic import BaseModel
 
 from python.api.field_catalog.run_block_field_entries import RUN_BLOCK_FIELD_ENTRIES
+from python.api.field_catalog.run_list_field_entries import RUN_LIST_FIELD_ENTRIES
 from python.framework.types.api.field_catalog_types import (
     FieldCatalogResponse,
     FieldEntry,
     FieldRow,
     FieldValueRow,
+    ServedField,
 )
-from python.framework.types.api.report_types import DataWindow, RunResultFigures
+from python.framework.types.api.report_types import (
+    DataWindow,
+    RunInfo,
+    RunListResponse,
+    RunResultFigures,
+)
 from python.framework.types.run_origin_types import RunOrigin
 from python.framework.types.served_model import ServedModel
 from python.framework.types.twin_pairing_types import StrategyChange
@@ -34,9 +41,16 @@ COVERED_MODELS: Tuple[Type[ServedModel], ...] = (
     DataWindow,
     StrategyChange,
     RunResultFigures,
+    RunInfo,
 )
 
-FIELD_ENTRIES: Tuple[FieldEntry, ...] = RUN_BLOCK_FIELD_ENTRIES
+# The served models left out on purpose, each with the reason
+UNCOVERED_MODELS: Dict[Type[ServedModel], str] = {
+    RunListResponse: 'the envelope of a list: its keys hold the rows and say how to tell them apart, '
+                     'no screen shows them, and `docs/consumer/runs.md` explains them',
+}
+
+FIELD_ENTRIES: Tuple[FieldEntry, ...] = RUN_BLOCK_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES
 
 # Where a sentence ends: a full stop, a space and a new start — never after an abbreviation
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[`A-Z])')
@@ -54,21 +68,39 @@ def build_field_catalog() -> FieldCatalogResponse:
         _describe(entry, fields[entry.field_key][0]) for entry in FIELD_ENTRIES])
 
 
-def covered_fields() -> Dict[str, List[FieldInfo]]:
+def covered_fields() -> Dict[str, List[ServedField]]:
     """
-    The fields of the covered models by key; a key several of them serve has several.
+    The fields of the covered models by key, computed ones included; a key several of them serve has
+    several.
 
     Returns:
         Key → its fields
     """
-    fields: Dict[str, List[FieldInfo]] = {}
+    fields: Dict[str, List[ServedField]] = {}
     for model in COVERED_MODELS:
-        for field_key, field in model.model_fields.items():
+        for field_key, field in fields_of(model).items():
             fields.setdefault(field_key, []).append(field)
     return fields
 
 
-def hint_of(field: FieldInfo) -> str:
+def fields_of(model: Type[BaseModel]) -> Dict[str, ServedField]:
+    """
+    Every field a model serves: the ones it declares and the ones it computes.
+
+    Args:
+        model: A served model
+
+    Returns:
+        Key → the field, in the order they are served
+    """
+    declared = {field_key: ServedField(field.annotation, field.description)
+                for field_key, field in model.model_fields.items()}
+    computed = {field_key: ServedField(field.return_type, field.description)
+                for field_key, field in model.model_computed_fields.items()}
+    return {**declared, **computed}
+
+
+def hint_of(field: ServedField) -> str:
     """
     The first sentence of a field's description, on one line.
 
@@ -98,7 +130,7 @@ def value_enum_of(annotation: object) -> Optional[Type[StrEnum]]:
                  if (found := value_enum_of(argument)) is not None), None)
 
 
-def _describe(entry: FieldEntry, field: FieldInfo) -> FieldRow:
+def _describe(entry: FieldEntry, field: ServedField) -> FieldRow:
     """
     One entry as it is served.
 

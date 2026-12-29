@@ -21,15 +21,17 @@ from python.api.api_app import create_app
 from python.api.field_catalog.field_catalog import (
     COVERED_MODELS,
     FIELD_ENTRIES,
+    UNCOVERED_MODELS,
     build_field_catalog,
     covered_fields,
+    fields_of,
     hint_of,
     value_enum_of,
 )
 from python.framework.docs_articles.doc_article_index import doc_article_index
 from python.framework.docs_search.docs_corpus import DOCS_ROOT, read_corpus
+from python.framework.types.api.field_catalog_types import ServedField
 from python.framework.types.run_origin_types import RUN_CHANNEL_LABELS, RunChannel
-from python.framework.types.served_model import ServedModel
 from tests.shared.served_model_walk import served_models
 
 APP = create_app()
@@ -39,6 +41,21 @@ COVERED_FIELDS = covered_fields()
 ROWS = {row.field_key: row for row in build_field_catalog().fields}
 
 _CODE = re.compile(r'`([^`]+)`')
+# What a reader without the repository cannot look up: an issue number, a file, a path, a code name.
+# AutoTrader is none of them, it is the word the documents use
+_REPOSITORY_WORDS = re.compile(r'#\d|\.py\b|\w/\w|§|(?<!\bAuto)(?<=[a-z])[A-Z]')
+
+# Where a model serves a key in another type than the rest: (model, key) → why that is one meaning
+_OTHER_TYPE: Dict[Tuple[str, str], str] = {
+    ('DeploymentSummary', 'orders_to'): 'a deployment stands for its sessions and lists their values',
+    ('DeploymentComparabilityAdvisory', 'orders_to'): 'it lists the values of the sessions it names',
+    ('RunHeader', 'start_time'): 'a timestamp there, the same text in the answer; the run list is '
+                                 'typed alike with the next contract that moves a shape',
+}
+# Where a model means something else by a key: (model, key) → what, until the key is renamed there
+_OTHER_MEANING: Dict[Tuple[str, str], str] = {
+    ('SweepSummary', 'error_count'): 'how many combinations gave no usable data',
+}
 
 
 def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
@@ -49,12 +66,12 @@ def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
         field_key: The key
 
     Returns:
-        Model name → the declared type without its None, and whether it can be null
+        Model name → the served type without its None, and whether it can be null
     """
     types: Dict[str, Tuple[str, bool]] = {}
     for model in SERVED_MODELS:
-        if field_key in model.model_fields:
-            annotation = model.model_fields[field_key].annotation
+        if (field := fields_of(model).get(field_key)) is not None:
+            annotation = field.annotation
             nullable = type(None) in get_args(annotation)
             held = [argument for argument in get_args(annotation) if argument is not type(None)]
             types[model.__name__] = (str(held[0]) if nullable and len(held) == 1 else str(annotation),
@@ -119,6 +136,11 @@ class TestTheCatalogIsComplete:
         assert COVERED_MODELS
         assert set(COVERED_MODELS) <= set(SERVED_MODELS)
 
+    def test_a_model_left_out_is_served_and_says_why(self):
+        assert set(UNCOVERED_MODELS) <= set(SERVED_MODELS)
+        assert not set(UNCOVERED_MODELS) & set(COVERED_MODELS)
+        assert all(UNCOVERED_MODELS.values())
+
     @pytest.mark.parametrize('field_key', ENTRIES)
     def test_every_value_of_a_fixed_set_has_a_label(self, field_key):
         """`label()` raises for a member without one; two values under one label read as one."""
@@ -137,7 +159,8 @@ class TestTheCatalogIsComplete:
 
     def test_how_many_served_models_are_covered(self):
         """A measurement without a threshold: read it with `pytest <this file> -s -k how_many`."""
-        left = sorted(model.__name__ for model in set(SERVED_MODELS) - set(COVERED_MODELS))
+        left = sorted(model.__name__ for model in
+                      set(SERVED_MODELS) - set(COVERED_MODELS) - set(UNCOVERED_MODELS))
         print(f'\nfield catalog: {len(COVERED_MODELS)} of {len(SERVED_MODELS)} served models '
               f'covered, {len(ENTRIES)} keys\n  not covered: {", ".join(left)}')
 
@@ -155,12 +178,37 @@ class TestOneKeyHasOneMeaning:
         Over every served model, covered or not: a consumer looks a key up, not a model. The type is
         what an uncovered model can be held to; its sentence is compared once it is covered.
         """
+        types = {model: held for model, (held, _) in _served_types(field_key).items()
+                 if (model, field_key) not in _OTHER_TYPE}
+        assert len(set(types.values())) == 1, types
+
+    @pytest.mark.parametrize(('model', 'field_key'), _OTHER_TYPE)
+    def test_a_declared_other_type_is_still_another_one(self, model, field_key):
+        """One that is gone has to leave the declaration, or it would hide the next one."""
         types = _served_types(field_key)
-        assert len({held for held, _ in types.values()}) == 1, types
+        usual = {held for name, (held, _) in types.items() if (name, field_key) not in _OTHER_TYPE}
+        assert model in types and types[model][0] not in usual
+
+    @pytest.mark.parametrize(('model', 'field_key'), _OTHER_MEANING)
+    def test_a_declared_other_meaning_is_still_served(self, model, field_key):
+        """And its model is not covered: a covered one says what the key means everywhere."""
+        assert model in _served_types(field_key)
+        assert model not in {covered.__name__ for covered in COVERED_MODELS}
 
     def test_no_two_keys_share_a_label(self):
-        labels = [entry.label for entry in FIELD_ENTRIES]
+        """A key that repeats another one in a flattened row shares its label, and says so."""
+        labels = [entry.label for entry in FIELD_ENTRIES if entry.same_as is None]
         assert len(set(labels)) == len(labels)
+
+    def test_a_repeated_key_says_what_the_original_says(self):
+        repeated = [entry for entry in FIELD_ENTRIES if entry.same_as is not None]
+        assert repeated
+        for entry in repeated:
+            original = ENTRIES[entry.same_as]
+            assert original.same_as is None and original.label == entry.label
+            assert ROWS[entry.field_key].hint == ROWS[original.field_key].hint
+            assert ({held for held, _ in _served_types(entry.field_key).values()}
+                    == {held for held, _ in _served_types(original.field_key).values()})
 
     def test_a_document_gives_a_key_the_label_of_the_catalog(self):
         """The label tables are written by hand, beside columns the catalog does not have."""
@@ -177,10 +225,13 @@ class TestOneKeyHasOneMeaning:
 class TestWhatAnEntryNames:
 
     def test_the_hint_is_one_sentence_a_consumer_can_read(self, field_key):
-        """No path, no issue and no code name: the reader has no repository to look them up in."""
         hint = ROWS[field_key].hint
         assert hint.endswith('.') and len(hint) <= 120
-        assert not re.search(r'#\d|\.py\b|\w/\w|[a-z][A-Z]', hint), hint
+
+    def test_its_whole_description_needs_no_repository(self, field_key):
+        """The schema serves all of it, so the rule does not end with the first sentence."""
+        for field in COVERED_FIELDS[field_key]:
+            assert not (met := _REPOSITORY_WORDS.search(field.description)), met
 
     def test_its_heading_stands_in_its_document(self, field_key):
         entry = ENTRIES[field_key]
@@ -214,11 +265,7 @@ class TestTheHint:
         ('A version such as 1.5 ends nothing.', 'A version such as 1.5 ends nothing.'),
     ])
     def test_it_is_the_first_sentence_on_one_line(self, text, hint):
-        class Probe(ServedModel):
-            probe: int = 0
-
-        Probe.model_fields['probe'].description = text
-        assert hint_of(Probe.model_fields['probe']) == hint
+        assert hint_of(ServedField(annotation=int, description=text)) == hint
 
 
 class TestTheRoute:
@@ -231,7 +278,7 @@ class TestTheRoute:
     def test_a_row_carries_the_declaration_and_what_the_field_says(self):
         rows = {row['field_key']: row for row in TestClient(APP).get('/api/v1/fields').json()['fields']}
         assert rows['channel'] == {
-            'field_key': 'channel', 'label': 'Started via', 'hint': 'How the run was started.',
+            'field_key': 'channel', 'label': 'Started via', 'hint': 'How it was started.',
             'document': 'run-header', 'heading': 'Origin — who started the run', 'example': 'cli',
             'value_labels': [
                 {'value': 'cli', 'label': 'Command line'}, {'value': 'sweep', 'label': 'Sweep'},
@@ -239,3 +286,10 @@ class TestTheRoute:
             'null_text': None, 'glossary_term': 'origin'}
         assert rows['end_date']['null_text'].startswith('the window is open')
         assert rows['allow_dirty']['value_labels'] == []
+
+    def test_a_computed_field_and_a_repeated_key_have_their_rows(self):
+        rows = {row['field_key']: row for row in TestClient(APP).get('/api/v1/fields').json()['fields']}
+        assert rows['has_reports']['hint'] == 'Whether the run wrote any report file.'
+        assert rows['origin_channel']['label'] == rows['channel']['label']
+        assert rows['origin_channel']['null_text'] == 'not recorded'
+        assert 'same_as' not in rows['origin_channel']

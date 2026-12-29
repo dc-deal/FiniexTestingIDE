@@ -34,6 +34,9 @@ has two entries there, and folding them into one loses data. See
 
 ## What the run was
 
+The words to show a field under, with a sentence for a tooltip and what its null means, are served as
+data for every field of a row: [fields](/api/v1/docs/fields).
+
 | Field | Meaning |
 |---|---|
 | `run_id` | its identity, and its address on every other report route |

@@ -8,10 +8,11 @@ from its own result object (BatchExecutionSummary / AutoTraderResult); the CLIs 
 outcome to a process exit code and never derive it themselves.
 """
 
-from enum import Enum
+from enum import StrEnum
+from typing import Dict
 
 
-class RunOutcome(Enum):
+class RunOutcome(StrEnum):
     """
     Outcome of one run, shared by the simulation batch and the AutoTrader session.
 
@@ -35,6 +36,22 @@ class RunOutcome(Enum):
         """
         return _EXIT_CODES[self]
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return RUN_OUTCOME_LABELS[self]
+
+
+RUN_OUTCOME_LABELS: Dict[RunOutcome, str] = {
+    RunOutcome.SUCCESS: 'Success',
+    RunOutcome.FINISHED_WITH_ERRORS: 'Finished with errors',
+    RunOutcome.FAILED: 'Failed',
+    RunOutcome.CRASHED: 'Crashed',
+}
 
 # Kept beside the enum rather than inside it: an Enum member value must not be a mapping.
 _EXIT_CODES = {

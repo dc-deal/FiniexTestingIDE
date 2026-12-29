@@ -28,6 +28,8 @@ class FieldEntry:
         example: A value the field can hold
         null_text: What null means, a clause without a full stop; None where no served model holds the key as null
         glossary_term: The id of the glossary's term behind it; None where it has none
+        same_as: The key this one repeats in a flattened row, such as `channel` for `origin_channel`;
+            None for a key of its own. Two keys share a label only this way
     """
     field_key: str
     label: str
@@ -36,6 +38,20 @@ class FieldEntry:
     example: Any
     null_text: Optional[str] = None
     glossary_term: Optional[str] = None
+    same_as: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ServedField:
+    """
+    What a covered model says about one of its fields, declared or computed.
+
+    Args:
+        annotation: The type it is served in
+        description: Its docstring; None where it has none
+    """
+    annotation: Any
+    description: Optional[str]
 
 
 class FieldValueRow(ServedModel):

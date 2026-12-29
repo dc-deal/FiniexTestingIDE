@@ -21,7 +21,7 @@ It is open, like the other routes that only state what this server's own names m
 
 ```json
 {"key": ["field_key"], "fields": [
-  {"field_key": "channel", "label": "Started via", "hint": "How the run was started.",
+  {"field_key": "channel", "label": "Started via", "hint": "How it was started.",
    "document": "run-header", "heading": "Origin — who started the run", "example": "cli",
    "value_labels": [{"value": "cli", "label": "Command line"}, {"value": "sweep", "label": "Sweep"},
                     {"value": "direct", "label": "Direct call"}, {"value": "api", "label": "API"}],
@@ -47,13 +47,26 @@ how a reader finds the field in these documents.
 
 **One key has one label, in every response that serves it**, because it means the same thing in each.
 No two keys share a label either. So a label needs no word saying which list it came from, and a
-table over several sections can use the labels as its headings as they are.
+table over several sections can use the labels as its headings as they are. The one case of two keys
+with one label is one fact under two keys: a flat row repeats a nested field, as `origin_channel` on
+the run list repeats `origin.channel` of the run header.
+
+Three things to know when you look a key up:
+
+- **A row that stands for several runs serves a list.** `orders_to` holds one value on a run and a list
+  on a deployment, the values of its sessions. The label and the words for each value are the same.
+- **`group` has no `value_labels` yet.** It holds `simulation` or `autotrader`, but is served as plain
+  text.
+- **`error_count` on a [sweep](/api/v1/docs/sweeps) is another figure:** how many of its combinations
+  gave no usable data. The row here describes the logged errors of a run.
 
 ## A field without a row
 
-Not every field is described yet: the catalog grows block by block, and it starts with the small
-blocks of a run — its origin, its data windows, the settings that differ in a twin pairing, and its
-figures per currency. New rows do not raise the contract, so fetch the list again when the server was
-updated. For a key that is not in the list, use the label its document gives, as
-[run header](/api/v1/docs/run-header) does for every key of a run's header. Where no document gives
-one, show the key itself rather than a label of your own.
+Not every field is described yet: the catalog grows block by block. It holds every field of a row of
+the [run list](/api/v1/docs/runs), and of a [run header](/api/v1/docs/run-header) the origin, the
+data windows and the settings that differ in a twin pairing. The keys around a list — `key`, `runs`,
+`count` — get no row: they are the answer's frame, and the document of the list explains them. New
+rows do not raise the contract, so fetch the list again when the server was updated. For a key that
+is not in the list, use the label its document gives, as [run header](/api/v1/docs/run-header) does
+for every key of a run's header. Where no document gives one, show the key itself rather than a
+label of your own.

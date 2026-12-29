@@ -8,6 +8,7 @@ the carry-over among them — state a run's kind too, and must not import the AP
 """
 
 from enum import StrEnum
+from typing import Dict
 
 
 class TicksFrom(StrEnum):
@@ -20,6 +21,21 @@ class TicksFrom(StrEnum):
     ARCHIVE = 'archive'
     VENUE = 'venue'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return TICKS_FROM_LABELS[self]
+
+
+TICKS_FROM_LABELS: Dict[TicksFrom, str] = {
+    TicksFrom.ARCHIVE: 'Tick archive',
+    TicksFrom.VENUE: 'Venue',
+}
+
 
 class OrdersTo(StrEnum):
     """
@@ -31,3 +47,18 @@ class OrdersTo(StrEnum):
     """
     SIMULATED = 'simulated'
     VENUE = 'venue'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDERS_TO_LABELS[self]
+
+
+ORDERS_TO_LABELS: Dict[OrdersTo, str] = {
+    OrdersTo.SIMULATED: 'Simulator',
+    OrdersTo.VENUE: 'Venue',
+}

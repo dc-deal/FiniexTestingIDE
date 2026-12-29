@@ -980,6 +980,13 @@ is a block of a screen, such as a stop's panel in the console.
 
 **paper** — The planned name for a dry run, not yet a configuration value (#304).
 
+**parent** (`parent_id`, `parent_kind` on a run) — The sweep or the deployment a run belongs to:
+`parent_id` names it, `parent_kind` says which of the two it is. A *combination* names its sweep, a
+session of a continuous bot its deployment, and a run that stands alone names none. Neither parent
+is a run itself. The kind is recorded because the ids look alike. An *activity* has a parent of
+another kind, the activity it runs inside (`parent_activity_id`). See
+[Run Kinds](consumer/run-kinds.md#parent_id-and-parent_kind).
+
 **partial** — Never used alone. *Partial close*: part of a position was closed. *Partial fill*: part
 of an order was executed. *Partially failed batch*: some scenarios of a backtest failed. *Partial
 envelope*: the signal producer answered for some symbols only.

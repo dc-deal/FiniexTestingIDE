@@ -1276,6 +1276,21 @@ class RunReporting(StrEnum):
     EXPECTED = 'expected'
     NONE = 'none'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return RUN_REPORTING_LABELS[self]
+
+
+RUN_REPORTING_LABELS: Dict[RunReporting, str] = {
+    RunReporting.EXPECTED: 'Reports expected',
+    RunReporting.NONE: 'No reports',
+}
+
 
 class ParentKind(StrEnum):
     """
@@ -1294,6 +1309,21 @@ class ParentKind(StrEnum):
     """
     SWEEP = 'sweep'
     DEPLOYMENT = 'deployment'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return PARENT_KIND_LABELS[self]
+
+
+PARENT_KIND_LABELS: Dict[ParentKind, str] = {
+    ParentKind.SWEEP: 'Sweep',
+    ParentKind.DEPLOYMENT: 'Deployment',
+}
 
 
 class DataWindow(ServedModel):
@@ -1541,116 +1571,198 @@ class RunListFigures(ServedModel):
 class RunInfo(ServedModel):
     """One discoverable run in the report store — identity, plus what the ledger says it did."""
     run_id: str
-    # The run's TYPE, which is also where its logs live (file_logging.run_logs):
-    # 'simulation' (a backtest — standalone, or one combination of a sweep) | 'autotrader' (an
-    # AutoTrader session: mock, dry run or real orders). Nesting is NOT part of the type:
-    # `parent_id` carries it.
+    """A run's identity, made of a timestamp and a hash."""
+
     group: str
-    name: str               # scenario-set name (sim) | profile name (AutoTrader)
-    # Every report artifact this run persisted, by file name — 'portfolio.json',
-    # 'trade_history.csv', … The two pipelines produce DIFFERENT sets (an AutoTrader session has no
-    # scenario_details / profiling / run_meta / aggregated_portfolio), so a consumer that
-    # guessed would get a 404 for the difference. Empty = the run exists as logs alone, which
-    # a test session legitimately does; such a run is listed rather than hidden, because an
-    # index that silently omits runs is its own surprise.
+    """
+    Which pipeline ran the run. `simulation` is a backtest, standalone or one combination of a sweep;
+    `autotrader` is an AutoTrader session: mock, dry run or real orders. It never says whether the run
+    is nested, which is what `parent_id` is for.
+    """
+
+    name: str
+    """
+    The name of what the row describes. On a run it is the scenario set it ran, or the profile an
+    AutoTrader session ran.
+    """
+
     artifacts: list[str] = Field(default_factory=list)
-    # The STREAMS the run wrote while it ran, by file name — 'order_events.jsonl' (#362). Kept
-    # apart from `artifacts` on purpose: a live session writes its stream from its first order,
-    # so a session that died before its report HAS one, and counting it as an artifact would make
-    # that session read as reported. A stream is served while the run is still going.
+    """
+    The report files the run wrote, by file name. The two pipelines write DIFFERENT sets, so ask only
+    for what is listed: anything else is a 404. Empty means the run exists as logs alone; it is listed
+    all the same, because an index that silently leaves runs out misleads.
+    """
+
     stream_files: list[str] = Field(default_factory=list)
-    # Whether the session still records its state (#611): the verdict the latest-state-frame route
-    # gives, judged from the stream each time the list is served and never stored. None where the
-    # run records no state frames, has written none yet, replays recorded data before its end, or
-    # its stream cannot be read.
+    """
+    The run's stream files, by file name, such as its order events. Kept apart from `artifacts`: a live
+    session writes them from its first order, so a session that died before its report has them, and
+    counted as artifacts they would make it read as reported. They are served while the run goes on.
+    """
+
     recording: Optional[RecordingState] = None
-    # Straight from the run's header (#475) — the list answers "what was this run" on its own,
-    # instead of making a consumer open each run to find out.
+    """
+    Whether a unit still records its state, judged when the answer is made. On a run it is the verdict
+    the route for the latest state frame gives; it is never stored. Null where the run records no state
+    frames or has written none yet, replays recorded data before its end, or its stream cannot be read.
+    """
+
     start_time: str = ''
-    # The run this one belongs to: a sweep for one of its combinations, a deployment for one of
-    # its sessions. None means it stands alone. `parent_kind` says WHICH of those the id is; read the
-    # two together, because the ids are indistinguishable by shape. None on a row indexed before
-    # the discriminator existed, where the kind is genuinely unknown rather than absent.
+    """When the run started, in UTC."""
+
     parent_id: Optional[str] = None
+    """
+    The sweep or the deployment a run belongs to. Null where the run stands alone. Read it together
+    with `parent_kind`: from the id alone the two cannot be told apart.
+    """
+
     parent_kind: Optional[ParentKind] = None
-    # The registered identity of the configuration file this run was given (#538). Two runs
-    # naming the same id were given the same file; empty on a run from before the store existed.
+    """
+    What kind of parent the parent id names. Null where the run stands alone; beside a `parent_id` it
+    is null on a run indexed before the field existed, whose parent kind is unknown.
+    """
+
     config_id: str = ''
+    """
+    The identity of the content of the configuration a run was given. Two runs naming one id were given
+    the same configuration. Empty on a run from before configurations were registered, and where the
+    registration failed.
+    """
+
     app_version: str = ''
+    """The version of the application. On a run it is the version that produced it."""
+
     git_commit: Optional[str] = None
+    """The commit the code came from. Null where it could not be read."""
+
     config_snapshot: str = ''
-    # Which file that was: its path below the data home or the project root (#674). For a run older
-    # than the field the index takes it from the run-config store; None where that names no file of
-    # the project, so the run belongs to no row of the configuration directory.
+    """
+    The name of the configuration file alone, without its folder. Two files may share it;
+    `configuration_name` tells them apart.
+    """
+
     configuration_name: Optional[str] = None
-    # Whether the run was COMMISSIONED to report. Read it together with `artifacts`: empty +
-    # 'expected' means the run is still going or died before reporting, empty + 'none' means
-    # it was never meant to. Without the pair a crashed run looks like a deliberately silent
-    # one, and a consumer cannot tell an incomplete run from an intentional one.
+    """
+    Which configuration file it is, by its path in the project. For a run older than the field it is
+    found through `config_id`; null where that names no file of the project, so the run belongs to no
+    row of the configuration directory.
+    """
+
     reporting: RunReporting = RunReporting.EXPECTED
-    # Bytes on disk, stamped once when the run finished rather than measured when asked.
-    # 0 on a row written before the column existed AND on a run still in flight — the two are
-    # indistinguishable here on purpose, because both mean "no figure was recorded", and a
-    # consumer showing it says UNKNOWN rather than inventing an empty run.
+    """
+    Whether the run was meant to write reports. Read it together with `artifacts`: empty and `expected`
+    means the run still goes on or died before it reported, empty and `none` means it was never meant
+    to. Without the pair a crashed run looks like a deliberately silent one.
+    """
+
     size_bytes: int = 0
-    # WHICH KIND of run this is, as the run recorded it at its start (contract 12): where its
-    # ticks came from and where its orders went. With `group` the two separate a backtest, a
-    # mock session, a dry run and a real-money session without a consumer deriving anything.
-    # None on a run indexed before the fields existed — unknown, never a guess.
+    """
+    How much the run holds on disk, in bytes. Stamped once when the run finished, not measured when
+    asked. 0 means that no figure was recorded, because the run still goes on or is older than the
+    field: show it as unknown, never as an empty run.
+    """
+
     ticks_from: Optional[TicksFrom] = None
+    """
+    Where the ticks came from. With `group` and `orders_to` it separates a backtest, a mock session, a
+    dry run and a real-money session. Null on a run indexed before the field existed: unknown, never a
+    guess.
+    """
+
     orders_to: Optional[OrdersTo] = None
-    # The market window each unit was DECLARED to cover — what a date filter asks, where
-    # `start_time` is only when the run was executed. None as above.
+    """
+    Where the orders went. `venue` is the only value that means real money. Null on a run indexed
+    before the field existed, and on a session whose dry-run setting was refused.
+    """
+
     data_windows: Optional[list[DataWindow]] = None
-    # What the run is FOR (contract 24, #576): `regular`, `fixture` — a test's run or one a
-    # consumer pins, its numbers built rather than earned — or `certificate`. Stamped at the
-    # start. For a run older than the field, filled in when the index is rebuilt from the CURRENT
-    # declaration of its configuration where that configuration can still be read, else None.
+    """
+    The market window each unit was declared to cover. That is what a date filter asks, where
+    `start_time` is only when the run was executed. Null on a run indexed before the field existed.
+    """
+
     run_purpose: Optional[RunPurpose] = None
-    # The API contract the run's reports were written under (contract 24). A run older than a
-    # contract that added a figure serves that figure as 0 or null — compare this with
-    # `/api/v1/contract` to tell an old run from a wrong one. None on a run from before the field.
+    """
+    What a run is for, as its configuration declares it. Stamped at the start. For a run older than the
+    field it is filled in when the index is rebuilt, from the CURRENT declaration of its configuration;
+    null where that configuration can no longer be read.
+    """
+
     report_contract: Optional[int] = None
-    # WHO started the run (contract 26, #582) — the header's `origin` block, flattened so a
-    # list can be filtered by it: how it was started, the client that did it, the principal it
-    # acted for — `operator` or an account, a person or a service — and the installation it ran
-    # on. The one meaning the word `origin` keeps. None on a run from before the block (#551).
+    """
+    The API contract the run's reports were written under. A run older than a contract that added a
+    figure serves that figure as 0 or null: compare this number with the server's own to tell an old
+    run from a wrong one. Null on a run from before the field.
+    """
+
     origin_channel: Optional[RunChannel] = None
+    """
+    How it was started. The four `origin_` fields are the header's `origin` block, flattened so that a list can be
+    filtered by them. Null on a run from before the block.
+    """
+
     origin_client: Optional[str] = None
+    """The caller's name. Null on a run from before the header recorded its origin."""
+
     origin_principal: Optional[str] = None
+    """On whose behalf it was started. Null on a run from before the header recorded its origin."""
+
     origin_host: Optional[str] = None
-    # Whether a run of the fixture catalog is NOT the current fixture of its entry (contract 25,
-    # #576) — derived from the catalog's production record each time the list is served, never
-    # written into the run. True: an older catalog production made it, or one that failed its
-    # check. False: the entry's current one made it. None: no catalog production made this run.
+    """The installation it was started on. Null on a run from before the header recorded its origin."""
+
     fixture_superseded: Optional[bool] = None
-    # What the run DID, joined from the run-results ledger (contract 15) so the list needs no
-    # request per run. `results` has THREE states: None — the ledger holds nothing for this run
-    # (still going, died before its close, or never commissioned to report; read it with
-    # `reporting`); [] — it closed without figures; a list — one entry per account currency,
-    # keyed by `currency`. The outcome and the counts are None where not recorded.
+    """
+    Whether this run of the fixture catalog is no longer its entry's current one. Derived each time the
+    list is served, never written into the run. True: an older catalog production made it, or one that
+    failed its check. False: the entry's current one made it. Null: no catalog production made this run.
+    """
+
     results: Optional[list[RunResultFigures]] = None
+    """
+    What the run earned, one entry per account currency. It has THREE states. Null: the ledger holds
+    nothing for this run, because it still goes on, died before it booked a day, or was never meant to
+    report. Empty: it closed without figures. A list: its entries, keyed by `currency`.
+    """
+
     run_outcome: Optional[RunOutcome] = None
-    error_count: Optional[int] = None       # ERROR records in the error pot
-    warning_count: Optional[int] = None     # Tier-1 findings (validator-produced)
-    log_warning_count: Optional[int] = None # Tier-2 WARNING records in the log pot
-    # The market time the run processed — its units' tick timespans covered together, so a
-    # stretch two scenarios share counts once (contract 17). None where not recorded.
+    """How the run ended. Null where it was not recorded."""
+
+    error_count: Optional[int] = None
+    """How many errors were logged. Null where it was not recorded, which is not the same as none."""
+
+    warning_count: Optional[int] = None
+    """
+    How many warnings the validators raised. Null where it was not recorded, which is not the same as
+    none.
+    """
+
+    log_warning_count: Optional[int] = None
+    """How many warnings were logged. Null where it was not recorded, which is not the same as none."""
+
     tick_timespan_seconds: Optional[float] = None
-    # How many units the run had — its scenarios in a backtest, the session in live — and how many
-    # of them failed, as its warnings-errors outcome counted them (#666). None where not known: a
-    # run recorded before contract 56, a session still running, a run that died before its close.
+    """
+    The market time the processed ticks cover, in seconds. A run's units are covered together, so a
+    stretch two scenarios share counts once. Null where it was not recorded.
+    """
+
     total_units: Optional[int] = None
+    """
+    How many units the run had. They are its scenarios in a backtest, the session itself in live. Null
+    where it is not known: a run recorded before contract 56, one that still goes on, one that died
+    before its close.
+    """
+
     failed_count: Optional[int] = None
+    """How many of the units failed. Null where it is not known, as for `total_units`."""
 
     @computed_field
     @property
     def succeeded_count(self) -> Optional[int]:
         """
-        How many of the run's units did not fail — what "2 of 3" reads (#666).
+        How many of the units did not fail. It is what "2 of 3" reads.
 
         Returns:
-            The units that did not fail; None where either count is not known
+            The units that did not fail; null where either count is not known
         """
         if self.total_units is None or self.failed_count is None:
             return None
@@ -1660,12 +1772,10 @@ class RunInfo(ServedModel):
     @property
     def has_reports(self) -> bool:
         """
-        Whether this run persisted any report artifact.
-
-        Derived rather than stored, so it cannot drift from the list it summarises.
+        Whether the run wrote any report file. Derived from `artifacts`, so the two never disagree.
 
         Returns:
-            True when the run carries at least one artifact
+            True where the run lists at least one artifact
         """
         return bool(self.artifacts)
 
@@ -1676,14 +1786,22 @@ class RunListResponse(ServedModel):
 
     `key` is what makes one row unique. Every list this API serves declares it: an unordered
     list of objects says nothing about its own identity, and a consumer keying on the obvious
-    field folds rows together silently, in the direction that loses data (§49).
+    field folds rows together silently, in the direction that loses data.
     """
     key: list[str] = ['run_id']
-    # What makes one entry of a run's `results` unique — a run with two account currencies has
-    # two entries, and they must never be folded into one.
+    """What makes one row unique."""
+
     results_key: list[str] = ['currency']
+    """
+    What makes one entry of a run's `results` unique. A run with two account currencies has two
+    entries, and they must never be folded into one.
+    """
+
     runs: list[RunInfo]
+    """The runs, newest first."""
+
     count: int
+    """How many runs the answer holds."""
 
 
 class RunSummaryCurrency(ServedModel):

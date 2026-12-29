@@ -64,7 +64,7 @@ class RunOrigin(ServedModel):
     """Who or what started a run, for whom, and where (#551)."""
 
     channel: RunChannel
-    """How the run was started. The entry point declares it; it is never worked out afterwards."""
+    """How it was started. The entry point declares it; it is never worked out afterwards."""
 
     client: str
     """
@@ -74,13 +74,13 @@ class RunOrigin(ServedModel):
 
     principal: str
     """
-    On whose behalf the run was started. `operator` is the console's own principal; otherwise it is
+    On whose behalf it was started. `operator` is the console's own principal; otherwise it is
     the account a token acts for, which may be a person or a service.
     """
 
     host: str
     """
-    The installation the run was started on. It is an identity minted once per installation, `h_`
+    The installation it was started on. It is an identity minted once per installation, `h_`
     and six characters, and neither a machine's name nor its address.
     """
 

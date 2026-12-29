@@ -51,8 +51,8 @@ translate, but do not coin another: the label is how a reader finds the term in 
 and a word invented beside it already means something else somewhere.
 
 [Fields](/api/v1/docs/fields) serves the labels as data, with a sentence for a tooltip and the words
-for each value — so far for the origin block, the data windows and the settings of a twin pairing. The
-tables here give the same labels.
+for each value — so far for every key the run list repeats, the origin block, the data windows and the
+settings of a twin pairing. The tables here give the same labels.
 
 ## What the header holds
 
@@ -61,7 +61,7 @@ tables here give the same labels.
 | `run_id` | Run | the run's identity: a timestamp and a hash | | never | `run_id` |
 | `start_time` | Started | when the run started, in UTC | | never | `start_time` |
 | `run_type` | Pipeline | which pipeline ran it | `simulation` — a backtest · `autotrader` — an AutoTrader session | never | `group` |
-| `run_name` | Name | the scenario set's name for a backtest, the profile's name for a session | | never | `name` |
+| `run_name` | Run name | the scenario set's name for a backtest, the profile's name for a session | | never | `name` |
 | `parent_id` | Parent id | the run this one belongs to | | it stands alone | `parent_id` |
 | `parent_kind` | Parent | what kind of parent `parent_id` names | `deployment` · `sweep` | it stands alone — or, with `parent_id` set, the run predates the field and its kind is unknown | `parent_kind` |
 | `configuration_name` | Configuration | which file the run started from, by its path in the project — the name the [directory](/api/v1/docs/directory) lists it under; the file name alone for a file outside the project | | null on a run recorded before the field existed. The run list may still name the file, found through `config_id` | `configuration_name` |
@@ -163,6 +163,6 @@ absolute path of the machine the run ran on is served.
 | `patch_excluded` | Not in the patch | changed paths deliberately left out, such as credential files |
 | `restorable` | Restorable | whether the repository's code can be put back exactly |
 | `components[].role` | Role | `decision` · `worker` |
-| `components[].name` · `type` · `version` | Component · Type · Component version | the instance's name — a decision's is its type — the type the configuration named, the version the component declares |
+| `components[].name` · `type` · `version` | Name · Type · Component version | the instance's name — a decision's is its type — the type the configuration named, the version the component declares |
 | `components[].source_path` · `repository` | Source · Repository | the file it was loaded from, the repository it belongs to |
 | `components[].package_digest` | Package digest | a hash over the files of a user's own component |
