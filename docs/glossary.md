@@ -342,9 +342,10 @@ under different paths, such as the signal source, is read under one name, so a b
 session running the same strategy have one strategy part. Not the `param_hash` on a ledger row,
 which covers the strategy alone and every value of it.
 
-**composite key version** (`composite_key_version`) — Which version of the projection from a
-configuration to its *composite key* a run's keys are made with. It moves when the projection
-changes what a key covers, and a key is compared only with a key of the same version.
+**composite key version** (`composite_key_version`) — Which version of the method the run's
+composite keys are made with. The method is the projection from the configuration to its *composite
+key*. The version moves when the projection changes what a key covers, and a key is compared only
+with a key of the same version.
 
 **compute basis** — When a worker recomputes: `live` on every tick (the forming bar included) or
 `bar_close` only when a bar closes. Not a kind of run. See
@@ -363,10 +364,11 @@ that can. Where the symbols carry a fetch time, as on `kraken_spot`, its values 
 the fetch time left the digest, so an older run's hash differs from a newer run's over the same
 values. See [Broker Config](broker_config_guide.md).
 
-**config id** (`config_id`) — The content id of the configuration a run was GIVEN: the scenario set
-or profile as written, *frozen* when the run started. Not what it ran with — an AutoTrader session's
-configuration with every default filled is `rendered_config_id`, and a sweep's combinations all name
-the base set; what each changed is on its ledger row (`param_hash`, `strategy_config_json`).
+**config id** (`config_id`) — The identity of the content of the configuration a run was given. That
+is the scenario set or profile as written, *frozen* when the run started, not what it ran with — an
+AutoTrader session's configuration with every default filled is `rendered_config_id`, and a sweep's
+combinations all name the base set; what each changed is on its ledger row (`param_hash`,
+`strategy_config_json`).
 
 **config snapshot** — The FILE NAME of the configuration a run started from, recorded in its header
 (`config_snapshot`). The *configuration name* says which file it was. The full strategy
@@ -383,13 +385,13 @@ in, and every merge step names the one it lays; a carry-over check names the lay
 came from. The *cascade* is the part its merge steps lay. See
 [The layers, named in the code](config_cascade_guide.md#the-layers-named-in-the-code).
 
-**configuration name** (`configuration_name`) — A configuration file's path below the data home or
-the project root, as the project writes it: `user_algos/my_algo/my_set.json`. The folder belongs to
-it, because file names repeat. A run records it, and the config directory and a `directory` grant
-name a file by it. A command, a variant and a profile accept a shorter form where only one file
-fits. Not the *config snapshot*, which is the file name alone, and not the name a file declares
-inside itself (`scenario_set_name`, `profile_name`). See
-[Naming a configuration](user_configs_override_system.md#naming-a-configuration).
+**configuration name** (`configuration_name`) — The configuration file, named by its path in the
+project. The path starts below the data home or the project root, as the project writes it:
+`user_algos/my_algo/my_set.json`. The folder belongs to it, because file names repeat. A run records
+it, and the config directory and a `directory` grant name a file by it. A command, a variant and a
+profile accept a shorter form where only one file fits. Not the *config snapshot*, which is the file
+name alone, and not the name a file declares inside itself (`scenario_set_name`, `profile_name`).
+See [Naming a configuration](user_configs_override_system.md#naming-a-configuration).
 
 **continuous** — Never used alone. *Continuous mode*: a generator strategy that makes one window per
 continuous data region. *Continuous data region*: a stretch of ticks with no interrupting gap.
@@ -533,9 +535,10 @@ atomic — a crash of the process leaves the old file or the new one — but onl
 needs it writes durably: a record, a carry-over, an archive, and the SPECIAL stores that say so. See
 [Data Storage Layout](architecture/data_storage_layout.md), *Five kinds*.
 
-**end reason** (`end_reason`) — Why an order ended without filling: the strategy's cancel, the order
-timeout, the resolution ceiling, an *entry hold*, the end of the session or of the backtest's data,
-or the venue's own cancel or expiry. Stands beside *initiator* on the same row or event.
+**end reason** (`end_reason`) — Why the order ended without a fill, or why its cancel was asked for.
+The reasons are the strategy's cancel, the order timeout, the resolution ceiling, an *entry hold*,
+the end of the session or of the backtest's data, or the venue's own cancel or expiry. It stands
+beside *initiator* on the same row or event.
 
 **entry hold** (`entries_held` as a rejection and an end reason; *Entries held* / *Entries lifted*
 alerts) — A session that runs and opens nothing new: it manages and closes its position, and every
@@ -557,8 +560,8 @@ column of the run index lists it. A run's directory and a sweep's are declared t
 writers build their paths from the same names. Never *member* alone — an archive's members and an
 enum's are other things. See [Store Entry Members](architecture/store_entry_members.md).
 
-**error count** (`error_count`) — The ERROR records in a run's error pot. A unit that failed without
-logging an error shows in the *run outcome*, not here. See
+**error count** (`error_count`) — How many errors the run logged. These are the ERROR records in its
+error pot. A unit that failed without logging an error shows in the *run outcome*, not here. See
 [Warnings & Errors](architecture/warnings_errors_tiers.md).
 
 **event loop** — The loop that drives a pipeline: it takes one *instant* at a time from its timeline
@@ -608,10 +611,11 @@ where `admitted_origin_classes` admits it, and it is never admissible for a pari
 [Data Provenance](architecture/data_provenance.md). Not *closed externally*, a position sold outside
 the bot.
 
-**features beyond venue** (`features_beyond_venue`) — The order features a scenario set allows its
-backtest although the venue's API does not hold them: a declared exception, recorded in the run's
-header and ledger row, warned about in its report and refused by a certificate. A session cannot
-declare one. See [Config Cascade Guide](config_cascade_guide.md).
+**features beyond venue** (`features_beyond_venue`) — The order features a scenario set allows
+beyond what its venue's API holds. A backtest of that set may use them although the venue does not
+offer them: a declared exception, recorded in the run's header and ledger row, warned about in its
+report and refused by a certificate. A session cannot declare one. See
+[Config Cascade Guide](config_cascade_guide.md).
 
 **fee report** (`fee_report`) — Where a venue reports the fee it charged for a fill, as its adapter
 declares it: `status_answer` — in the answer that reports the order filled, as Kraken does;
@@ -758,8 +762,9 @@ timeframe, on the candles or in a *pane* of its own, with its scale, its *price 
 The worker declares it; the run records it. Not the bars the bars route serves, and not a worker's
 output read by a decision. See [Indicator series](consumer/indicator-series.md).
 
-**initiator** (`initiator`) — Who ended an order that did not fill — `strategy`, `framework` or
-`venue` — and, on a cancel request in the order-event stream, who asked for it. See *end reason*.
+**initiator** (`initiator`) — Who ended the order without a fill, or asked for its cancel. One of
+`strategy`, `framework` or `venue`. Who asked for a cancel stands on the cancel request in the
+order-event stream. See *end reason*.
 
 **instant** (of the loop's timeline) — Everything the loop's timeline holds at one stamp, handed
 over and run together: a *data slice*, a fill or a scheduled change coming due, a venue's answers, a
@@ -830,8 +835,8 @@ LOOP, not the process, so a hung session goes silent too — and for one bot: ea
 of its own. Not the *heartbeat*: that is the tick loop's idle pass when no tick arrives. See
 [Unattended Operation](autotrader/unattended_operation.md).
 
-**log warning count** (`log_warning_count`) — The WARNING records in a run's log pot, Tier 2 —
-ignorable by design. Not the *warning count*. See
+**log warning count** (`log_warning_count`) — How many warnings the run logged. These are the
+WARNING records in its log pot, Tier 2 — ignorable by design. Not the *warning count*. See
 [Warnings & Errors](architecture/warnings_errors_tiers.md).
 
 **loop core** — The part of both pipelines that decides what happens in which order: the event model
@@ -894,10 +899,10 @@ action, and `get_awaited_orders` lists them. See
 
 **one-off** — A session that belongs to no deployment.
 
-**opening equity** (`opening_equity`) — The account value a booking period opened with: the previous
-period's close, read at the same instant, or a unit's first observed value. Stamped, never
-`final_equity − net_pnl`, which would drop what was still open. See
-[Accounting Periods](architecture/accounting_periods.md).
+**opening equity** (`opening_equity`) — What the account was worth when the booking period or the
+run unit began. A period opens with the previous one's close, read at the same instant, and the
+first one with the unit's first observed value. Stamped, never `final_equity − net_pnl`, which would
+drop what was still open. See [Accounting Periods](architecture/accounting_periods.md).
 
 **operator alert** — A message an AutoTrader session sends its operator out of band, over Telegram:
 a start that failed or was refused, an abort, an emergency stop, the breaker, stale inputs, a
@@ -933,10 +938,10 @@ repeats across that position's rows. An open the run refused still consumed its 
 used twice within a run unit. A close refused before it was sent says `close_<position id>`, a guard
 refusal `guard_…`. With its `scenario_name` it names the same position as a trade's `position_id`.
 
-**order type** (`order_type`) — How an order is to execute: `market`, `limit`, `stop`, `stop_limit`,
-`trailing_stop`, `iceberg` — the type it was ASKED as, kept after a stop triggered. `unknown` is a
-resting order the venue reports under a type this project cannot name: reported, with no prices, and
-never acted on. What a venue offers of the types is its order capabilities.
+**order type** (`order_type`) — How the order was asked to execute: its type, kept after a stop
+triggered. One of `market`, `limit`, `stop`, `stop_limit`, `trailing_stop` or `iceberg`. `unknown`
+is a resting order the venue reports under a type this project cannot name: reported, with no
+prices, and never acted on. What a venue offers of the types is its order capabilities.
 
 **order wait** (`order_wait_s`, `Order wait` on a stop's panel) — How long a *session's stop* waits
 for the orders *on their way* before it books them unaccounted. Shorter under a declared *kill*. One
@@ -944,10 +949,10 @@ bound covers what the logic sends from the session-end event as well. Not the fi
 does not act once a stop is under way. See
 [Unattended operation](autotrader/unattended_operation.md#a-stop--what-it-waits-for-and-the-kill-it-has-to-fit-under).
 
-**orders to** (`orders_to`) — Where a run's orders went: `simulated` or `venue` — and `venue` is the
-only value that means real money. Recorded on every run header and every ledger row; a deployment
-lists the values of its sessions, and both together mean it mixed a rehearsal with real money. See
-[Introduction](introduction_to_the_ide.md#the-kinds-of-run).
+**orders to** (`orders_to`) — Where the run's orders went. Either `simulated` or `venue`, and
+`venue` is the only value that means real money. Recorded on every run header and every ledger row;
+a deployment lists the values of its sessions, and both together mean it mixed a rehearsal with real
+money. See [Introduction](introduction_to_the_ide.md#the-kinds-of-run).
 
 **origin** (`origin`) — Who started a run or an activity: how (`cli`, `sweep`, `direct`, `api`),
 which client, for which account and on which installation — the block every run header records at
@@ -1130,8 +1135,8 @@ value is no setting. See
 scenarios, a mock session its window. The producer's *replay window* — envelopes re-sent after a
 reconnect — is a different thing.
 
-**report contract** (`report_contract`) — The API contract version a run's reports were written
-under, stamped at its start. Compared with the contract the server answers with, it tells an old run
+**report contract** (`report_contract`) — The API contract the run's reports were written under.
+Stamped at the run's start. Compared with the contract the server answers with, it tells an old run
 from a wrong one: a figure a later contract added reads `0` or `null` on an older run. See
 [Contract Log](consumer/contract-log.md).
 
@@ -1164,15 +1169,16 @@ store's *entry members*, in both directions: no file without a member, and no me
 writes. Not a count of runs. See
 [Run Entry Census Tests](tests/framework/run_entry_census_tests.md).
 
-**run outcome** (`run_outcome`) — How a run ended, graded once by its own pipeline: `success`,
-`finished_with_errors` (it completed, but errors were logged), `failed` (units failed, or the
-session ended in an emergency) or `crashed` (the process did not complete). The exit code says the
-same. See [Warnings & Errors](architecture/warnings_errors_tiers.md).
+**run outcome** (`run_outcome`) — How the run ended. Graded once by the run's own pipeline:
+`success`, `finished_with_errors` (it completed, but errors were logged), `failed` (units failed, or
+the session ended in an emergency) or `crashed` (the process did not complete). The exit code says
+the same. See [Warnings & Errors](architecture/warnings_errors_tiers.md).
 
-**run purpose** (`run_purpose`) — What a run is FOR: `regular`, `fixture` or `certificate`, declared
-at the top of the configuration it started from — absent means `regular`, and a configuration the
-user owns never declares one — and stamped on its header. It never says whether money moved;
-`orders_to` does. See *fixture*, *certificate run* and [Run Kinds](consumer/run-kinds.md).
+**run purpose** (`run_purpose`) — What a run is for, as its configuration declares it. One of
+`regular`, `fixture` or `certificate`, declared at the top of the file and stamped on the run's
+header. Absent means `regular`, and a configuration the user owns never declares one. It never says
+whether money moved; `orders_to` does. See *fixture*, *certificate run* and
+[Run Kinds](consumer/run-kinds.md).
 
 **run type** (`run_type`, served as `group`) — The pipeline that produced a run: `simulation` or
 `autotrader`.
@@ -1362,8 +1368,8 @@ scenario or a quiet market ends earlier than its window. On a run it is the unit
 together — a stretch two scenarios share counts once — and `tick_timespan_total_seconds` is their
 sum, the work.
 
-**ticks from** (`ticks_from`) — Where a run's ticks came from: `archive` or `venue`. Recorded on
-every run header. See [Introduction](introduction_to_the_ide.md#the-kinds-of-run).
+**ticks from** (`ticks_from`) — Where the run's ticks came from. Either `archive` or `venue`,
+recorded on every run header. See [Introduction](introduction_to_the_ide.md#the-kinds-of-run).
 
 **time basis** — What a bar's time stamp marks: the open of its period.
 
@@ -1480,9 +1486,9 @@ from the venue. Not the *warmup requirement* a worker declares (that N), and not
 recursive average needs before it forgets its seed. See
 [Warmup History](architecture/warmup_history.md).
 
-**warning count** (`warning_count`) — A run's Tier-1 findings: advisories a validator decided. Not
-the log's warnings, which are its *log warning count*. See
-[Warnings & Errors](architecture/warnings_errors_tiers.md).
+**warning count** (`warning_count`) — How many warnings the validators raised about the run. These
+are the Tier-1 findings: advisories a validator decided. Not the log's warnings, which are its *log
+warning count*. See [Warnings & Errors](architecture/warnings_errors_tiers.md).
 
 **winning trade · losing trade** — A trade whose realised net P&L is above zero, or below it. A
 trade that realised exactly nothing is neither, so it counts toward `total_trades` and toward no

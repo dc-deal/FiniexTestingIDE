@@ -69,6 +69,12 @@ class TestTheCommand:
         assert printed.startswith('bar · candle\n')
         assert 'articles/terms/bar.md' in printed
 
+    def test_a_term_that_names_a_field_says_where_its_sentence_is_edited(self, capsys):
+        assert DocsLookupConsole().run('error count', None, None) == 0
+        printed = capsys.readouterr().out
+        assert 'articles/terms/error-count.md · first sentence: the docstring of' in printed
+        assert '`error_count`' in printed.splitlines()[0]
+
     def test_nothing_found_is_said(self, index, monkeypatch, capsys):
         monkeypatch.setattr(docs_lookup_console, 'doc_article_index', lambda: index)
         assert DocsLookupConsole().run('wick', None, None) == 1

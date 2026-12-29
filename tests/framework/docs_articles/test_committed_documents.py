@@ -1,7 +1,8 @@
 """
 The committed documents are what their articles build (#665).
 
-Whoever edits a built document by hand, or an article without building, turns this red.
+Whoever edits a built document by hand, or an article or a served field's first sentence without
+building, turns this red.
 """
 
 from python.framework.docs_articles.doc_article_loader import PROJECT_ROOT, read_articles
@@ -20,7 +21,8 @@ class TestTheCommittedDocuments:
         for path, text in build_documents().items():
             assert path.read_text(encoding='utf-8') == text, (
                 f'{path.relative_to(PROJECT_ROOT)} is not what its articles build. Edit the '
-                f'article, never the document, then run: {BUILD_COMMAND}')
+                f'article, or the docstring of the field it names, never the document. Then run: '
+                f'{BUILD_COMMAND}')
 
     def test_no_built_document_has_lost_its_article(self):
         built = set(build_documents())

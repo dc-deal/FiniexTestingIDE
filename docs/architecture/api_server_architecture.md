@@ -454,7 +454,10 @@ serves them ([`consumer/fields.md`](../consumer/fields.md)). To bring a model in
 
 1. Give each of its fields a docstring. The first sentence becomes the tooltip, so it holds in every
    model that serves the key; what is particular to one model follows in the second sentence. At
-   most 120 characters, with no path, issue number or code name in it.
+   most 120 characters, with no path, issue number or code name in it. Where the key has a term of
+   its own in the glossary, the same sentence opens the entry: the term's article names the field in
+   place of a sentence, and a change here needs a build of the glossary
+   ([Documentation Articles](../documentation_articles_guide.md#the-header)).
 2. Declare one `FieldEntry` per new key in the module of its block, and add the model to
    `COVERED_MODELS`. A key that already has an entry needs none. A key that holds the same fact as
    another one, as `origin_channel` repeats `channel` and `group` repeats `run_type`, names it in

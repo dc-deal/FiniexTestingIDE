@@ -376,8 +376,8 @@ class OrderHistoryRow(ServedModel):
                                                 # something executed
     order_type: Optional[OrderType] = None
     """
-    The type the order was asked as. A refused order has it too, a close is `market`, and a
-    stop-limit order keeps it after its stop triggered.
+    How the order was asked to execute: its type, kept after a stop triggered. A refused order has it
+    too, and a close is `market`.
     """
 
     close_type: Optional[CloseType] = None      # full / partial — close rows only
@@ -487,7 +487,10 @@ class OrderEventRow(ServedModel):
     """Whether the order opens or closes a position. An order that extends a position opens."""
 
     order_type: Optional[OrderType] = None
-    """The type the order was asked as. Null where it is not known."""
+    """
+    How the order was asked to execute: its type, kept after a stop triggered. Null where it is not
+    known.
+    """
 
     symbol: Optional[str] = None
     direction: Optional[OrderDirection] = None
@@ -1487,7 +1490,7 @@ class RunHeader(ServedModel):
 
     configuration_name: Optional[str] = None
     """
-    Which configuration file it is, by its path in the project. For a file outside the project it is the
+    The configuration file, named by its path in the project. For a file outside the project it is the
     file name alone. Null on a run recorded before the field existed; the run list may still name the
     file, found through `config_id`.
     """
@@ -1570,12 +1573,12 @@ class RunHeader(ServedModel):
     """
 
     ticks_from: Optional[TicksFrom] = None
-    """Where the ticks came from. Null on a run recorded before the field existed."""
+    """Where the run's ticks came from. Null on a run recorded before the field existed."""
 
     orders_to: Optional[OrdersTo] = None
     """
-    Where the orders went. `venue` is the only value that means real money. Null on a run recorded
-    before the field existed, and on a session whose dry-run setting was refused.
+    Where the run's orders went. `venue` is the only value that means real money. Null on a run
+    recorded before the field existed, and on a session whose dry-run setting was refused.
     """
 
     data_windows: Optional[list[DataWindow]] = None
@@ -1770,7 +1773,7 @@ class RunInfo(ServedModel):
 
     configuration_name: Optional[str] = None
     """
-    Which configuration file it is, by its path in the project. For a run older than the field it is
+    The configuration file, named by its path in the project. For a run older than the field it is
     found through `config_id`; null where that names no file of the project, so the run belongs to no
     row of the configuration directory.
     """
@@ -1791,15 +1794,15 @@ class RunInfo(ServedModel):
 
     ticks_from: Optional[TicksFrom] = None
     """
-    Where the ticks came from. With `group` and `orders_to` it separates a backtest, a mock session, a
-    dry run and a real-money session. Null on a run indexed before the field existed: unknown, never a
-    guess.
+    Where the run's ticks came from. With `group` and `orders_to` it separates a backtest, a mock
+    session, a dry run and a real-money session. Null on a run indexed before the field existed:
+    unknown, never a guess.
     """
 
     orders_to: Optional[OrdersTo] = None
     """
-    Where the orders went. `venue` is the only value that means real money. Null on a run indexed
-    before the field existed, and on a session whose dry-run setting was refused.
+    Where the run's orders went. `venue` is the only value that means real money. Null on a run
+    indexed before the field existed, and on a session whose dry-run setting was refused.
     """
 
     data_windows: Optional[list[DataWindow]] = None
@@ -1855,16 +1858,18 @@ class RunInfo(ServedModel):
     """How the run ended. Null where it was not recorded."""
 
     error_count: Optional[int] = None
-    """How many errors were logged. Null where it was not recorded, which is not the same as none."""
+    """How many errors the run logged. Null where it was not recorded, which is not the same as none."""
 
     warning_count: Optional[int] = None
     """
-    How many warnings the validators raised. Null where it was not recorded, which is not the same as
-    none.
+    How many warnings the validators raised about the run. Null where it was not recorded, which is
+    not the same as none.
     """
 
     log_warning_count: Optional[int] = None
-    """How many warnings were logged. Null where it was not recorded, which is not the same as none."""
+    """
+    How many warnings the run logged. Null where it was not recorded, which is not the same as none.
+    """
 
     tick_timespan_seconds: Optional[float] = None
     """
@@ -2034,8 +2039,8 @@ class BookingPeriodRow(ServedModel):
     profit_factor: float | None
     opening_equity: float | None = None
     """
-    What the account stood at when the period or the unit began. For a period the close of the one
-    before it, or the unit's first observed value.
+    What the account was worth when the booking period or the run unit began. For a period the close
+    of the one before it, or the unit's first observed value.
     """
 
     # None where the account could not be valued at the seal — a spot holding before the first

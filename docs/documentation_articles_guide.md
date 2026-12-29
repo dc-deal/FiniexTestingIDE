@@ -18,12 +18,13 @@ articles/documents/glossary.md ─┘        (the text around the terms)
 
 ## Change or add a term
 
-1. Edit `articles/terms/<id>.md`, or create it — the header below is the whole form.
+1. Edit `articles/terms/<id>.md`, or create it — the header below is the whole form. Where the header
+   names a `field_key`, the first sentence is the field's and is edited in the field's docstring.
 2. Run `python python/cli/docs_build_cli.py build`.
-3. Commit the article and the built page together.
+3. Commit the article, or the field, and the built page together.
 
-A test compares every built page with its articles, so a page edited by hand, or an article changed
-without a build, turns the suite red and names the command.
+A test compares every built page with its articles, so a page edited by hand, or an article or a
+field's first sentence changed without a build, turns the suite red and names the command.
 
 To find the entry first, ask for it — by part of the word, or by the class or function it is about:
 
@@ -59,13 +60,37 @@ Configured as `trading_model`, read at runtime as `spot_mode`. See
 | `id` | The file's name without `.md`: lower-case letters and digits, joined by hyphens |
 | `article_kind` | `term` — one glossary entry, under `articles/terms/` · `document` — a whole page, under `articles/documents/` at the path it has under `docs/` |
 | `title` | The term, or the page's heading. Two terms explained together are joined: `undefined · unmeasured` |
-| `qualifier` | Optional, for a term: what stands in brackets behind it — its name in the code, or which of several meanings this entry is |
+| `qualifier` | Optional, for a term: what stands in brackets behind it — its name in the code, or which of several meanings this entry is. Left out with `field_key`, which stands there itself |
 | `audience` | Who it is written for, one or more: `algo` writes an algorithm · `consumer` calls the API from outside · `code` develops this project |
-| `short_text` | For a term: its first sentence. It is shown alone where there is room for one sentence, so it has to be true and complete without the rest |
+| `short_text` | For a term: its first sentence. It is shown alone where there is room for one sentence, so it has to be true and complete without the rest. Left out with `field_key` |
+| `field_key` | For a term that is the word for one served field, in place of `short_text`: the field's key |
 | `code` | Optional, for a term: the one class or function it is about, as `python/…/module.py::Symbol`. Left out where a term is about several, or none |
 
 The first sentence stands in the header and the rest below it; the page joins the two. A term needs
 nothing below the header when one sentence says it all.
+
+**A term that is one served field does not explain it a second time.** `error count` is the field
+`error_count`, and the field's docstring already opens with a sentence, the one `GET /api/v1/fields`
+serves as a tooltip. So the article names the field, and the build sets the sentence:
+
+```markdown
+---
+id: error-count
+article_kind: term
+title: error count
+audience:
+- algo
+- code
+field_key: error_count
+---
+
+These are the ERROR records in its error pot. …
+```
+
+The text below goes on where that sentence ends: the values, what the word is kept apart from, where
+to read on. The field has to be described in the field catalog and name the term back as its
+`glossary_term`. A term that means more than its field keeps its own `short_text`, and the test names
+it with the reason: `origin` covers every activity on the machine, the field only a run.
 
 **Two entries for one word** each need a `qualifier`: `seq` *on a loop event* and `seq` *on an order
 event*. Without one the build refuses the second.

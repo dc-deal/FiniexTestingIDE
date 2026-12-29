@@ -50,10 +50,13 @@ class DocArticleHeader(StrictConfigModel):
         article_kind: A glossary term or a whole document
         title: The heading or the term as a reader sees it; ` · ` joins terms explained together
         qualifier: What stands in brackets behind a term — the name in the code, or which of several
-            meanings this is; None where the term needs none
+            meanings this is; None where the term needs none. With `field_key` it is that key
         audience: Who it is written for
         short_text: A term's first sentence, which stands alone wherever only one sentence is
-            shown; None on a document
+            shown; None on a document. With `field_key` it is the field's sentence, set when the
+            articles are read together
+        field_key: The served field a term is the word for, by its key. Its docstring holds the
+            term's first sentence; None where the term is no single field
         code: The one class or function a term is about, as `path::Symbol`; None where it is about
             several or none
     """
@@ -63,6 +66,7 @@ class DocArticleHeader(StrictConfigModel):
     qualifier: Optional[str] = None
     audience: List[DocAudience]
     short_text: Optional[str] = None
+    field_key: Optional[str] = None
     code: Optional[str] = None
 
     @field_validator('id')
@@ -116,17 +120,21 @@ class DocArticleHeader(StrictConfigModel):
     @model_validator(mode='after')
     def _the_kind_decides_the_fields(self) -> Self:
         """
-        Hold a term to its first sentence, and a document to none of a term's fields.
+        Hold a term to one source of its first sentence, and a document to none of a term's fields.
 
         Returns:
             The header itself
         """
-        if self.article_kind is DocArticleKind.TERM and not self.short_text:
-            raise ValueError('a term needs `short_text`, its first sentence')
+        if self.article_kind is DocArticleKind.TERM and not (self.short_text or self.field_key):
+            raise ValueError('a term needs `short_text`, its first sentence, or `field_key`, the '
+                             'served field that holds it')
+        if self.field_key and (self.short_text or self.qualifier):
+            raise ValueError('`field_key` brings the first sentence and the qualifier; leave '
+                             '`short_text` and `qualifier` out')
         if self.article_kind is DocArticleKind.DOCUMENT and (
-                self.short_text or self.qualifier or self.code):
-            raise ValueError(
-                '`short_text`, `qualifier` and `code` belong to a term, not to a document')
+                self.short_text or self.qualifier or self.field_key or self.code):
+            raise ValueError('`short_text`, `qualifier`, `field_key` and `code` belong to a term, '
+                             'not to a document')
         return self
 
     def get_term_names(self) -> List[str]:

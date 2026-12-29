@@ -2,8 +2,11 @@
 What the article loader refuses (#665) — above all what YAML would read without a word.
 """
 
+from pathlib import Path
+
 import pytest
 
+from python.api.field_catalog.field_catalog import covered_fields, hint_of
 from python.framework.docs_articles.doc_article_loader import read_article, read_articles
 from python.framework.exceptions.doc_article_errors import DocArticleError
 
@@ -43,7 +46,12 @@ class TestTheHeader:
         ('id: tick', 'id: Tick Data', 'hyphens'),
         ('id: tick', 'id: tock', "named 'tick'"),
         ('short_text: >-\n  A thing.\n', '', 'needs `short_text`'),
+        ('short_text: >-\n  A thing.\n', 'field_key: error_count\nqualifier: a word\n', 'leave'),
+        ('title: tick', 'title: tick\nfield_key: error_count', 'leave'),
         ('article_kind: term', 'article_kind: document', 'belong to a term'),
+        ('article_kind: term\ntitle: tick\naudience: [algo]\nshort_text: >-\n  A thing.',
+         'article_kind: document\ntitle: tick\naudience: [algo]\nfield_key: error_count',
+         'belong to a term'),
         ('---\nid', 'id', 'no header'),
         ('title: tick', 'title: tick\ncode: python/bar.py#L12', 'module.py::Symbol'),
         ('title: tick', 'title: tick\ncode: Bar', 'module.py::Symbol'),
@@ -85,6 +93,37 @@ class TestTheSet:
         path.rename(project / 'articles/documents/seq.md')
         with pytest.raises(DocArticleError, match='does not belong under documents/'):
             read_articles(project / 'articles')
+
+    def test_a_term_that_names_a_field_opens_with_its_sentence(self, project, add_term):
+        self._name_a_field(add_term('error-count', 'error count', text='More.'), 'error_count')
+        term, _ = read_articles(project / 'articles')
+        assert term.header.short_text == hint_of(covered_fields()['error_count'][0])
+        assert term.header.qualifier == '`error_count`'
+        assert term.header.field_key == 'error_count'
+        assert term.text == 'More.'
+
+    def test_a_field_nobody_described(self, project, add_term):
+        path = self._name_a_field(add_term('error-count', 'error count'), 'eror_count')
+        with pytest.raises(DocArticleError, match="no served field 'eror_count'") as refusal:
+            read_articles(project / 'articles')
+        assert str(path) in str(refusal.value)
+
+    @staticmethod
+    def _name_a_field(path: Path, field_key: str) -> Path:
+        """
+        Turn a term article into one that takes its first sentence from a field.
+
+        Args:
+            path: The article's file
+            field_key: The field it names
+
+        Returns:
+            The file
+        """
+        text = path.read_text(encoding='utf-8')
+        path.write_text(text.replace('short_text: >-\n  A thing.', f'field_key: {field_key}'),
+                        encoding='utf-8')
+        return path
 
     def test_a_folder_without_articles(self, tmp_path):
         with pytest.raises(DocArticleError, match='no articles'):

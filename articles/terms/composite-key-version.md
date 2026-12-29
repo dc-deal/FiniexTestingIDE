@@ -2,14 +2,11 @@
 id: composite-key-version
 article_kind: term
 title: composite key version
-qualifier: '`composite_key_version`'
 audience:
 - algo
 - code
-short_text: >-
-  Which version of the projection from a configuration to its *composite key* a run's keys are made
-  with.
+field_key: composite_key_version
 ---
 
-It moves when the projection changes what a key covers, and a key is compared only with a key of the
-same version.
+The method is the projection from the configuration to its *composite key*. The version moves when
+the projection changes what a key covers, and a key is compared only with a key of the same version.

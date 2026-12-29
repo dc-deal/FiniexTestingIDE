@@ -12,7 +12,7 @@ from python.framework.types.doc_article_types import DocArticle, DocAudience
 
 
 class DocsLookupConsole:
-    """Prints the terms that fit, each with the file its entry is edited in."""
+    """Prints the terms that fit, each with the place its entry is edited in."""
 
     def run(self, text: Optional[str], audience: Optional[DocAudience], code: Optional[str]) -> int:
         """
@@ -39,7 +39,7 @@ class DocsLookupConsole:
     @staticmethod
     def _print_term(term: DocArticle) -> None:
         """
-        One term: its name, its first sentence, its file.
+        One term: its name, its first sentence, its file, and the field that holds the sentence.
 
         Args:
             term: The term's article
@@ -48,4 +48,6 @@ class DocsLookupConsole:
         print(f'{term.header.title}{qualifier}')
         print(textwrap.fill(term.header.short_text, width=100, initial_indent='    ',
                             subsequent_indent='    '))
-        print(f'    {term.path.relative_to(PROJECT_ROOT)}\n')
+        field = term.header.field_key
+        sentence = f' · first sentence: the docstring of the served field `{field}`' if field else ''
+        print(f'    {term.path.relative_to(PROJECT_ROOT)}{sentence}\n')

@@ -4,17 +4,22 @@ Reads the documentation articles (#665) — the header, the text, and the rules 
 `articles/` lies beside `docs/`, never inside it: `docs/` is what the articles are built into, and
 a source inside the tree it builds would be found twice by everything that reads that tree.
 
+A term that is the word for one served field names the field and holds no first sentence of its own:
+the field's docstring has it, and it is set here, so every reader of the articles finds it filled.
+
 The header is refused wherever YAML would quietly read something else than what is written: a key
 given twice keeps only the last one, and a ` #` outside quotes cuts the value off at that point.
 """
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import yaml
 from pydantic import ValidationError
 
+from python.api.field_catalog.field_catalog import covered_fields, hint_of
 from python.framework.exceptions.doc_article_errors import DocArticleError
 from python.framework.types.doc_article_types import (
     DocArticle,
@@ -40,7 +45,8 @@ _COMMENT = re.compile(r'(?:^|\s)#')
 
 def read_article(path: Path) -> DocArticle:
     """
-    One article, validated.
+    One article, validated. A term that names a served field has no first sentence yet:
+    `read_articles` sets it.
 
     Args:
         path: The article's file
@@ -120,9 +126,35 @@ def read_articles(root: Path = ARTICLES_ROOT) -> List[DocArticle]:
             articles.append(article)
     if not articles:
         raise DocArticleError(f'no articles under {root}')
+    articles = _with_the_sentences_of_their_fields(articles)
     _refuse_an_id_used_twice(articles)
     _refuse_a_term_explained_twice(articles)
     return articles
+
+
+def _with_the_sentences_of_their_fields(articles: List[DocArticle]) -> List[DocArticle]:
+    """
+    The articles with every term that names a served field completed from it.
+
+    Args:
+        articles: Every article, as written
+
+    Returns:
+        The same articles, each term with its first sentence and qualifier
+    """
+    fields = covered_fields()
+    completed: List[DocArticle] = []
+    for article in articles:
+        field_key = article.header.field_key
+        if field_key is not None:
+            if field_key not in fields:
+                raise DocArticleError(
+                    f"{article.path}: the field catalog describes no served field '{field_key}'")
+            header = article.header.model_copy(update={
+                'short_text': hint_of(fields[field_key][0]), 'qualifier': f'`{field_key}`'})
+            article = replace(article, header=header)
+        completed.append(article)
+    return completed
 
 
 def _refuse_an_id_used_twice(articles: List[DocArticle]) -> None:
