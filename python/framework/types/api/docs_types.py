@@ -11,7 +11,7 @@ order to CHOOSE one is modelled here.
 
 from typing import List
 
-from pydantic import BaseModel
+from python.framework.types.served_model import ServedModel
 
 # What makes one document row unique (§49): its served NAME, which is what `/docs/{name}` takes.
 # The title is not a key — two documents may legitimately carry the same heading, and a title is
@@ -24,7 +24,7 @@ DOCUMENT_ROW_KEY = ['name']
 SEARCH_HIT_KEY = ['document', 'heading', 'line']
 
 
-class DocRow(BaseModel):
+class DocRow(ServedModel):
     """
     One served document, as far as choosing between them needs.
 
@@ -44,7 +44,7 @@ class DocRow(BaseModel):
     routes: List[str] = []
 
 
-class DocListResponse(BaseModel):
+class DocListResponse(ServedModel):
     """
     Every document this server carries.
 
@@ -56,7 +56,7 @@ class DocListResponse(BaseModel):
     documents: List[DocRow]
 
 
-class DocSearchHit(BaseModel):
+class DocSearchHit(ServedModel):
     """
     One passage that answers a query.
 
@@ -80,7 +80,7 @@ class DocSearchHit(BaseModel):
     snippet: str
 
 
-class DocSearchResponse(BaseModel):
+class DocSearchResponse(ServedModel):
     """
     The passages that best answer a query, best first.
 

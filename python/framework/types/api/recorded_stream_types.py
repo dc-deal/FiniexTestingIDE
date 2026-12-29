@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from python.framework.types.api.recording_state_types import RecordingState
 from python.framework.types.api.state_frame_types import StateFrame, StateFrameStreamEnds
@@ -23,9 +23,10 @@ from python.framework.types.chart_types.indicator_series_entry_types import (
     IndicatorSeriesStreamHeader,
 )
 from python.framework.types.run_stream_types import RecordedStreamKind, StreamDayIndexRow
+from python.framework.types.served_model import ServedModel
 
 
-class RecordedStreamExtent(BaseModel):
+class RecordedStreamExtent(ServedModel):
     """
     One stream a unit records, as its timeline lists it: how many records it holds and the time of
     its first and latest one, read without the records.
@@ -45,7 +46,7 @@ class RecordedStreamExtent(BaseModel):
     truncated_tail: bool = False
 
 
-class UnitRecordedStreams(BaseModel):
+class UnitRecordedStreams(ServedModel):
     """
     A unit's timeline (#580): every stream it records with its extent, and whether the unit
     still records — the verdict the latest-frame route gives, from the same function.
@@ -67,7 +68,7 @@ class UnitRecordedStreams(BaseModel):
     streams: List[RecordedStreamExtent]
 
 
-class RecordWindowBounds(BaseModel):
+class RecordWindowBounds(ServedModel):
     """
     The stretch of time a window answer covers: [from, to) on each record's own time. Served as
     given, or, where a bound was left out, resolved from the records the window holds — `from` the
@@ -89,7 +90,7 @@ class RecordedStateFrame(StateFrame):
     record_no: int
 
 
-class RecordedStreamsWindow(BaseModel):
+class RecordedStreamsWindow(ServedModel):
     """
     A unit's records within a time window, oldest first, at most `limit` of them unless one
     millisecond holds more (#580) — the records of all its streams, merged by their time, so one

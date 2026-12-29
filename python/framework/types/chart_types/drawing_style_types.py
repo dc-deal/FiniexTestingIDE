@@ -10,7 +10,9 @@ tells several lines apart, and an emphasis, and the viewer's theme picks the col
 from enum import StrEnum
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
+
+from python.framework.types.served_model import ServedModel
 
 
 # Every field is served, a default included, so the serialization schema marks each one required
@@ -32,7 +34,7 @@ class DrawingEmphasis(StrEnum):
     QUIET = 'quiet'
 
 
-class DrawingStyle(BaseModel):
+class DrawingStyle(ServedModel):
     """
     The style of one drawing, as a role rather than a colour.
 

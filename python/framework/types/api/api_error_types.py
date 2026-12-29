@@ -7,7 +7,7 @@ The shape of one entry in the API's error vocabulary — the catalog itself is
 
 from dataclasses import dataclass
 
-from pydantic import BaseModel
+from python.framework.types.served_model import ServedModel
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ class ApiErrorKind:
     message: str
 
 
-class ApiErrorResponse(BaseModel):
+class ApiErrorResponse(ServedModel):
     """
     The body of every answer that is not a success.
 

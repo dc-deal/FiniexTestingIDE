@@ -6,12 +6,11 @@ and what the start found, as it stood when the session started — written once,
 from pathlib import Path
 from typing import Any, List, Optional
 
-from pydantic import BaseModel
-
 from python.framework.types.composite_types import TwinPairing, TwinPairingState
+from python.framework.types.served_model import ServedModel
 
 
-class StrategyChange(BaseModel):
+class StrategyChange(ServedModel):
     """
     One strategy setting the named set and the session hold differently.
 
@@ -25,7 +24,7 @@ class StrategyChange(BaseModel):
     session_value: Optional[Any] = None
 
 
-class TwinPairingRecord(BaseModel):
+class TwinPairingRecord(ServedModel):
     """
     What a session's start found when it held its strategy against the backtest its profile names.
 

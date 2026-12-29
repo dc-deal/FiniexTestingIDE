@@ -37,6 +37,7 @@ python/
       api/
         api_types.py    ← Pydantic response models (exception to @dataclass rule)
         report_types.py ← Unified report models (#391) served by reports_router
+      served_model.py   ← ServedModel, the base of every model a route hands out
 ```
 
 The `endpoints/` directory holds one `APIRouter` module per domain, well past the three files at which a concern gets its own directory. Each is registered in `create_app()` from `ROUTER_SURFACES` — the mount table that pairs a router with the surface its grants name — via `app.include_router(..., prefix='/api/v1')`.
@@ -411,7 +412,39 @@ a **403**, which reads exactly like a defect in the route. Say so in the closing
 that the server has to be restarted: the token registry is read at boot.
 
 Response models go in `python/framework/types/api/api_types.py` (or `report_types.py` for
-report sections).
+report sections), and follow the next section.
+
+### Describing a served field
+
+Whoever reads the API sees a field's name and type and has to guess the rest, unless the field says
+what it is. So its description stands on the field, as a docstring under it, and travels in the
+schema with it:
+
+```python
+class TradeHistoryRow(ServedModel):
+    spread_cost: float = 0.0
+    """
+    What the fills paid for crossing the spread. It is already inside `gross_pnl`; a negative value
+    is a better price.
+    """
+```
+
+- **A served model inherits `ServedModel`** (`python/framework/types/served_model.py`), nested ones
+  and those outside `types/api/` included. The setting that reads the docstrings reaches only the
+  fields a class declares itself, so a nested model without it stays silent inside a report that
+  speaks. A test walks the routes and names every served model that lacks it; what no route serves
+  needs none, though it may inherit it from a shared base.
+- **A new field carries its description from the start**, written for a reader without this
+  repository: the first sentence is complete in itself, and there is no file path, class name or
+  issue number in it.
+- **Not as a comment, and not as an `Args:` line of the class.** A comment never leaves the
+  repository. An `Args:` line does, but inside the text of the class, where nothing finds it by the
+  field. A field that gains its own docstring loses its `Args:` line, so the sentence exists once.
+- **`Field(description=…)` wins over the docstring** where a field has both, so use the docstring
+  alone. Two served classes of one name in one file can be mixed up before Python 3.13.
+
+How many served fields carry one is measured, not enforced:
+`pytest tests/framework/api/test_served_field_descriptions.py -s -k how_many`.
 
 ### Raising the contract
 
@@ -432,7 +465,9 @@ line each — so it stops growing. Compressing the sixth-newest is part of addin
 
 Project convention is `@dataclass` for runtime data structures. The `api/` types use Pydantic
 `BaseModel` instead because FastAPI's OpenAPI schema generation and response validation depend on
-it. This exception is scoped to `python/framework/types/api/` only.
+it. The exception covers what the API serves: `python/framework/types/api/`, and the few records
+served from below it, such as a run's origin and the drawn series. Those live outside so that code
+under the API never imports it.
 
 ## Open Decisions
 

@@ -8,18 +8,17 @@ and response serialization.
 
 from typing import Any, Dict, Optional
 
-from pydantic import BaseModel
-
 from python.framework.types.activity_registry_types import ActivityKind, ActivityState
 from python.framework.types.config_types.api_auth_config_types import AccountKind
 from python.framework.types.config_types.data_origin_config_types import OriginClass
 from python.framework.types.coverage_report_types import GapCategory
 from python.framework.types.machine_resources_types import LimitSource, PressureLevel
 from python.framework.types.run_origin_types import RunChannel
+from python.framework.types.served_model import ServedModel
 from python.framework.types.store_types import StoreId
 
 
-class ApiContractResponse(BaseModel):
+class ApiContractResponse(ServedModel):
     """
     Which CONTRACT this server serves, beside which app version happens to be running.
 
@@ -36,7 +35,7 @@ class ApiContractResponse(BaseModel):
     changes: list[str] = []
 
 
-class HealthResponse(BaseModel):
+class HealthResponse(ServedModel):
     """
     Whether the server answers, since when, and which installation answers — open, so it carries
     nothing a stranger could use.
@@ -61,7 +60,7 @@ class HealthResponse(BaseModel):
     host_name: Optional[str] = None
 
 
-class CallerResponse(BaseModel):
+class CallerResponse(ServedModel):
     """
     Who the server takes the caller to be — which no other route tells them (#551).
 
@@ -98,7 +97,7 @@ class CallerResponse(BaseModel):
     note: str | None = None
 
 
-class MachineCpuResponse(BaseModel):
+class MachineCpuResponse(ServedModel):
     """
     The processors the server's processes may use, and how busy the machine was (#595).
 
@@ -115,7 +114,7 @@ class MachineCpuResponse(BaseModel):
     window_s: float | None = None
 
 
-class MachineMemoryResponse(BaseModel):
+class MachineMemoryResponse(ServedModel):
     """
     The memory the server's processes may use, and how much is in use (#595).
 
@@ -140,7 +139,7 @@ class MachineMemoryResponse(BaseModel):
 MACHINE_DISK_ROW_KEY = ['stores']
 
 
-class MachineDiskResponse(BaseModel):
+class MachineDiskResponse(ServedModel):
     """
     One filesystem a session's stores live on, and how much room it still has (#632).
 
@@ -157,7 +156,7 @@ class MachineDiskResponse(BaseModel):
     free_pct: Optional[float]
 
 
-class MachineResourcesResponse(BaseModel):
+class MachineResourcesResponse(ServedModel):
     """
     What the machine this server runs on has and uses, read at one instant (#595).
 
@@ -185,7 +184,7 @@ class MachineResourcesResponse(BaseModel):
 ACTIVITY_ROW_KEY = ['activity_id']
 
 
-class ActivityRow(BaseModel):
+class ActivityRow(ServedModel):
     """
     One activity running on the machine this server runs on (#603).
 
@@ -234,7 +233,7 @@ class ActivityRow(BaseModel):
     process_count: int
 
 
-class ActivityListResponse(BaseModel):
+class ActivityListResponse(ServedModel):
     """
     What runs on the machine this server runs on, read at one instant (#603).
 
@@ -260,11 +259,11 @@ class ActivityListResponse(BaseModel):
     activities: list[ActivityRow]
 
 
-class BrokerListResponse(BaseModel):
+class BrokerListResponse(ServedModel):
     brokers: list[str]
 
 
-class SymbolInfo(BaseModel):
+class SymbolInfo(ServedModel):
     symbol: str
     market_type: str
     # The instrument's smallest price step, from the broker's configuration — what a computed
@@ -273,12 +272,12 @@ class SymbolInfo(BaseModel):
     tick_size: Optional[float] = None
 
 
-class SymbolListResponse(BaseModel):
+class SymbolListResponse(ServedModel):
     key: list[str] = ['symbol']
     symbols: list[SymbolInfo]
 
 
-class CoverageResponse(BaseModel):
+class CoverageResponse(ServedModel):
     start: str          # ISO-8601 UTC
     end: str            # ISO-8601 UTC
     timeframes: list[str]
@@ -291,7 +290,7 @@ class CoverageResponse(BaseModel):
     collected_since: Optional[str] = None
 
 
-class BarResponse(BaseModel):
+class BarResponse(ServedModel):
     t: int              # unix seconds UTC, bar OPEN time
     o: float
     h: float
@@ -301,19 +300,19 @@ class BarResponse(BaseModel):
     tc: int             # ticks aggregated into this bar
 
 
-class TimeframeInfo(BaseModel):
+class TimeframeInfo(ServedModel):
     name: str
     minutes: int
 
 
-class TimeframeListResponse(BaseModel):
+class TimeframeListResponse(ServedModel):
     # What makes one row unique (§49) — every served list says so, and a consumer can
     # assert it rather than read it.
     key: list[str] = ['name']
     timeframes: list[TimeframeInfo]
 
 
-class ValidationCheckRow(BaseModel):
+class ValidationCheckRow(ServedModel):
     """
     One validation check, as a reader needs it.
 
@@ -328,13 +327,13 @@ class ValidationCheckRow(BaseModel):
     description: str
 
 
-class ValidationCheckListResponse(BaseModel):
+class ValidationCheckListResponse(ServedModel):
     """Every check a finding can name — the vocabulary behind every `check` id served."""
     key: list[str] = ['check']
     checks: list[ValidationCheckRow]
 
 
-class DrawingTypesResponse(BaseModel):
+class DrawingTypesResponse(ServedModel):
     """
     The drawing vocabulary as JSON Schema (#379) — what a served drawing's fields hold, so a client
     generates its own types from it rather than copying a description.
@@ -346,12 +345,12 @@ class DrawingTypesResponse(BaseModel):
     indicator_series: Dict[str, Any]
 
 
-class IndicatorPointResponse(BaseModel):
+class IndicatorPointResponse(ServedModel):
     t: int              # unix seconds UTC, bar OPEN time — same basis as BarResponse
     v: float            # the indicator's value at that bar
 
 
-class GapResponse(BaseModel):
+class GapResponse(ServedModel):
     """
     One interruption in a symbol's archive, with what it was and whose data it lies in.
 
@@ -374,7 +373,7 @@ class GapResponse(BaseModel):
     data_origin_class_after: Optional[OriginClass] = None
 
 
-class GapYearResponse(BaseModel):
+class GapYearResponse(ServedModel):
     """The gaps that mean missing data, of one year and one data origin, counted per category."""
 
     year: int                   # the year a gap STARTED in
@@ -386,7 +385,7 @@ class GapYearResponse(BaseModel):
     hours_without_data: float
 
 
-class CoverageGapsResponse(BaseModel):
+class CoverageGapsResponse(ServedModel):
     """
     Coverage span, the gap count per category, the gaps counted per year and origin, and the
     gaps themselves — all of them, or those the filters asked for.

@@ -19,7 +19,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, JsonValue
+from pydantic import JsonValue
 
 from python.framework.types.api.recording_state_types import RecordingState
 from python.framework.types.api.report_types import (
@@ -28,6 +28,7 @@ from python.framework.types.api.report_types import (
     WarningsErrorsOutcome,
 )
 from python.framework.types.decision_logic_types import DecisionLogicAction
+from python.framework.types.served_model import ServedModel
 
 
 class StateFrameCause(StrEnum):
@@ -38,7 +39,7 @@ class StateFrameCause(StrEnum):
     SHUTDOWN = 'shutdown'      # the session's last frame, at the state its report describes
 
 
-class ProcessMemoryRow(BaseModel):
+class ProcessMemoryRow(ServedModel):
     """
     What the session's own process held when the frame was written (#611).
 
@@ -49,7 +50,7 @@ class ProcessMemoryRow(BaseModel):
     private_bytes: Optional[int] = None
 
 
-class StateFrame(BaseModel):
+class StateFrame(ServedModel):
     """
     One recorded moment of a session.
 
@@ -116,7 +117,7 @@ class StateFrameStreamEnds:
     truncated_tail: bool
 
 
-class FirstFrameRow(BaseModel):
+class FirstFrameRow(ServedModel):
     """
     A unit's first frame, as far as the check-in needs it: when it was written and what the
     session's process held then — the growth since is one subtraction (#611). Two points are not a
@@ -126,7 +127,7 @@ class FirstFrameRow(BaseModel):
     process_memory: Optional[ProcessMemoryRow] = None
 
 
-class LatestStateFrameUnit(BaseModel):
+class LatestStateFrameUnit(ServedModel):
     """
     One unit's latest state frame, with its age and whether the session still records (#611).
 
@@ -149,7 +150,7 @@ class LatestStateFrameUnit(BaseModel):
     frame: StateFrame
 
 
-class LatestStateFramesResponse(BaseModel):
+class LatestStateFramesResponse(ServedModel):
     """
     The latest state frame of every unit of a run — the check-in on a running session (#611).
 

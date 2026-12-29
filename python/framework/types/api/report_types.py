@@ -32,6 +32,7 @@ from python.framework.types.persistence_types import RiskBaseline
 from python.framework.types.rendering_types import BatchStatus
 from python.framework.types.run_kind_types import OrdersTo, TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, CodeStand, RunChannel, RunOrigin
+from python.framework.types.served_model import ServedModel
 from python.framework.types.twin_pairing_types import TwinPairingRecord
 from python.framework.types.run_outcome_types import RunOutcome
 from python.framework.types.run_purpose_types import RunPurpose
@@ -84,7 +85,7 @@ SESSION_KEY = ('run_id', 'currency')
 BOOKING_PERIOD_KEY = ('run_id', 'unit_name', 'period_no')
 
 
-class ExecutionRow(BaseModel):
+class ExecutionRow(ServedModel):
     """One broker execution / fill (#330) — the projection of a BrokerTrade (#393)."""
     trade_id: str
     side: str               # 'buy' | 'sell'
@@ -102,7 +103,7 @@ class ExecutionRow(BaseModel):
     shared_by: int | None = None
 
 
-class TradeHistoryRow(BaseModel):
+class TradeHistoryRow(ServedModel):
     """One closed trade, rendered identically to CSV / console / API."""
     position_id: str
     symbol: str
@@ -201,7 +202,7 @@ class TradeHistoryRow(BaseModel):
         return self.exit_tick_index - self.entry_tick_index
 
 
-class TradeAnalytics(BaseModel):
+class TradeAnalytics(ServedModel):
     """
     Aggregate trade analytics (#389) for ONE account currency — risk-normalized
     profitability + SL calibration. Per-currency so the P&L-denominated fields
@@ -267,7 +268,7 @@ class TradeAnalytics(BaseModel):
     max_consecutive_losses: int = 0
 
 
-class TradeScenarioTotals(BaseModel):
+class TradeScenarioTotals(ServedModel):
     """Per-scenario trade-table totals (the per-scenario footer) — model-served, no renderer math."""
     scenario_name: str
     currency: str
@@ -285,7 +286,7 @@ class TradeScenarioTotals(BaseModel):
     total_modelled_spread_cost: float = 0.0
 
 
-class RunScopedReport(BaseModel):
+class RunScopedReport(ServedModel):
     """
     The base of every report a run persists as its own artifact.
 
@@ -318,7 +319,7 @@ class TradeHistoryReport(RunScopedReport):
     }
 
 
-class OrderHistoryRow(BaseModel):
+class OrderHistoryRow(ServedModel):
     """
     One order-lifecycle record (the resting/filled/rejected order list).
 
@@ -384,13 +385,13 @@ class OrderHistoryRow(BaseModel):
         return self.status.value
 
 
-class FailedOrdersOfUnit(BaseModel):
+class FailedOrdersOfUnit(ServedModel):
     """How many failed orders of one run unit the order history lists."""
     scenario_name: str
     listed: int = 0
 
 
-class FailedOrderReason(BaseModel):
+class FailedOrderReason(ServedModel):
     """How many listed failed orders share one status and one reason."""
     status: OrderStatus
     reason: str             # the row's failure label: rejection reason, end reason or status
@@ -416,7 +417,7 @@ class OrderHistoryReport(RunScopedReport):
         'orders': [], 'failed_by_unit': ['scenario_name'], 'failed_by_reason': ['status', 'reason']}
 
 
-class OrderEventRow(BaseModel):
+class OrderEventRow(ServedModel):
     """
     One transition in an order's life — a line of the run's order-event stream (#362).
 
@@ -464,7 +465,7 @@ class OrderEventRow(BaseModel):
     lost_request: Optional[OrderOperation] = None  # on unresolved / resolved: which request
 
 
-class VenueOrderRow(BaseModel):
+class VenueOrderRow(ServedModel):
     """One order the venue reported as open, in the venue's own terms (#362)."""
     broker_ref: str                             # the venue's handle
     client_order_id: Optional[str] = None       # our wire key, where the order carries one
@@ -478,7 +479,7 @@ class VenueOrderRow(BaseModel):
     status: BrokerOrderStatus
 
 
-class VenuePositionRow(BaseModel):
+class VenuePositionRow(ServedModel):
     """One position the venue reported — a margin account's; spot has none (#362)."""
     symbol: str
     direction: OrderDirection
@@ -487,7 +488,7 @@ class VenuePositionRow(BaseModel):
     broker_ref: Optional[str] = None
 
 
-class ReconcileDivergenceRow(BaseModel):
+class ReconcileDivergenceRow(ServedModel):
     """
     A divergent reconciliation picture by identity (#362).
 
@@ -505,7 +506,7 @@ class ReconcileDivergenceRow(BaseModel):
     stale_positions: int = 0
 
 
-class BrokerTruthRow(BaseModel):
+class BrokerTruthRow(ServedModel):
     """
     What the venue reported when a live session asked it — a broker-truth line of the run's
     order-event stream (#362).
@@ -551,7 +552,7 @@ class OrderEventsReport(RunScopedReport):
     }
 
 
-class VenueSnapshotRow(BaseModel):
+class VenueSnapshotRow(ServedModel):
     """
     What the venue held at one read of a live session (#362) — counted, with its balance sheet.
     The read itself, order by order, is the broker-truth line `seq` names on the order-event
@@ -564,7 +565,7 @@ class VenueSnapshotRow(BaseModel):
     unread_parts: list[BrokerTruthPart] = []
 
 
-class VenueReconciliation(BaseModel):
+class VenueReconciliation(ServedModel):
     """
     What a live session's reconciliation did over the whole session (#631): whether its
     configuration switched it on, the cycles that compared the venue with our books, the cycles
@@ -581,7 +582,7 @@ class VenueReconciliation(BaseModel):
     divergences_seen: Optional[int] = None          # summed over the cycles that saw them
 
 
-class VenueAccountRow(BaseModel):
+class VenueAccountRow(ServedModel):
     """
     One live session's account as its venue reported it — at the start, at the end, and what
     the reconciliation recorded in between (#362).
@@ -609,7 +610,7 @@ class VenueAccountReport(RunScopedReport):
     key: list[str] = ['name']
 
 
-class VenueEndpointPerformanceRow(BaseModel):
+class VenueEndpointPerformanceRow(ServedModel):
     """
     How one endpoint of the venue's REST API answered a live session (#631) — every call the
     session made to it, timed. The endpoint is the label the session's adapter gives the call,
@@ -638,7 +639,7 @@ class VenueApiPerformanceReport(RunScopedReport):
     key: list[str] = ['venue_endpoint']
 
 
-class OpenPositionRow(BaseModel):
+class OpenPositionRow(ServedModel):
     """
     One position still OPEN at run end (#492) — the counterpart to ActiveOrderRow.
 
@@ -669,7 +670,7 @@ class OpenPositionRow(BaseModel):
     take_profit: float | None = None
 
 
-class FeeSourceFills(BaseModel):
+class FeeSourceFills(ServedModel):
     """
     The fills whose fee came from ONE fee source, and what those fees came to (#508).
 
@@ -683,7 +684,7 @@ class FeeSourceFills(BaseModel):
     fill_fees: float        # the sum of their fee, in the account currency
 
 
-class DrawdownPeriodRow(BaseModel):
+class DrawdownPeriodRow(ServedModel):
     """
     One of the deepest drawdown periods of a unit's account curve, from a peak until it was
     recovered (#529).
@@ -718,7 +719,7 @@ class DrawdownPeriodRow(BaseModel):
     duration_s: float | None = None
 
 
-class PortfolioUnitRow(BaseModel):
+class PortfolioUnitRow(ServedModel):
     """Headline P&L of one run unit (sim: a scenario; live: the session)."""
     name: str               # scenario name (sim) / profile/session label (live)
     symbol: str
@@ -827,7 +828,7 @@ class PortfolioUnitRow(BaseModel):
         return len(self.open_positions)
 
 
-class PortfolioAggregateRow(BaseModel):
+class PortfolioAggregateRow(ServedModel):
     """Headline P&L rolled up per account currency (no cross-currency summing)."""
     currency: str
     unit_count: int         # scenarios in this currency group (live: 1)
@@ -883,7 +884,7 @@ class PortfolioReport(RunScopedReport):
     keys: dict[str, list[str]] = {'units': ['name'], 'aggregates': ['currency']}
 
 
-class ExecutionStatsRow(BaseModel):
+class ExecutionStatsRow(ServedModel):
     """
     Order-execution counts of one run unit (sim: a scenario; live: the session).
 
@@ -910,7 +911,7 @@ class ExecutionStatsRow(BaseModel):
     orders_failed: int = 0
 
 
-class ExecutionStatsTotals(BaseModel):
+class ExecutionStatsTotals(ServedModel):
     """
     Order counts summed across all units. Counts are currency-agnostic, so this is
     ONE object (no per-currency split, unlike the portfolio roll-up).
@@ -928,7 +929,7 @@ class ExecutionStatsTotals(BaseModel):
     orders_failed: int = 0
 
 
-class FillSlippageSummary(BaseModel):
+class FillSlippageSummary(ServedModel):
     """
     The slippage of a run's fills of one reference kind (#631) — re-derived over the fills
     themselves, never combined from per-unit figures, since a mean of means is not a mean. Per
@@ -963,7 +964,7 @@ class ExecutionStatsReport(RunScopedReport):
     }
 
 
-class ActiveOrderRow(BaseModel):
+class ActiveOrderRow(ServedModel):
     """
     One limit/stop order still resting when its unit's data ended.
 
@@ -982,7 +983,7 @@ class ActiveOrderRow(BaseModel):
     take_profit: float | None = None
 
 
-class NeverConfirmedOrderRow(BaseModel):
+class NeverConfirmedOrderRow(ServedModel):
     """
     One order whose in-flight phase ended without the venue ever confirming it (#362).
 
@@ -996,7 +997,7 @@ class NeverConfirmedOrderRow(BaseModel):
     message: str | None = None
 
 
-class PendingOrdersUnitRow(BaseModel):
+class PendingOrdersUnitRow(ServedModel):
     """
     How one run unit's orders left their in-flight phase, derived from its order-event stream.
 
@@ -1069,7 +1070,7 @@ class PendingOrdersReport(RunScopedReport):
     key: list[str] = ['name']
 
 
-class ModelledSpreadDetail(BaseModel):
+class ModelledSpreadDetail(ServedModel):
     """
     What a scenario's ticks without a quote were given in place of one (#602) — enough to tell two
     runs apart by what their fills were charged, and to re-derive the charge from the archive.
@@ -1082,7 +1083,7 @@ class ModelledSpreadDetail(BaseModel):
     day_digest: str                  # SHA256 over the day estimates used, the factor and the rules
 
 
-class ScenarioDetailsRow(BaseModel):
+class ScenarioDetailsRow(ServedModel):
     """Per-scenario execution + signal metadata (sim batch — the SCENARIO DETAILS section)."""
     name: str
     symbol: str
@@ -1188,7 +1189,7 @@ class ScenarioDetailsRow(BaseModel):
         return self.algo_passes + (self.ghost_passes or 0)
 
 
-class DataBrokerRow(BaseModel):
+class DataBrokerRow(ServedModel):
     """
     One data broker a run read ticks from, with what that broker IS and what was read over it.
 
@@ -1295,7 +1296,7 @@ class ParentKind(StrEnum):
     DEPLOYMENT = 'deployment'
 
 
-class DataWindow(BaseModel):
+class DataWindow(ServedModel):
     """
     The market window one unit of a run was DECLARED to cover — the date filter's axis.
 
@@ -1315,7 +1316,7 @@ class DataWindow(BaseModel):
     end_date: Optional[str] = None
 
 
-class RunHeader(BaseModel):
+class RunHeader(ServedModel):
     """
     What a run IS — written once, at the run's START, into its own directory.
 
@@ -1438,7 +1439,7 @@ class RunHeader(BaseModel):
     report_contract: Optional[int] = None
 
 
-class RunConfigSnapshot(BaseModel):
+class RunConfigSnapshot(ServedModel):
     """
     The configuration a run was commissioned with, served beside the run that used it.
 
@@ -1471,7 +1472,7 @@ class RunConfigSnapshot(BaseModel):
     config: Dict[str, Any]
 
 
-class RunResultFigures(BaseModel):
+class RunResultFigures(ServedModel):
     """What one run earned and did in ONE account currency, folded from its booking periods."""
     currency: str
     net_pnl: float
@@ -1492,7 +1493,7 @@ def succeeded_units(total_units: int, failed_count: int) -> int:
     return total_units - failed_count
 
 
-class RunListFigures(BaseModel):
+class RunListFigures(ServedModel):
     """
     What a run DID, as the run-results ledger recorded it at the run's close — the part of a run
     list row that comes from the ledger rather than from the run index.
@@ -1518,7 +1519,7 @@ class RunListFigures(BaseModel):
     failed_count: Optional[int] = None
 
 
-class RunInfo(BaseModel):
+class RunInfo(ServedModel):
     """One discoverable run in the report store — identity, plus what the ledger says it did."""
     run_id: str
     # The run's TYPE, which is also where its logs live (file_logging.run_logs):
@@ -1650,7 +1651,7 @@ class RunInfo(BaseModel):
         return bool(self.artifacts)
 
 
-class RunListResponse(BaseModel):
+class RunListResponse(ServedModel):
     """
     The run index every other report route is addressed by (#391).
 
@@ -1666,7 +1667,7 @@ class RunListResponse(BaseModel):
     count: int
 
 
-class RunSummaryCurrency(BaseModel):
+class RunSummaryCurrency(ServedModel):
     """
     Run-wide KPIs for ONE account currency (#390 prework). Composed once from the per-section
     aggregates (portfolio roll-up + trade analytics) — never re-derived. Per currency so the
@@ -1735,7 +1736,7 @@ class RunSummaryCurrency(BaseModel):
     max_consecutive_losses: int = 0
 
 
-class BookingPeriodRow(BaseModel):
+class BookingPeriodRow(ServedModel):
     """
     One booking period as the report renders it — the booking-periods table, one line per entry.
 
@@ -1792,7 +1793,7 @@ class BookingPeriodRow(BaseModel):
     open_position_count: int | None = None
 
 
-class BookingUnitTotalRow(BaseModel):
+class BookingUnitTotalRow(ServedModel):
     """
     One unit's booking periods folded into its total, by the ledger's own declared reductions.
 
@@ -1913,7 +1914,7 @@ class BookingPeriodsReport(RunScopedReport):
         return self.total_net_pnl - self.run_net_pnl
 
 
-class AbsentUnitRow(BaseModel):
+class AbsentUnitRow(ServedModel):
     """
     One unit a run ATTEMPTED that produced nothing — and the reason, so the absence speaks.
 
@@ -2013,7 +2014,7 @@ class RunSummary(RunScopedReport):
 
 
 
-class RunResultRow(BaseModel):
+class RunResultRow(ServedModel):
     """
     One run-results ledger row (#390), typed. The parsed projection of the parquet `LEDGER_COLUMNS`:
     the JSON columns (`worker_versions`, `symbols`, `sweep_params`, `code_stand`) are parsed back to structured types
@@ -2266,7 +2267,7 @@ class RunResultRow(BaseModel):
         return self.status == 'error' and not self.currency
 
 
-class SweepBestCombination(BaseModel):
+class SweepBestCombination(ServedModel):
     """
     A sweep's first-ranked combination in one account currency (#666) — the head of what
     `GET /sweeps/{sweep_id}` ranks, by the same rule, so a list can show it without the detail.
@@ -2279,7 +2280,7 @@ class SweepBestCombination(BaseModel):
     sweep_params: dict[str, Any] | None = None   # the parameter values this combination ran with
 
 
-class SweepSummary(BaseModel):
+class SweepSummary(ServedModel):
     """
     One sweep's at-a-glance line, derived from its ledger rows (#390).
 
@@ -2304,7 +2305,7 @@ class SweepSummary(BaseModel):
     best_combinations: list[SweepBestCombination] = []
 
 
-class SweepListResponse(BaseModel):
+class SweepListResponse(ServedModel):
     """Every recorded sweep, newest first."""
     key: list[str] = ['sweep_id']
     # A sweep's best combinations are one per account currency
@@ -2313,7 +2314,7 @@ class SweepListResponse(BaseModel):
     count: int
 
 
-class SweepDetailResponse(BaseModel):
+class SweepDetailResponse(ServedModel):
     """
     One sweep's combinations, ranked by its own objective.
 
@@ -2354,7 +2355,7 @@ class CodeChangeDirection(StrEnum):
     REMOVED = 'removed'
 
 
-class DeploymentCodeChange(BaseModel):
+class DeploymentCodeChange(ServedModel):
     """
     One repository whose code differs from the previous session's (#559).
 
@@ -2406,7 +2407,7 @@ class SessionBookingState(StrEnum):
         return self is SessionBookingState.BOOKED
 
 
-class DeploymentSessionRow(BaseModel):
+class DeploymentSessionRow(ServedModel):
     """
     One session of a deployment, as the history reads it (#497).
 
@@ -2519,7 +2520,7 @@ class DeploymentCaption(BaseModel):
     bot_id: str = ''
 
 
-class DeploymentComparabilityAdvisory(BaseModel):
+class DeploymentComparabilityAdvisory(ServedModel):
     """
     A deployment whose sessions were not all produced by the same profile — the same strategy
     parameters, the same operational settings, the same place the orders went. The code each
@@ -2554,7 +2555,7 @@ class DeploymentComparabilityAdvisory(BaseModel):
     orders_to: list[OrdersTo] = []
 
 
-class DeploymentCodeSummary(BaseModel):
+class DeploymentCodeSummary(ServedModel):
     """
     How often a deployment's code moved, and when it last did (#559).
 
@@ -2576,7 +2577,7 @@ class DeploymentCodeSummary(BaseModel):
     age_days: Optional[int] = None
 
 
-class DeploymentSummary(BaseModel):
+class DeploymentSummary(ServedModel):
     """
     One deployment's at-a-glance line, for the list view.
 
@@ -2647,7 +2648,7 @@ class DeploymentSummary(BaseModel):
     drawdown_started_at: Optional[str] = None
 
 
-class DeploymentListResponse(BaseModel):
+class DeploymentListResponse(ServedModel):
     """
     Every deployment, newest first (#539) — from its first session's start, not from its first
     sealed day (#645): the run index says which sessions a deployment holds, the ledger what they
@@ -2665,7 +2666,7 @@ class DeploymentListResponse(BaseModel):
     count: int
 
 
-class DeploymentDetailResponse(BaseModel):
+class DeploymentDetailResponse(ServedModel):
     """
     One deployment's sessions, oldest first — a life reads forwards.
 
@@ -2714,7 +2715,7 @@ class DeploymentBookingPeriodRow(BookingPeriodRow):
     run_id: str = ''
 
 
-class DeploymentBookingPeriodsResponse(BaseModel):
+class DeploymentBookingPeriodsResponse(ServedModel):
     """
     One deployment's booking periods, across every session it holds (#539).
 
@@ -2926,7 +2927,7 @@ class BlockSplittingReport(RunScopedReport):
     agg_disposition_pct: float = 0.0
 
 
-class WorkerStatRow(BaseModel):
+class WorkerStatRow(ServedModel):
     """Per-worker timing within a unit (#398). call_count = actual computes (#420)."""
     worker_type: str
     worker_name: str
@@ -2947,7 +2948,7 @@ class WorkerStatRow(BaseModel):
     unit_mean_time_ms: Optional[float] = None
 
 
-class WorkerDecisionUnitRow(BaseModel):
+class WorkerDecisionUnitRow(ServedModel):
     """
     Per-unit worker + decision performance (#398, **unified** — sim scenario / AutoTrader
     session). Coordination fields included: both pipelines' orchestrators count the ticks that
@@ -3078,7 +3079,7 @@ class WorkerDecisionUnitRow(BaseModel):
         return self.buy_signals + self.sell_signals
 
 
-class DecisionTotals(BaseModel):
+class DecisionTotals(ServedModel):
     """
     The decision logic's figures over the units that tracked their decisions (#557).
 
@@ -3093,7 +3094,7 @@ class DecisionTotals(BaseModel):
     decision_unit_mean_time_ms: float = 0.0     # mean of the units' means; 0.0 without a unit
 
 
-class WorkerDecisionBottlenecks(BaseModel):
+class WorkerDecisionBottlenecks(ServedModel):
     """
     The slowest performers over the units that tracked their decisions (#557) — measurements,
     each null where nothing qualifies; whether one deserves a warning is a validator's verdict.
@@ -3131,7 +3132,7 @@ class WorkerDecisionReport(RunScopedReport):
     bottlenecks: Optional[WorkerDecisionBottlenecks] = None
 
 
-class ProfilingOperationRow(BaseModel):
+class ProfilingOperationRow(ServedModel):
     """One event-loop operation's timing within a unit (#399)."""
     operation: str
     total_time_ms: float = 0.0
@@ -3140,7 +3141,7 @@ class ProfilingOperationRow(BaseModel):
     pct: float = 0.0            # share of the unit's total_per_tick time
 
 
-class InterTickStatsRow(BaseModel):
+class InterTickStatsRow(ServedModel):
     """Inter-tick interval distribution for a unit (#399) — market-side time between ticks."""
     min_ms: float = 0.0
     p5_ms: float = 0.0
@@ -3153,7 +3154,7 @@ class InterTickStatsRow(BaseModel):
     threshold_s: float = 0.0
 
 
-class ClippingRow(BaseModel):
+class ClippingRow(ServedModel):
     """Tick-clipping (budget filter) stats for a unit (#399) — sim-only."""
     ticks_total: int = 0
     ticks_kept: int = 0
@@ -3162,7 +3163,7 @@ class ClippingRow(BaseModel):
     budget_ms: float = 0.0
 
 
-class ProfilingUnitRow(BaseModel):
+class ProfilingUnitRow(ServedModel):
     """Per-unit event-loop profiling (#399, sim-only): operation timing + inter-tick + clipping."""
     name: str
     symbol: str
@@ -3182,7 +3183,7 @@ class ProfilingUnitRow(BaseModel):
     clipping: ClippingRow | None = None
 
 
-class WarmupPhaseRow(BaseModel):
+class WarmupPhaseRow(ServedModel):
     """One warmup phase (#399, run-level)."""
     name: str
     duration_s: float = 0.0
@@ -3191,7 +3192,7 @@ class WarmupPhaseRow(BaseModel):
     pct: Optional[float] = None
 
 
-class WorkerDecisionBreakdownRow(BaseModel):
+class WorkerDecisionBreakdownRow(ServedModel):
     """
     Where one unit's `worker_decision` operation time went (#399): its workers, its decision
     logic, and the coordination between them — the profiled total less the two, never below 0.
@@ -3211,7 +3212,7 @@ class WorkerDecisionBreakdownRow(BaseModel):
     coordination_overhead_pct: float = 0.0
 
 
-class ProfilingBottleneckRow(BaseModel):
+class ProfilingBottleneckRow(ServedModel):
     """Cross-scenario bottleneck frequency for one operation (#399)."""
     operation: str
     scenario_count: int = 0     # in how many scenarios this op was the bottleneck
@@ -3220,7 +3221,7 @@ class ProfilingBottleneckRow(BaseModel):
     status: str = ''            # display class only: 'expected' (hot path) | 'infra' | 'none'
 
 
-class ProfilingAggregate(BaseModel):
+class ProfilingAggregate(ServedModel):
     """Run-level profiling roll-up (#399) — composed from the unit rows by the aggregator."""
     scenarios: int = 0
     total_ticks: int = 0
@@ -3361,7 +3362,7 @@ class ProfilingReport(RunScopedReport):
         return (slowest.duration_s / total * 100) if total > 0 else 0.0
 
 
-class BrokerSymbolRow(BaseModel):
+class BrokerSymbolRow(ServedModel):
     """Static symbol specification (one row of the TRADED SYMBOLS table)."""
     symbol: str
     volume_min: float = 0.0
@@ -3375,7 +3376,7 @@ class BrokerSymbolRow(BaseModel):
     swap_short: float = 0.0
 
 
-class BrokerInfoRow(BaseModel):
+class BrokerInfoRow(ServedModel):
     """One broker's static configuration plus its scenario list and traded symbols."""
     broker_type: str
     market_type: str = ''
@@ -3873,7 +3874,7 @@ class SafetyReport(RunScopedReport):
         return any(row.lifted_by is None for row in self.entry_holds)
 
 
-class SignalUsageRow(BaseModel):
+class SignalUsageRow(ServedModel):
     """
     One scenario's use of a signal source: its window (archive plane) plus what the
     strategy actually decided on in that window (runtime plane, #433 Part C).
@@ -3905,7 +3906,7 @@ class SignalUsageRow(BaseModel):
     max_clamp_correction_ms: float = 0.0
 
 
-class SignalSourceRow(BaseModel):
+class SignalSourceRow(ServedModel):
     """
     One signal source: its archive provenance + measured cadence, plus one usage row per
     scenario bound to it. Empty provenance means UNKNOWN, never a positive assertion; a
@@ -3957,7 +3958,7 @@ class SignalReport(RunScopedReport):
     units: list[SignalSourceRow]
 
 
-class FeedStabilityEpisodeRow(BaseModel):
+class FeedStabilityEpisodeRow(ServedModel):
     """
     One observed outage span of a data source (#451).
 
@@ -3973,7 +3974,7 @@ class FeedStabilityEpisodeRow(BaseModel):
     label: str = ''                 # the stress event's label ('' for a real outage)
 
 
-class FeedStabilitySourceRow(BaseModel):
+class FeedStabilitySourceRow(ServedModel):
     """
     One data source's stability over the run: its episodes plus the per-tick counters
     of its domain (#451).
@@ -4032,7 +4033,7 @@ class WarningTier(StrEnum):
     LOGGER_PRODUCED = 'minor'       # Tier 2 — the log pot: an observation nobody adjudicated
 
 
-class WarningRow(BaseModel):
+class WarningRow(ServedModel):
     """One warning notice (#395). See docs/architecture/warnings_errors_tiers.md."""
     tier: WarningTier = WarningTier.VALIDATOR_PRODUCED
     scope: str = 'run'              # 'run' (batch-global) | unit name (per-scenario / session)
@@ -4044,7 +4045,7 @@ class WarningRow(BaseModel):
     domain: str = ''
 
 
-class LogEntryRow(BaseModel):
+class LogEntryRow(ServedModel):
     """
     One entry from a logger's pot, with the fields the record carries.
 
@@ -4060,7 +4061,7 @@ class LogEntryRow(BaseModel):
     event_time: Optional[datetime] = None
 
 
-class UnitErrorRow(BaseModel):
+class UnitErrorRow(ServedModel):
     """Per-unit error record (#395): the villain + validation errors + the logged ERROR pot."""
     name: str
     symbol: str = ''
@@ -4093,7 +4094,7 @@ class UnitErrorRow(BaseModel):
         return len(self.logged_errors)
 
 
-class WarningsErrorsOutcome(BaseModel):
+class WarningsErrorsOutcome(ServedModel):
     """Run-level outcome (#395) — the Executive headline reads this, it does not re-scan."""
     # The canonical grading (#372), stamped once at DERIVE from the pipeline's own result object.
     # Every surface — console, artifact, API — reads this instead of re-deriving a verdict from the
@@ -4224,7 +4225,7 @@ class WarningsErrorsReport(RunScopedReport):
         return len(self.errors)
 
 
-class AggregatedPortfolioSpotScenarioRow(BaseModel):
+class AggregatedPortfolioSpotScenarioRow(ServedModel):
     """Per-scenario spot dual-balance view (the executive spot block, #397)."""
     scenario_name: str
     quote_currency: str = ''
@@ -4239,7 +4240,7 @@ class AggregatedPortfolioSpotScenarioRow(BaseModel):
     has_base_holdings: bool = False
 
 
-class AggregatedPortfolioRow(BaseModel):
+class AggregatedPortfolioRow(ServedModel):
     """
     Full per-currency (or per-mode, for mixed batches) aggregate — the rich detail view that
     `PortfolioAggregator` used to feed inline (#397). Composes the lean `PortfolioAggregateRow`
@@ -4352,7 +4353,7 @@ class AggregatedPortfolioRow(BaseModel):
         return None if pnl is None else pnl / self.spot_total_est_initial * 100
 
 
-class AggregatedPortfolioCurrency(BaseModel):
+class AggregatedPortfolioCurrency(ServedModel):
     """
     One currency group (#397). `combined` feeds the "AGGREGATED PORTFOLIO" section (margin+spot
     together, as `PortfolioAggregator` grouped by currency only); `margin`/`spot` feed the executive

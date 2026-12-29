@@ -282,6 +282,18 @@ and refuses a field or a query parameter named `origin` or `origins`, or one tha
 outage was injected `disturbance_origin`. The fields that may say it are declared as pairs of model and
 field, and a declared pair the API no longer serves fails too.
 
+## Descriptions on the fields (`test_served_field_descriptions.py`)
+
+A docstring under a served field becomes its description in the schema, but only where the class
+inherits `ServedModel`. The walk over the mounted routes finds every served model, nested ones
+included, and is held against the schema so it cannot come back short.
+
+| Test | What it holds |
+|---|---|
+| `TestEveryServedModelReadsItsDocstrings` | every served model and every base it takes fields from inherits `ServedModel`. The module of the configuration directory is the declared exception, and the test fails once it is no longer needed |
+| `TestADocstringReachesTheSchema` | over a real route: the description arrives on a field of the class itself, on an inherited one and inside a nested model, and a comment does not |
+| `test_how_many_served_fields_carry_a_description` | a measurement without a threshold. It prints how many schema properties are described, per module, and how many more only in the text of their class; read it with `-s`, because the suite runner shows no output of a passing test |
+
 ## Row keys (`test_row_keys.py`)
 
 Every list the API serves says what makes one of its rows unique, and this file is what makes

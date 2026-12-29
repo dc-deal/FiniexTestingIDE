@@ -14,13 +14,14 @@ from decimal import Decimal
 from enum import IntEnum, StrEnum
 from typing import List, Optional, Set, Tuple
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from python.framework.types.chart_types.drawing_style_types import (
     DrawingEmphasis,
     DrawingRole,
     DrawingStyle,
 )
+from python.framework.types.served_model import ServedModel
 
 # Every field of a served model is served, a default included, so each model's serialization
 # schema marks every field required — a client generating its types from it gets no optional field
@@ -71,7 +72,7 @@ class LineStyle(IntEnum):
     SPARSE_DOTTED = 4
 
 
-class PriceFormat(BaseModel):
+class PriceFormat(ServedModel):
     """
     The scale's number format.
 
@@ -88,7 +89,7 @@ class PriceFormat(BaseModel):
     min_move: Optional[float] = Field(default=None, gt=0)
 
 
-class ValueRange(BaseModel):
+class ValueRange(ServedModel):
     """
     A fixed scale, such as RSI's 0 to 100.
 
@@ -116,7 +117,7 @@ class ValueRange(BaseModel):
         return self
 
 
-class PlotOptions(BaseModel):
+class PlotOptions(ServedModel):
     """
     A plot's drawing options, those that carry over to the chart library.
 
@@ -139,7 +140,7 @@ class PlotOptions(BaseModel):
     base_value: Optional[float] = None
 
 
-class Plot(BaseModel):
+class Plot(ServedModel):
     """
     One output drawn as one series.
 
@@ -168,7 +169,7 @@ class Plot(BaseModel):
         return f'{PLOT_REF_PREFIX}{self.id}'
 
 
-class PriceLine(BaseModel):
+class PriceLine(ServedModel):
     """
     A horizontal reference line, such as RSI's 30 and 70.
 
@@ -195,7 +196,7 @@ class PriceLine(BaseModel):
         return f'{PRICE_LINE_REF_PREFIX}{_short_decimal(self.price)}'
 
 
-class FilledArea(BaseModel):
+class FilledArea(ServedModel):
     """
     A filled area between two plots or between two price lines — never one of each, as Pine and
     the Charting Library refuse the mix too.
@@ -212,7 +213,7 @@ class FilledArea(BaseModel):
                                        emphasis=DrawingEmphasis.QUIET)
 
 
-class IndicatorSeriesShape(BaseModel):
+class IndicatorSeriesShape(ServedModel):
     """
     What a declared series and a served one share: its legend, its scale, its plots, its reference
     lines and its filled areas.

@@ -10,8 +10,10 @@ from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from python.framework.types.served_model import ServedModel
 
-class MascotPicture(BaseModel):
+
+class MascotPicture(ServedModel):
     """
     One picture, as the mascot set's index describes it.
 
@@ -87,7 +89,7 @@ class MascotPictureIndex(BaseModel):
     traced: List[TracedMark] = []
 
 
-class PictureListResponse(BaseModel):
+class PictureListResponse(ServedModel):
     """
     The pictures the server can serve: the Finiex marks, and what an account may name.
 

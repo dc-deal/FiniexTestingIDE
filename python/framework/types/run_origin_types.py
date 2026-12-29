@@ -19,7 +19,9 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from python.framework.types.served_model import ServedModel
 
 
 class RunChannel(StrEnum):
@@ -42,7 +44,7 @@ OPERATOR_PRINCIPAL = 'operator'
 CONSOLE_CLIENT = 'console'
 
 
-class RunOrigin(BaseModel):
+class RunOrigin(ServedModel):
     """
     Who or what started a run, for whom, and where (#551).
 
@@ -73,7 +75,7 @@ class RunOrigin(BaseModel):
     book_closed_externally: List[str] = []
 
 
-class RepositoryState(BaseModel):
+class RepositoryState(ServedModel):
     """
     One repository's contribution to a run's code (#551).
 
@@ -142,7 +144,7 @@ class ComponentRole(StrEnum):
     WORKER = 'worker'
 
 
-class ComponentIdentity(BaseModel):
+class ComponentIdentity(ServedModel):
     """
     One component the run resolved — a decision logic or a worker instance (#551).
 
@@ -169,7 +171,7 @@ class ComponentIdentity(BaseModel):
     package_digest: Optional[str] = None
 
 
-class CodeIdentity(BaseModel):
+class CodeIdentity(ServedModel):
     """
     Which code a run ran, captured at its START (#551).
 
@@ -236,7 +238,7 @@ def repository_labels(repositories: Iterable[str]) -> Dict[str, str]:
     return labels
 
 
-class RepositoryStand(BaseModel):
+class RepositoryStand(ServedModel):
     """
     One repository's code as a session started on it, the way a ledger row keeps it (#559).
 
@@ -260,7 +262,7 @@ class RepositoryStand(BaseModel):
     recent_commits: Optional[List[str]] = None
 
 
-class CodeStand(BaseModel):
+class CodeStand(ServedModel):
     """
     Which code a session started on, per repository: the ledger's `code_stand` (#559).
 
