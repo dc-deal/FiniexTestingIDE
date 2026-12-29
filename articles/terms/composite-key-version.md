@@ -5,6 +5,7 @@ title: composite key version
 audience:
 - algo
 - code
+- consumer
 field_key: composite_key_version
 ---
 

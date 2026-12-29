@@ -6,9 +6,12 @@ qualifier: '`slippage`, `slippage_pct`'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   How far a fill landed from the price it is measured against, signed so that a positive figure is a
   cost.
+served_document: order-history
+served_heading: 'What one row carries'
 ---
 
 What it is measured against is named beside it (`slippage_measured_against` on an order-history row,

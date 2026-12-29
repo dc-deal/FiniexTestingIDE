@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 80
+API_CONTRACT_VERSION = 81
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,8 +36,8 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'GET /api/v1/fields (new, open): one row per served key with its label, a sentence for a tooltip, '
-    'the document and heading that explain it, an example, the labels of its values, what null '
-    'means and its glossary term. It starts with a run\'s origin, its data windows, the settings of '
-    'a twin pairing and its figures per currency; no field that was served before moved',
+    'GET /api/v1/docs/terms (new, on the docs grant): the glossary terms a reader of these answers '
+    'meets, each with one sentence and the document and heading that explain it; ?q= narrows them',
+    'GET /api/v1/docs/terms/{term_id} (new): one of them, by the id that glossary_term in '
+    'GET /api/v1/fields holds; 404 term_not_found for any other id',
 ]

@@ -6,8 +6,11 @@ qualifier: '`active_limit_orders`, `active_stop_orders` on the pending-orders re
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The orders still resting when a run unit's data ended.
+served_document: pending-orders
+served_heading: 'The orders still resting at the end'
 ---
 
 In a backtest the same orders are recorded as *expired* in that same step, so the lists say what was

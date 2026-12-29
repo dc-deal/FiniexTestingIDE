@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from python.api.field_catalog.field_catalog import covered_fields, hint_of
+from python.api.field_catalog.field_catalog import FIELD_ENTRIES, covered_fields, hint_of
 from python.framework.docs_articles.doc_article_loader import read_article, read_articles
 from python.framework.exceptions.doc_article_errors import DocArticleError
 
@@ -52,6 +52,12 @@ class TestTheHeader:
         ('article_kind: term\ntitle: tick\naudience: [algo]\nshort_text: >-\n  A thing.',
          'article_kind: document\ntitle: tick\naudience: [algo]\nfield_key: error_count',
          'belong to a term'),
+        ('audience: [algo]', 'audience: [consumer]', 'is served'),
+        ('audience: [algo]', 'audience: [consumer]\nserved_document: errors', 'is served'),
+        ('audience: [algo]', 'audience: [algo]\nserved_heading: Errors', 'for a `consumer`'),
+        ('audience: [algo]\nshort_text: >-\n  A thing.',
+         'audience: [consumer]\nfield_key: error_count\nserved_document: errors\n'
+         'served_heading: Errors', 'the field brings them'),
         ('---\nid', 'id', 'no header'),
         ('title: tick', 'title: tick\ncode: python/bar.py#L12', 'module.py::Symbol'),
         ('title: tick', 'title: tick\ncode: Bar', 'module.py::Symbol'),
@@ -101,6 +107,16 @@ class TestTheSet:
         assert term.header.qualifier == '`error_count`'
         assert term.header.field_key == 'error_count'
         assert term.text == 'More.'
+
+    def test_a_served_term_that_names_a_field_is_explained_where_the_field_is(
+            self, project, add_term):
+        path = self._name_a_field(add_term('error-count', 'error count'), 'error_count')
+        path.write_text(path.read_text(encoding='utf-8').replace('[algo]', '[consumer]'),
+                        encoding='utf-8')
+        term, _ = read_articles(project / 'articles')
+        entry = next(entry for entry in FIELD_ENTRIES if entry.field_key == 'error_count')
+        assert term.header.served_document == entry.document
+        assert term.header.served_heading == entry.heading
 
     def test_a_field_nobody_described(self, project, add_term):
         path = self._name_a_field(add_term('error-count', 'error count'), 'eror_count')

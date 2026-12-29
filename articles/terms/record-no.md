@@ -6,9 +6,12 @@ qualifier: on every record of a unit's recorded-streams window
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   A record's position in its unit's stream, counted from 1 over the sealed trading days in order and
   then the running file.
+served_document: recorded-streams
+served_heading: 'The window'
 ---
 
 It identifies the record in every answer — two state frames may share an instant — keeps its value

@@ -6,9 +6,12 @@ qualifier: '`pressure_level`'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   How close the machine's memory is to the limit that binds it: `ok`, `warn` from one threshold,
   `critical` from the next.
+served_document: server
+served_heading: '`/machine-resources` — how full the machine is'
 ---
 
 Memory alone is graded — a busy processor is the machine doing its work, while memory that runs out

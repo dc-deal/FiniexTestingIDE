@@ -20,6 +20,19 @@ is [execution stats](/api/v1/docs/execution-stats).
 Every run writes this section, whichever kind it is: a backtest answers one row per scenario, a
 live session one row for the session. See [run kinds](/api/v1/docs/run-kinds).
 
+## What a strategy is made of
+
+A **strategy** is one decision logic with its workers and all their parameters. Its code is called the
+**algo**, whether it came with the framework or a user wrote it.
+
+A **worker** computes named values as ticks arrive: an indicator from bars and ticks, such as an RSI,
+or a signal from external data collected beforehand. A strategy can use one worker twice, with two
+periods for instance, so each use is a **worker instance** with a name and parameters of its own;
+`worker_name` below is that name and `worker_type` the worker behind it.
+
+The **decision logic** reads the workers' values and decides: buy, sell or stay flat, and which orders
+to ask for. A strategy has exactly one.
+
 ## Two lists
 
 `units` is one row per unit. `worker_totals` is one row per distinct worker name, its timings

@@ -21,6 +21,9 @@ sees. A word someone has reached for that is not the one we use points to the on
 clock* — see *canonical clock*). A term that qualifies is added in the same change that starts using
 it, as an article of its own — see [Documentation Articles](documentation_articles_guide.md).
 
+The terms a reader of the API meets are served one by one as well, at `/api/v1/docs/terms`: their
+first sentence and the bracket behind the name, without the text that follows here.
+
 Not here: how things work. The [Introduction](introduction_to_the_ide.md) shows how the kinds of run
 fit together; the linked documents explain the rest.
 
@@ -109,10 +112,11 @@ gains reaches no algo until a mask declares it (#653). Not a pandas boolean mask
 [Algo Masks](user_guides/algo_masks.md).
 
 **algo pass** (`algo_passes` in the scenario details and the worker-decision report) — One
-computation of the algo on a tick: in a backtest once per *data slice* with an unclipped tick, on
-its last tick (#460). Not a tick: a sweep through the book is one algo pass over several ticks, and
-`ticks_processed` still counts the ticks. A figure per pass divides by algo passes. See *ghost pass*
-and [The Loop Core](architecture/loop_core_architecture.md#the-backtests-timeline-460).
+computation of the algo; in a backtest it computes once for all the ticks that arrived in one
+millisecond. There that is once per *data slice* with an unclipped tick, on its last tick (#460).
+Not a tick: a sweep through the book is one algo pass over several ticks, and `ticks_processed`
+still counts the ticks. A figure per pass divides by algo passes. See *ghost pass* and
+[The Loop Core](architecture/loop_core_architecture.md#the-backtests-timeline-460).
 
 **alive stamp** (`FiniexTickCollector.<symbol>`) — The value an MT5 `TickCollector` writes every
 second into a global variable of its terminal: the computer's UTC time. The terminal's keepalive
@@ -200,9 +204,9 @@ entries (`unbooked_fill`). Not a *reconciliation*, which runs during a session; 
 once, before the first order. See
 [When the Venue's Account and the Bot's Book Disagree](autotrader/venue_account_divergence.md).
 
-**broker** (`broker_type`) — Our configuration entry for one venue and product in
-`market_config.json` (`kraken_spot`, `mt5`). Not the same as the venue. The broker whose ticks a
-unit read is its *data broker*. See [Broker Config](broker_config_guide.md).
+**broker** (`broker_type`) — One venue and product as this project names it, such as `kraken_spot`
+or `mt5`. Our configuration entry in `market_config.json`. Not the same as the venue. The broker
+whose ticks a unit read is its *data broker*. See [Broker Config](broker_config_guide.md).
 
 **broker configuration** (`broker_config_id`) — The symbol specifications and fee structure a run
 trades with, assembled at its start: for a dynamic broker (`kraken_spot`) the runtime cache's specs
@@ -212,10 +216,10 @@ digests its symbol specifications and fee structure; every run, a session and a 
 freezes the content in the run-config store and names it as `broker_config_id` in its broker
 section. See [Data Storage Layout](architecture/data_storage_layout.md).
 
-**broker ref** (`broker_ref`) — The venue's handle for an order — a txid at Kraken, a ticket at MT5
-— under one name above the adapter. Known once the venue has answered; an amend that replaces it is
-recorded as `modified` with the old handle in `previous_broker_ref`. Not the *client order id*,
-which is ours.
+**broker ref** (`broker_ref`) — The venue's own handle for an order, such as a transaction id at
+Kraken or a ticket at MT5. One name for all of them above the *adapter*. Known once the venue has
+answered; an amend that replaces it is recorded as `modified` with the old handle in
+`previous_broker_ref`. Not the *client order id*, which is ours.
 
 **broker truth** (`broker_truth` lines of the order-event stream) — What the venue reported when a
 live session asked it: its open orders, its balances and, on a margin account, its positions,
@@ -257,10 +261,10 @@ then the scenario. For an AutoTrader profile: `app_config.autotrader` defaults u
 The workspace copy of a shipped file is a configuration layer too, but the file's reader lays it
 before the cascade starts; no cascade step does. See [Config Cascade](config_cascade_guide.md).
 
-**catalog production** — One run of the fixture catalog's `produce` for one entry: the runs it made
-and whether they carried every property the entry asserts. The newest one that passed is the entry's
-*current fixture*. Not a *production* profile, which trades real money. See
-[Fixture Catalog](architecture/fixture_catalog.md).
+**catalog production** — One production of a fixture: the runs it made, and whether they carried
+every property the fixture promises. What the fixture catalog's `produce` does for one entry. The
+newest one that passed is the entry's *current fixture*. Not a *production* profile, which trades
+real money. See [Fixture Catalog](architecture/fixture_catalog.md).
 
 **certificate run** (`run_purpose: certificate`) — A release-gate run whose record becomes a release
 certificate, such as a stage of an *acceptance study*. Never produced again and never deleted. Not
@@ -304,9 +308,10 @@ session's with the previous session's. See
 [Deployment Ledger](user_guides/deployment_ledger_guide.md#a-code-change-draws-one-row-per-repository-and-one-dated-warning).
 
 **collected since** (`collected_since` on a symbol's coverage) — The instant our own collection
-takes over from a venue's published history for that symbol: the *seam*, as the bar files record it.
-A bar opening before it was rendered from the venue's record, not ours; `null` where the symbol's
-bars hold no external history before collected data. See [Market data](consumer/market-data.md).
+takes over from a venue's published history for that symbol. That is the *seam*, as the bar files
+record it. A bar opening before it was rendered from the venue's record, not ours; `null` where the
+symbol's bars hold no external history before collected data. See
+[Market data](consumer/market-data.md).
 
 **combination** — One point of a sweep's parameter grid, run as one ordinary backtest. See
 [Parameter Optimization](architecture/parameter_optimization_system.md).
@@ -325,13 +330,13 @@ one backtest run are folded this way. See
 [Reading the Results Ledger](user_guides/results_ledger_guide.md); how a live bot's composite
 changes with its configuration, in [Changing a Live Bot](user_guides/changing_a_live_bot_guide.md).
 
-**composite definition** (`configs/composite_definition.json`; `composite_definition_id` on a run's
-header) — Which settings must agree before two accounts' results add up to one *composite*, one
-section per kind of document: a backtest's scenario and a session's profile. Each setting is
-`defining` (part of the *composite key*), `neutral` (not part of it), or `excluding` (the account is
-left out while it is switched on); a few settings are the floor, which always splits and which no
-definition can loosen. A run *freezes* the definition it starts under and its header names the copy,
-so editing the file changes the next run and never a recorded one. See
+**composite definition** (`composite_definition_id` on a run's header) — Which settings must agree
+before two accounts' results add up to one *composite*, one section per kind of document: a
+backtest's scenario and a session's profile. Kept in `configs/composite_definition.json`. Each
+setting is `defining` (part of the *composite key*), `neutral` (not part of it), or `excluding` (the
+account is left out while it is switched on); a few settings are the floor, which always splits and
+which no definition can loosen. A run *freezes* the definition it starts under and its header names
+the copy, so editing the file changes the next run and never a recorded one. See
 [The run header](consumer/run-header.md).
 
 **composite key** — The fingerprint of everything an account's results must share with another's
@@ -400,9 +405,9 @@ simply a *deployment*. `sources.<id>.continuous` in `sentiment_config.json`: a s
 runs around the clock. See
 [Scenario Generator](generator/generator_block_splitting_architecture.md).
 
-**CORE / type string** — How a configuration names a worker or a decision logic: `CORE/<name>`
-resolves against the framework's registry, anything else is a file path. The former `USER/`
-namespace no longer exists. See [Worker Naming](user_guides/worker_naming_doc.md).
+**CORE / type string** — How a configuration names a worker or a decision logic: `CORE/<name>` for
+one shipped with the framework, a file path for any other. The former `USER/` namespace no longer
+exists. See [Worker Naming](user_guides/worker_naming_doc.md).
 
 **cost_min** (on a symbol's specification) — The smallest order VALUE a venue accepts, in the quote
 currency — Kraken's `costmin`; `0.0` where the venue declares none. A second minimum beside
@@ -421,9 +426,10 @@ it, so a deploy into a new code tree finds them again. Unset, it is the working 
 operating system's home directory (`~`), where the list of what runs on the machine lives. See
 [Data Storage Layout](architecture/data_storage_layout.md).
 
-**data origin** (`data_origin_class`, `data_origin_classes`) — Which kind of source produced an
-archived file: `production`, `development`, `unknown` or `external`, with its *evidence grade* —
-stamped at import as `origin_class`, carried into every run's consumption record, and served as
+**data origin** (`data_origin_class`, `data_origin_classes`) — Whose recording archived data is:
+`production` or `development` for a collector of our own, `external` for a venue's published
+history, `unknown` where nobody has said. Its *evidence grade* says how well that is known. Stamped
+at import as `origin_class`, carried into every run's consumption record, and served as
 `data_origin_class` on a gap and `data_origin_classes` on what a run read. Not the *broker*, and not
 whether a signal was real or generated: that is the signal row's `data_nature`. See
 [Data Provenance](architecture/data_provenance.md).
@@ -455,8 +461,8 @@ holds the running day. A backtest writes none. See
 **decision basis** — The fresh / stale / blind counts of the inputs a decision was made on. See
 [Signal Data Source](data_pipeline/signal_data_source.md).
 
-**decision logic** — The one class that turns worker outputs into decisions. See
-[Quickstart](user_guides/quickstart_guide.md).
+**decision logic** — The part of a strategy that turns the values of its workers into decisions. One
+class per strategy. See [Quickstart](user_guides/quickstart_guide.md).
 
 **decisions stopped** — What a *session's stop* says once it began: no tick reaches the decision
 logic any more. Not "no new orders": a hook can still send one during the wait for the orders on
@@ -506,7 +512,8 @@ built from: a glossary term or a whole document. The file under `docs/` is its r
 edited. Not a news article, which a signal's producer read and scored. See
 [Documentation Articles](documentation_articles_guide.md).
 
-**drawdown** — Never alone: three readings carry the word, each against its own reference. The
+**drawdown** — How far an account fell below an earlier, higher value; the word is never used
+without saying which value that is. Three readings carry it, each against its own reference. The
 *account drawdown* is the fall of the account's equity curve below its running peak, the peak raised
 by every tick — `account_max_drawdown` and `account_max_dd_pct` on a portfolio unit, the *drawdown
 periods*, and `account_drawdown_pct` on a state frame. The *safety drawdown* is the circuit
@@ -524,10 +531,10 @@ excursion (MAE/MFE), which describes one position, and not a continuous losing s
 books call an individual drawdown. Where a document says "the decline", it means a depth — the
 amount — not a period. See [Portfolio](consumer/portfolio.md).
 
-**dry run** — An AutoTrader session on a live adapter whose `dry_run` resolves true: real ticks,
-every order validated by the venue and never placed, fills simulated locally. A mock session is not
-called a dry run, although the `dry_run` flag reads true for it too. To be renamed *paper* (#304).
-See [AutoTrader Configuration](autotrader/autotrader_configuration.md).
+**dry run** — An AutoTrader session on a venue's live feed that places no order: the venue validates
+each one, and its fill is simulated. A session on a live adapter whose `dry_run` resolves true. A
+mock session is not called a dry run, although the `dry_run` flag reads true for it too. To be
+renamed *paper* (#304). See [AutoTrader Configuration](autotrader/autotrader_configuration.md).
 
 **durable write** — A file written so that a crash of the MACHINE cannot leave it empty: its bytes
 forced to the disk before it is renamed over its target, and the rename after it. Every write is
@@ -540,18 +547,18 @@ The reasons are the strategy's cancel, the order timeout, the resolution ceiling
 the end of the session or of the backtest's data, or the venue's own cancel or expiry. It stands
 beside *initiator* on the same row or event.
 
-**entry hold** (`entries_held` as a rejection and an end reason; *Entries held* / *Entries lifted*
-alerts) — A session that runs and opens nothing new: it manages and closes its position, and every
-order that would open one is refused at the order path. A start holds its entries when orders of
-another owner rest on the bot's own instrument while the account is declared exclusive; a running
-session holds them while its money record — the order events and the trades — cannot be written
-(`record_unwritable`), until the lines it kept in memory are on the disk; and a start holds them
-when its *boot read* finds a fill of its own the book does not hold, or cannot finish
-(`unbooked_fill`), until an operator lifts it at a start they watch — or, where it holds over market
-buys the start adopted in flight and nothing else, until each has ended with an outcome the venue
-reported. A hold is *lifted* — by its cause measurably gone, or by the operator — and never by time.
-*Hold* here is the verb of withholding: not a *holding*, which is a spot balance, and lifting a hold
-is not a *release* of the software. See
+**entry hold** (`entries_held` as a rejection and an end reason) — A session that runs and opens
+nothing new: it manages and closes its position, and every order that would open one is refused at
+the order path. Its alerts are headed Entries held and Entries lifted. A start holds its entries
+when orders of another owner rest on the bot's own instrument while the account is declared
+exclusive; a running session holds them while its money record — the order events and the trades —
+cannot be written (`record_unwritable`), until the lines it kept in memory are on the disk; and a
+start holds them when its *boot read* finds a fill of its own the book does not hold, or cannot
+finish (`unbooked_fill`), until an operator lifts it at a start they watch — or, where it holds over
+market buys the start adopted in flight and nothing else, until each has ended with an outcome the
+venue reported. A hold is *lifted* — by its cause measurably gone, or by the operator — and never by
+time. *Hold* here is the verb of withholding: not a *holding*, which is a spot balance, and lifting
+a hold is not a *release* of the software. See
 [Capital and Safety](autotrader/autotrader_capital_and_safety.md).
 
 **entry member** — One file a store entry may hold, declared by the store: its path, its shape (a
@@ -570,20 +577,21 @@ and hands it to the *loop core*'s dispatcher — `execute_event_loop` for a back
 name older issues use. Not `asyncio`'s event loop, on which the Kraken tick source reads its
 WebSocket (`_asyncio_loop`). See [The Loop Core](architecture/loop_core_architecture.md).
 
-**event time** (`event_time` on an order-history row and an order event) — When that row's event
-happened, on the run's *canonical clock*: the submission on a `pending` row, the fill on an
-`executed` one, and on every other row the moment the order ended without a fill — refused,
-cancelled, expired, undelivered or unaccounted. On an order event, when that step happened; empty
-only on a line written before the session's first market data — an order adopted at its start, and
-the `session_start` *broker truth* line. A point in time — not the *execution time*, which is a
-duration.
+**event time** (`event_time` on an order-history row and an order event) — When the event a row
+records happened, on the run's own clock. That is the *canonical clock*. On an order-history row it
+is the submission on a `pending` row, the fill on an `executed` one, and on every other row the
+moment the order ended without a fill — refused, cancelled, expired, undelivered or unaccounted. On
+an order event, when that step happened; empty only on a line written before the session's first
+market data — an order adopted at its start, and the `session_start` *broker truth* line. A point in
+time — not the *execution time*, which is a duration.
 
 **evidence grade** (`origin_evidence`; `data_origin_evidence_grades` on a run) — How well an
-archived file's *data origin* is known: `stamped` (its producer wrote its identity into the file),
-`attested` (an *attestation* covers it) or `unknown` (nobody has said anything). Not how good the
-data is. Its `unknown` is not the origin class `unknown`, which means no producer could be named,
-and a grade is not the *evidence runs* of a certificate. A run counts its files without a stamp in
-`unstamped_input_files`. See [Data Provenance](architecture/data_provenance.md).
+archived file's *data origin* is known: `stamped`, its producer wrote its identity into the file;
+`attested`, a dated claim covers it; `unknown`, nobody has said anything. The dated claim is an
+*attestation*. Not how good the data is. Its `unknown` is not the origin class `unknown`, which
+means no producer could be named, and a grade is not the *evidence runs* of a certificate. A run
+counts its files without a stamp in `unstamped_input_files`. See
+[Data Provenance](architecture/data_provenance.md).
 
 **evidence runs** (`evidence_runs` on a study certificate) — The runs a release certificate rests
 on, each with its run id, the commit its code came from and its start. A declared release fails when
@@ -591,10 +599,11 @@ it is generated on another commit than theirs, and its `valid_until` counts from
 start. Not the *evidence grade* of a run's data. See
 [Field Study](tests/live_field_study/field_study_guide.md#certificate).
 
-**execution time** — How long a run or one of its units took on the *wall clock*:
-`execution_time_ms` for a scenario, `execution_time_s` for a whole backtest run. It says nothing
-about how much market time was processed — that is the *tick timespan* — and it is never a point in
-time: when an order's event happened is its *event time*.
+**execution time** — How long a run or one of its units took in real time: `execution_time_ms` for a
+scenario, `execution_time_s` for a whole backtest run. Measured on the machine, like the *wall
+clock*, never in market time. It says nothing about how much market time was processed — that is the
+*tick timespan* — and it is never a point in time: when an order's event happened is its *event
+time*.
 
 **exit level** (`exit_level` on a trade row) — The stop or target a close fired at: the level a
 backtest's position carried, or the one a logic named for its own exit. Empty on every other close.
@@ -634,7 +643,8 @@ Where the venue does is declared on the adapter (`fee_report`). On the portfolio
 to (`fill_fees`) — neither of the two fee totals: swap is not a fill's fee. Not a *source* in the
 signal sense. See [Portfolio](consumer/portfolio.md).
 
-**fees charged · total fees** (`fees_charged`, `total_fees`) — Two fee totals of one run. *Total
+**fees charged · total fees** (`fees_charged`, `total_fees`) — What a run paid in fees, counted two
+ways: on the trades it closed, or on everything it was charged for, open positions included. *Total
 fees* are the fees of the trades it CLOSED — the population every trade row, booking period and
 trade analytic sums. *Fees charged* are everything the run charged, entry and exit fees and swap on
 every position, open ones included. They differ by the fees of what is still open.
@@ -660,7 +670,7 @@ size and time are unchanged and reads every other file again; an index that reco
 in full once. Not the *code identity* of a run, and not an `IDENTITY` column of the ledger.
 
 **filled area** (`filled_areas` on an *indicator series*) — The area between two plots, or between
-two *price lines*, of one series, such as the channel between the upper and lower Bollinger bands.
+two price lines, of one series, such as the channel between the upper and lower Bollinger bands.
 Never between a plot and a price line. See [Indicator series](consumer/indicator-series.md).
 
 **fingerprint** — A hash over content: two equal fingerprints mean equal content. Which content
@@ -727,10 +737,10 @@ so a change that moves a number shows which; what cannot be rebuilt from a sampl
 [Fixture Catalog](architecture/fixture_catalog.md#golden-samples--a-productions-aggregates-frozen).
 
 **host id** (`host_id` on `/health`, `origin_host` on a row) — Which installation an answer or a row
-comes from: an identity minted once per installation and kept in its data home, so it stays across a
-restart, a redeploy and a new address. Neither a machine's name nor its address. `host_name`, beside
-it on `/health`, is a name for people to read, from the installation's configuration, and never a
-key.
+comes from: an identity minted once per installation, so it stays across a restart, an update and a
+new address. It is kept in the installation's *data home*, which a redeploy leaves alone. Neither a
+machine's name nor its address. `host_name`, beside it on `/health`, is a name for people to read,
+from the installation's configuration, and never a key.
 
 **in flight** — A pending order that was sent and not yet acknowledged: in a backtest the latency
 simulator still holds it, in a session the venue has not yet answered. `in_flight_ms` on an order
@@ -758,7 +768,7 @@ from the store's own entries. See [Data Storage Layout](architecture/data_storag
 
 **indicator series** (`indicator_series` in a unit's recorded streams) — One worker's outputs drawn
 on a run's chart the way a chart draws an indicator: one value per closed bar of the worker's
-timeframe, on the candles or in a *pane* of its own, with its scale, its *price lines* and a legend.
+timeframe, on the candles or in a *pane* of its own, with its scale, its price lines and a legend.
 The worker declares it; the run records it. Not the bars the bars route serves, and not a worker's
 output read by a decision. See [Indicator series](consumer/indicator-series.md).
 
@@ -800,12 +810,12 @@ into a fill — the executors, the portfolio and the pending orders; and a *draw
 switchable set of drawings on a run's chart — the framework's, the algo's (its decision logic's own
 drawings) or one worker instance's (#379) — the sense of the viewer's Layers panel.
 
-**limit fill evidence** (`limit_fill_evidence` on a broker row and on `OrderCapabilities`) — What a
-venue counts as proof that a resting limit order filled: `public_trade`, a *public trade* through
-its price (a print below a buy limit, above a sell limit), or `quote`, only the quote crossing it.
-The quote crossing a limit fills it under both. A venue's declaration, which the backtest and a dry
-run fill by; a tick with no traded price is judged on the quote. See
-[Market model](architecture/market_model.md).
+**limit fill evidence** (`limit_fill_evidence` on a broker row) — What a venue counts as proof that
+a resting limit order filled: `public_trade`, a public trade through its price (a print below a buy
+limit, above a sell limit), or `quote`, only the quote crossing it. The trade is a *public trade*,
+and the adapter declares the value on its `OrderCapabilities`. The quote crossing a limit fills it
+under both. A venue's declaration, which the backtest and a dry run fill by; a tick with no traded
+price is judged on the quote. See [Market model](architecture/market_model.md).
 
 **live** — Never used alone for a kind of run. In code identifiers — `LiveTradeExecutor`,
 `ExecutorMode.LIVE`, `live_types/` — it names the live execution stack that every AutoTrader session
@@ -860,9 +870,10 @@ framework's trades and levels, read from the record routes, or an algo's or a wo
 **market clock** — Not a term here: see *canonical clock* for the clock a decision reads, and *tick
 timespan* for the market time a unit processed.
 
-**mock session** — An AutoTrader session with `adapter_type: mock`: it replays its
-`scenario_settings` window from the archive through the whole AutoTrader stack against the
-`MockBrokerAdapter`, places nothing, and is reported like every AutoTrader session. See
+**mock session** — An AutoTrader session that replays archived ticks against a simulated broker: it
+places nothing, and is reported like every AutoTrader session. Its profile declares
+`adapter_type: mock`, and the `scenario_settings` window goes from the archive through the whole
+AutoTrader stack against the `MockBrokerAdapter`. See
 [Mock Adapter](architecture/mock_adapter_guide.md).
 
 **modelled spread** (`modelled_spread_cost`, `modelled_spread_factor`) — The spread a backtest
@@ -872,9 +883,10 @@ crosses that spread. Reported as its own figure beside `spread_cost`, which stay
 against a recorded quote — the two add up. Not *synthetic*, which here means generated data. See
 [Discovery System](discovery_system.md).
 
-**modify · amend** — *Modify* is this project's word for changing a working order's price or size:
-`modify_requested`, `modified`, `modify_rejected`, and `modify` as a lost request. *Amend* is one
-venue's name for the same request and stays inside that venue's adapter.
+**modify · amend** — *Modify* is this project's word for changing a working order's price or size,
+where a venue may say amend: `modify_requested`, `modified`, `modify_rejected`, and `modify` as a
+lost request. *Amend* is one venue's name for the same request and stays inside that venue's
+adapter.
 
 **never confirmed** (`total_never_confirmed`, `never_confirmed_orders` on the pending-orders report)
 — A submission the venue never confirmed: `undelivered` (it confirmed it never received the order)
@@ -912,11 +924,12 @@ severity, `alert_only` a reconciliation mode, and `on_give_up: alert` a connecti
 them sends anything. A symptom is one *alert episode*. See
 [Unattended Operation](autotrader/unattended_operation.md).
 
-**order event · order-event stream** — One step in an order's life — submitted, accepted, triggered,
-a cancel or modification asked for and how it was answered, an answer lost and the asking that
-settled it, the fill or the ending — and the run's file that holds them, `io/order_events.jsonl`:
-written as the steps happen in a live session, with the report in a backtest. The *order history*
-keeps a row for each submission and for each way an order ended; the stream keeps every step. See
+**order event · order-event stream** — One step in an order's life, such as submitted, accepted or
+filled; a run's order-event stream holds every one of them in order. The other steps: triggered, a
+cancel or a modification asked for and how it was answered, an answer lost and the asking that
+settled it, an ending without a fill. The stream is the run's file `io/order_events.jsonl`, written
+as the steps happen in a live session and with the report in a backtest. The *order history* keeps a
+row for each submission and for each way an order ended; the stream keeps every step. See
 [Order-Event Stream](architecture/order_event_stream.md).
 
 **order feature** (`OrderFeature`, `get_required_order_features`, `offered_order_features`) — What
@@ -1007,11 +1020,12 @@ See [Pending Orders](architecture/pending_order_architecture.md).
 
 **pending-order counters** (`total_submitted`, `total_accepted`, `total_rejected`,
 `total_never_confirmed`, `total_expired` on the pending-orders report) — How a unit's submissions
-left their *in-flight* phase, derived from its order-event stream: per submission, the first word
-from the venue — it took the order, refused it, never confirmed it, or the data's end met it on its
-way. The four add up to `total_submitted`. An order a previous session sent is *adopted*, not
-submitted, and is not counted. Not a fill count: an accepted limit order may still rest, expire or
-be cancelled. See [Pending orders](consumer/pending-orders.md).
+were answered, counted by the venue's first word on each: it took the order, refused it, never
+confirmed it, or the data's end met it on its way. That first word ends the order's *in flight*
+phase; the counts are derived from the unit's order-event stream. The four add up to
+`total_submitted`. An order a previous session sent is *adopted*, not submitted, and is not counted.
+Not a fill count: an accepted limit order may still rest, expire or be cancelled. See
+[Pending orders](consumer/pending-orders.md).
 
 **plane** — Never used alone. *Strategy plane* and *valuation plane*: which price a site reads on a
 venue with a spread — the traded price for bars and decisions, the mid for equity and risk (see
@@ -1072,8 +1086,8 @@ thirty-day run, every binding measure judged over at least 25 compared days; `re
 before it, with no floor of days and measure 2 described rather than judged. Not the reading of a
 file.
 
-**real-money session** — A live-adapter session with `dry_run` false: its orders are placed at the
-venue and move the account.
+**real-money session** — An AutoTrader session whose orders are placed at the venue and move the
+account. A live-adapter session with `dry_run` false.
 
 **reconciliation** — Two comparisons share the word, told apart by where they stand. A live
 session's *venue reconciliation* compares its own books with what its venue reports, cycle by cycle;
@@ -1091,19 +1105,20 @@ written into the record.
 
 **recorded stream** (`stream_kind`, `stream_name` on a unit's recorded-streams timeline) — A stream
 a run records over time for one of its units — a session, or one scenario of a backtest — and serves
-by time window: its *state frames* and its *indicator series*; algo events and a strategy's tables
-are to join. Not the run list's *stream files*, which names files, and not the producer's *stream
-state*. See [recorded streams](consumer/recorded-streams.md).
+by time window, such as its state frames or its *indicator series*. Algo events and a strategy's
+tables are to join. Not the run list's *stream files*, which names files, and not the producer's
+*stream state*. See [recorded streams](consumer/recorded-streams.md).
 
 **recording** (`recording` wherever a unit's state frames are served) — Whether a unit is still
-recording its *state frames*, as the route judges it when it answers — never a yes or no: `current`
-when the latest frame is younger than three of its cadences, `stopped` when it is older and not the
-last one (the session hangs or its process died; the activity list tells which), `ended` when the
-latest frame is the one written at the unit's end. Null before the end of a session replaying
-recorded data and of a backtest's scenario, whose frames come at replay speed. The run list carries
-the same verdict on every row that records state frames, and a unit's recorded-streams timeline
-beside its streams. Not the staleness contract's `stale`, which judges the session's INPUTS and
-travels inside the frame. See [state frames](consumer/state-frames.md).
+recording its state frames, as the route judges it when it answers: `current`, `stopped` or `ended`.
+Never a yes or no: `current` when the latest *state frame* is younger than three of its cadences,
+`stopped` when it is older and not the last one (the session hangs or its process died; the activity
+list tells which), `ended` when the latest frame is the one written at the unit's end. Null before
+the end of a session replaying recorded data and of a backtest's scenario, whose frames come at
+replay speed. The run list carries the same verdict on every row that records state frames, and a
+unit's recorded-streams timeline beside its streams. Not the staleness contract's `stale`, which
+judges the session's INPUTS and travels inside the frame. See
+[state frames](consumer/state-frames.md).
 
 **refused at the first tick** (`refused_at_first_tick`) — A live-adapter session that stopped at its
 first tick because its *warmup history* could not be completed there: the venue had not yet
@@ -1114,21 +1129,22 @@ an order. Not a start refused before the loop — by the cold start or the Field
 that one is graded by what it logged, and its operator alert reads STARTUP REFUSED. See
 [Warmup History](architecture/warmup_history.md).
 
-**rendered configuration** (`rendered_config_id`) — What a run RAN with, as opposed to the file it
-was GIVEN: for an AutoTrader session the profile with the `app_config.autotrader` layer merged in,
-every parameter's schema default filled, and the broker's `market_config.json` entry; for a backtest
-the same per scenario — the strategy with every default filled, the blocks the scenario ran with,
-the broker's entry and the market rules of its market type — with every sweep combination rendering
-its own. A strategy component given as a file is named the way the configuration names it, never by
-the absolute path a machine resolved. Frozen in the run-config store at the run's start and named by
-its header. A record of what ran, not a schema — a later algo version may drop a parameter and the
-document stays true. See [Data Storage Layout](architecture/data_storage_layout.md).
+**rendered configuration** (`rendered_config_id`) — What a run ran with, as opposed to the file it
+was given: its configuration with every default filled in and the application's own settings merged
+under it. For an AutoTrader session that is the profile with the `app_config.autotrader` layer
+merged in, every parameter's schema default filled, and the broker's `market_config.json` entry; for
+a backtest the same per scenario — the strategy with every default filled, the blocks the scenario
+ran with, the broker's entry and the market rules of its market type — with every sweep combination
+rendering its own. A strategy component given as a file is named the way the configuration names it,
+never by the absolute path a machine resolved. Frozen in the run-config store at the run's start and
+named by its header. A record of what ran, not a schema — a later algo version may drop a parameter
+and the document stays true. See [Data Storage Layout](architecture/data_storage_layout.md).
 
-**rendered configuration layers** (`rendered_config_layers_id`) — Which *configuration layer* set
-each value of a run's *rendered configuration*: a document of the rendered document's shape with a
-layer at each value, naming the rendered document it describes. Frozen beside it at the run's start
-and named by the header. Not part of the rendered configuration or of its id — which layer set a
-value is no setting. See
+**rendered configuration layers** (`rendered_config_layers_id`) — Which source set each value of a
+run's *rendered configuration*, such as a default, the scenario set, one scenario or the profile. A
+document of the rendered document's shape with a *configuration layer* at each value, naming the
+rendered document it describes. Frozen beside it at the run's start and named by the header. Not
+part of the rendered configuration or of its id — which layer set a value is no setting. See
 [Which layer set each value](config_cascade_guide.md#which-layer-set-each-value).
 
 **replay** — Feeding archived data through a pipeline in recorded order: a backtest replays its
@@ -1161,8 +1177,9 @@ worker crashed on the job — so the answer says nothing about the order, which 
 price: a resting limit, a resting stop. See
 [Pending Orders](architecture/pending_order_architecture.md).
 
-**run** — One execution with one run id and one `header.json`: a backtest, or one AutoTrader
-session. See [Batch Data Flow](architecture/batch_data_flow.md).
+**run** — One execution with an id of its own: a backtest, or one AutoTrader session. Its record
+begins with its `header.json`, which holds the id. See
+[Batch Data Flow](architecture/batch_data_flow.md).
 
 **run entry census** — The test suite that makes real runs and holds what they wrote to the run
 store's *entry members*, in both directions: no file without a member, and no member that no run
@@ -1189,8 +1206,9 @@ session in the AutoTrader. The unit name is the scenario's `scenario_name`, or t
 three field names. See [API Server](architecture/api_server_architecture.md).
 
 **scenario · scenario set** — A scenario is one symbol over one market window with its merged
-configuration (`scenario_name` in the file). A scenario set is the file holding a `global` block and
-the scenarios (`scenario_set_name`). See [Process Execution](process_execution_guide.md).
+configuration; a scenario set is the file that declares one or more of them for a backtest. The file
+holds a `global` block and the scenarios (`scenario_set_name`, and `scenario_name` for each). See
+[Process Execution](process_execution_guide.md).
 
 **seal** (of a trading day) — The close of a booking period at its trading day's boundary: stamped
 with the boundary instant, whichever event noticed it, and read as the account stood before that
@@ -1281,13 +1299,21 @@ producer's envelope with the stamp of its receipt. A *broker-truth snapshot* is 
 venue returned: its open orders and positions. The *config snapshot* names the configuration file a
 run started from.
 
-**state frame** (`io/state_frames.jsonl`, `state_frames` in a profile; per scenario in a backtest
-that switches it on) — What a run held and decided at one moment: its account, its open positions
-and resting orders, every worker output and its decision. Written on a cadence of the canonical
-clock, when a bar closes, when the decision sends an order, and once at the end (#579). A session's
-are the live side of a comparison with a backtest, which unlike the backtest cannot be run again;
-its latest frame is served with its age while it runs (#611, see *recording*). Not the dashboard's
-*frame*, which is built only while a display runs and keeps only the latest. See
+**stale · blind** (a run's market data or signal) — An input that was too old when a decision used
+it is stale; one that held no value at all yet is blind. Too old means past the run's staleness
+threshold. Counted beside `fresh` over the ticks a unit processed, these are its *decision basis*.
+Only a signal can be blind; market data is stale or not (`market_stale` on a state frame). Not the
+`stale_orders` and `stale_positions` of a *reconciliation*, which the session and the venue both
+hold and describe differently.
+
+**state frame** (`frame` on the state-frame route, `state_frames` in a unit's recorded streams) —
+What a run held and decided at one moment: its account, its open positions and resting orders, every
+worker output and its decision. Kept in `io/state_frames.jsonl`; a session's profile sets it up
+under `state_frames`, and a backtest that switches it on writes one file per scenario. Written on a
+cadence of the canonical clock, when a bar closes, when the decision sends an order, and once at the
+end (#579). A session's are the live side of a comparison with a backtest, which unlike the backtest
+cannot be run again; its latest frame is served with its age while it runs (#611, see *recording*).
+Not the dashboard's *frame*, which is built only while a display runs and keeps only the latest. See
 [Live Telemetry](architecture/live_telemetry_architecture.md#the-recorded-state-frame--not-this-stream).
 
 **stop** — Never used alone where its meanings could meet. A *stop order* rests until the price
@@ -1309,10 +1335,10 @@ which a stop order activates. A triggered stop fills at the market, not at its t
 distance the price moved through it is real cost; a stop-limit becomes a limit at its limit price.
 The `triggered` order event records the moment, in a backtest only: a live venue does not report it.
 
-**stop trigger basis** (`stop_trigger_basis` on a broker row and on `OrderCapabilities`) — Which
-price a venue watches to fire a stop: `last`, its last traded price, or `bid_ask`, the quote. A
-venue's declaration, which the backtest and a dry run fire by; a tick with no traded price is judged
-on the quote. Not the *stop trigger*, the price itself. See
+**stop trigger basis** (`stop_trigger_basis` on a broker row) — Which price a venue watches to fire
+a stop: `last`, its last traded price, or `bid_ask`, the quote. The adapter declares it on its
+`OrderCapabilities`. A venue's declaration, which the backtest and a dry run fire by; a tick with no
+traded price is judged on the quote. Not the *stop trigger*, the price itself. See
 [Market model](architecture/market_model.md).
 
 **store** — One registered place where persistent bytes live, of exactly one kind: *record*,
@@ -1373,10 +1399,10 @@ recorded on every run header. See [Introduction](introduction_to_the_ide.md#the-
 
 **time basis** — What a bar's time stamp marks: the open of its period.
 
-**total final equity** (`total_final_equity`) — The closing equities of several *accounts* added up,
-beside `total_initial_balance`: a total no single account held. On a run with one account it equals
-that account's `final_equity`. The results ledger carries it per run and currency, so a sweep can
-rank by its combinations' end equity.
+**total final equity** (`total_final_equity`) — The closing equities of several accounts added up,
+beside `total_initial_balance`: a total no single *account* held. On a run with one account it
+equals that account's `final_equity`. The results ledger carries it per run and currency, so a sweep
+can rank by its combinations' end equity.
 
 **trade** — One close of a position, as the trade history records it: a full close books one, each
 partial close one more, so a trade is not its position. Its key is the unit, the position and the
@@ -1391,10 +1417,11 @@ venue stamp, a timer's due instant. No pipeline orders the loop's timeline by it
 the order history's *event time*, which is a row's instant on the *canonical clock*. See *ts_init*.
 
 **ts_event** (on an order event) — When the venue says a step happened, on the venue's own clock, as
-ISO-8601 — unlike the loop event's epoch milliseconds. Live only, and only where the venue's answer
-gives a time: today a fill in full, at the time the venue closed the order (#461). Null in a
-backtest, a mock session and a dry run. Kept beside the step's time on the *canonical clock* and our
-receipt (`ts_init`), never in place of either. See [Order events](consumer/order-events.md).
+ISO-8601. The loop event's field of the same name is in epoch milliseconds. Live only, and only
+where the venue's answer gives a time: today a fill in full, at the time the venue closed the order
+(#461). Null in a backtest, a mock session and a dry run. Kept beside the step's time on the
+*canonical clock* and our receipt (`ts_init`), never in place of either. See
+[Order events](consumer/order-events.md).
 
 **ts_init** (on a loop event) — The receipt stamp of an event, in UTC epoch milliseconds: when this
 process received or made it — live, the wall clock as a tick's message was parsed or an answer
@@ -1404,18 +1431,19 @@ data, unlike the order event's, and an archived tick's is the recording collecto
 order the loop's timeline by it — a backtest by the receipt it recorded (#460), a session by its own
 receipt (#461). See *ts_event*.
 
-**ts_init** (on an order event) — When this process saw the step, on the *wall clock*. Live only;
-empty in a backtest, which has to come out the same every time it runs. Kept beside the step's own
-time on the *canonical clock*, never in its place.
+**ts_init** (on an order event) — When this process saw the step, on the machine's clock. That is
+the *wall clock*. Live only; empty in a backtest, which has to come out the same every time it runs.
+Kept beside the step's own time on the *canonical clock*, never in its place.
 
 **twin pairing** (`deployment.tested_by` in an AutoTrader profile) — A deployment naming the
-backtest that tested its strategy, and the start's check of it: the named scenario set is loaded and
-rendered, and its strategy part of the *composite key* held against the session's — *same*,
-*different*, *not checked* or *not declared*. The value is a scenario set's path, the recipe, not a
-run; after a sweep it names the confirmation backtest of the chosen combination, never the sweep.
-`_by` here names a means, as in `detected_by`, not an actor as in `attested_by`. It informs and
-never refuses a start. The run header records the result as `twin_pairing`, written once at the
-start. See [AutoTrader Configuration](autotrader/autotrader_configuration.md).
+backtest that tested its strategy, and the check at every start whether that backtest runs the
+strategy the session runs. The named scenario set is loaded and rendered, and its strategy part of
+the *composite key* held against the session's — *same*, *different*, *not checked* or *not
+declared*. The value is a scenario set's path, the recipe, not a run; after a sweep it names the
+confirmation backtest of the chosen combination, never the sweep. `_by` here names a means, as in
+`detected_by`, not an actor as in `attested_by`. It informs and never refuses a start. The run
+header records the result as `twin_pairing`, written once at the start. See
+[AutoTrader Configuration](autotrader/autotrader_configuration.md).
 
 **unaccounted** (an order status and an order event) — We stopped asking about an order and do not
 know how it ended: its answer was lost and the venue was asked until the resolution ran out, or the
@@ -1494,14 +1522,14 @@ warning count*. See [Warnings & Errors](architecture/warnings_errors_tiers.md).
 trade that realised exactly nothing is neither, so it counts toward `total_trades` and toward no
 side: `win_rate` is winners over all trades, and `avg_loss` divides by the losers alone.
 
-**worker** — A class, one per file, that computes named outputs every tick: an INDICATOR from bars
-and ticks, a SIGNAL from pre-collected external data. See
-[Worker Naming](user_guides/worker_naming_doc.md).
+**worker** — The part of a strategy that computes named values as ticks arrive: an indicator from
+bars and ticks, or a signal from pre-collected external data. A class, one per file; its two types
+are INDICATOR and SIGNAL. See [Worker Naming](user_guides/worker_naming_doc.md).
 
-**worker instance** — One named use of a worker in a strategy: `worker_instances` maps the instance
-name (`rsi_fast`) to its type string (`CORE/rsi`), and the instance's parameters sit under
-`workers.<instance name>`. One strategy may use the same worker type twice under two names. See
-[Worker Naming](user_guides/worker_naming_doc.md).
+**worker instance** — One named use of a worker in a strategy, with parameters of its own.
+`worker_instances` maps the instance name (`rsi_fast`) to its type string (`CORE/rsi`), and the
+instance's parameters sit under `workers.<instance name>`. One strategy may use the same worker type
+twice under two names. See [Worker Naming](user_guides/worker_naming_doc.md).
 
 **worker/decision tracking** (`worker_decision_tracked`; the switch is
 `performance_tracking.worker_decision_tracking`) — Whether a run unit timed its workers and counted

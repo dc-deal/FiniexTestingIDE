@@ -40,7 +40,7 @@ that is not safelisted, so they are published deliberately.
 | 400 | `invalid_limit` | `limit` is outside the route's range — refused, never clamped |
 | 400 | `invalid_period` | an indicator period is outside its range |
 | 400 | `invalid_range` | `from` is not earlier than `to` |
-| 400 | `empty_query` | a documentation search was asked for with nothing to search for |
+| 400 | `empty_query` | a documentation or glossary search was asked for with nothing to search for |
 | 400 | `query_too_long` | a documentation search is longer than the cap |
 | 401 | `unauthenticated` | no token, or one this server does not know — carries `WWW-Authenticate: Bearer` |
 | 403 | `forbidden` | the token holds no grant for this surface or this name |
@@ -66,6 +66,7 @@ that is not safelisted, so they are published deliberately.
 | 409 | `sweep_objective_unrankable` | the sweep recorded a figure to rank by that cannot order its combinations — not a number, or one a run can leave undefined — so they cannot be ranked |
 | 404 | `config_file_not_found` | the configuration directory lists no configuration of that name; it takes the whole `configuration_name`, never a file name alone |
 | 404 | `document_not_found` | no document goes by that name — `/api/v1/docs` lists them |
+| 404 | `term_not_found` | no served glossary term has that id — `/api/v1/docs/terms` lists them |
 | 404 | `picture_not_found` | the server carries no picture by that id — `/api/v1/pictures` lists them |
 | 404 | `route_not_found` | this server has no such path — not a missing run or symbol |
 | 405 | `method_not_allowed` | the path exists and does not take this method; `Allow` names the ones it does |

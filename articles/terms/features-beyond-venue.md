@@ -5,6 +5,7 @@ title: features beyond venue
 audience:
 - algo
 - code
+- consumer
 field_key: features_beyond_venue
 ---
 

@@ -5,9 +5,12 @@ title: CORE / type string
 audience:
 - algo
 - code
+- consumer
 short_text: >-
-  How a configuration names a worker or a decision logic: `CORE/<name>` resolves against the
-  framework's registry, anything else is a file path.
+  How a configuration names a worker or a decision logic: `CORE/<name>` for one shipped with the
+  framework, a file path for any other.
+served_document: run-header
+served_heading: 'Code — which code ran'
 ---
 
 The former `USER/` namespace no longer exists. See

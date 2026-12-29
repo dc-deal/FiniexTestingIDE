@@ -26,7 +26,8 @@ articles/documents/glossary.md ─┘        (the text around the terms)
 A test compares every built page with its articles, so a page edited by hand, or an article or a
 field's first sentence changed without a build, turns the suite red and names the command.
 
-To find the entry first, ask for it — by part of the word, or by the class or function it is about:
+To find the entry first, ask for it — by words that all stand in the term or its qualifier, or by the
+class or function it is about:
 
 ```bash
 python python/cli/docs_build_cli.py find-term drawdown
@@ -61,9 +62,10 @@ Configured as `trading_model`, read at runtime as `spot_mode`. See
 | `article_kind` | `term` — one glossary entry, under `articles/terms/` · `document` — a whole page, under `articles/documents/` at the path it has under `docs/` |
 | `title` | The term, or the page's heading. Two terms explained together are joined: `undefined · unmeasured` |
 | `qualifier` | Optional, for a term: what stands in brackets behind it — its name in the code, or which of several meanings this entry is. Left out with `field_key`, which stands there itself |
-| `audience` | Who it is written for, one or more: `algo` writes an algorithm · `consumer` calls the API from outside · `code` develops this project |
+| `audience` | Who it is written for, one or more: `algo` writes an algorithm · `consumer` calls the API from outside · `code` develops this project. A term for a `consumer` is served, see [below](#a-term-the-api-serves) |
 | `short_text` | For a term: its first sentence. It is shown alone where there is room for one sentence, so it has to be true and complete without the rest. Left out with `field_key` |
 | `field_key` | For a term that is the word for one served field, in place of `short_text`: the field's key |
+| `served_document`, `served_heading` | Only for a term with the audience `consumer`: the document under `docs/consumer/`, by its name without `.md`, that explains it, and the heading there. Left out with `field_key`, whose field brings them |
 | `code` | Optional, for a term: the one class or function it is about, as `python/…/module.py::Symbol`. Left out where a term is about several, or none |
 
 The first sentence stands in the header and the rest below it; the page joins the two. A term needs
@@ -91,6 +93,39 @@ The text below goes on where that sentence ends: the values, what the word is ke
 to read on. The field has to be described in the field catalog and name the term back as its
 `glossary_term`. A term that means more than its field keeps its own `short_text`, and the test names
 it with the reason: `origin` covers every activity on the machine, the field only a run.
+
+### A term the API serves
+
+A term with the audience `consumer` is answered by `GET /api/v1/docs/terms`, so a screen can explain
+its own label. Of the entry only the `qualifier` and the first sentence leave this repository, and
+their reader has nothing else at hand:
+
+```markdown
+---
+id: pane
+article_kind: term
+title: pane
+qualifier: '`pane` on an *indicator series*'
+audience:
+- algo
+- code
+- consumer
+short_text: >-
+  One stacked area of a run's chart with its own scale: `price`, the candles' pane, or one under it
+  named for the series drawn there.
+served_document: indicator-series
+served_heading: 'What the fields hold'
+---
+```
+
+- Both do without a path, a class, a constant or an issue number. What only a developer needs goes
+  below the header.
+- A word in italics there is a promise that it can be looked up, so it is a served term itself.
+- The heading exists in the document and explains the word. Where no served document does, the
+  explanation is written there first.
+
+A term is served when a reader of the answers meets it: a field, a label, a word the served documents
+use. A term a label names is served, or `test_served_terms.py` lists it with the reason.
 
 **Two entries for one word** each need a `qualifier`: `seq` *on a loop event* and `seq` *on an order
 event*. Without one the build refuses the second.

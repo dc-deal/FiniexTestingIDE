@@ -33,6 +33,20 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 81 — 2026-12-29 (#665)
+
+A word a screen shows can be explained where it stands: the glossary terms a reader of these answers
+meets are served, one sentence each.
+
+- [Documentation](/api/v1/docs/docs): **`GET /api/v1/docs/terms`** (new, on the `docs` grant) — one row
+  per term: `term_id`, `term_names`, `qualifier`, `definition`, and the `document` and `heading` that
+  explain it. `?q=` narrows the list to the terms that hold every word of it.
+- [Documentation](/api/v1/docs/docs): **`GET /api/v1/docs/terms/{term_id}`** (new) — one of them. The id
+  is what `glossary_term` in [fields](/api/v1/docs/fields) holds, and every id named there is served.
+- [Errors](/api/v1/docs/errors): **`term_not_found`** (new, 404) — no served term has that id.
+
+Two routes added; no field that was served before moved.
+
 ## Version 80 — 2026-12-29 (#582)
 
 The words for a field are served, so a screen no longer coins its own.
@@ -117,34 +131,13 @@ declaration, is now null where several files of its name declare different purpo
 
 One field added on three sections, one row key replaced, three fields removed, one route replaced.
 
-## Version 76 — 2026-12-28 (#579)
-
-A backtest's scenario is a unit with recorded streams of its own: its state frames and its workers'
-indicator series are served over time by the two routes that serve a session's.
-
-- [Recorded streams](/api/v1/docs/recorded-streams): **the timeline and the window** (a broadened
-  meaning) — `unit_name` is a scenario's name on a backtest, as `data_windows` on the run list gives
-  it. Same shapes, same paging, same keys. A scenario records only where its configuration switches
-  the recording on; off is the default, so most backtests have none.
-- **`recording`** on such a timeline — `ended` once the scenario's last frame is written, null before.
-- **`streams_not_recorded`** (a broadened meaning) — the unit asked for recorded none. While a
-  backtest runs, a scenario whose turn has not come answers so too.
-
-**Corrected, for sessions as well.** A worker that draws on two timeframes writes each bar when it
-closes, so a longer bar follows shorter ones that opened after it. The window's pages could skip such
-a bar, and the timeline's `last_record_time` and the window's resolved `to` named the last bar written
-instead of the newest. Every bar is now met once, and both times are the newest bar's.
-
-The latest-frame route, and `stream_files` and `recording` on the run list, stay a session's.
-
-No field or route added or removed; two meanings broadened.
-
-## Versions 75 and earlier
+## Versions 76 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 76** — 2026-12-28 (#579): A backtest's scenario is a unit with recorded streams of its own, so the timeline and the window of [recorded streams](/api/v1/docs/recorded-streams) take a scenario's name as `unit_name` (a broadened meaning), with `recording` and `streams_not_recorded` answering for it too; a worker that draws on two timeframes no longer loses a bar at a page's edge, in sessions as well.
 - **Version 75** — 2026-12-24 (#674): A run records which configuration layer set each value it ran with — a model's default, a shipped file, the operator's own copy, a scenario set, a scenario, a profile, or what the start worked out itself — in a frozen document named by `rendered_config_layers_id` (new, nullable) on the [run header](/api/v1/docs/run-header); its content is not served yet.
 - **Version 74** — 2026-12-20 (#678): The server carries the Finiex marks, and an account can name one of them as its profile picture — `GET /api/v1/pictures` and `GET /api/v1/pictures/file?picture_id=<id>` (new, open; `404 picture_not_found`) and `profile_picture` on `/caller` (new, nullable), all on [server](/api/v1/docs/server).
 - **Version 73** — 2026-12-14 (#674): A backtest can be given a stress variant, a small file that names a scenario set as its base and lays a stress test over every scenario of it, and such a run's configuration is the variant and its base together — `config` (a broadened meaning: the base stands under `base_scenario_set_content`) on [config](/api/v1/docs/config), `config_id` (a broadened meaning) there, on the [run header](/api/v1/docs/run-header) and on [runs](/api/v1/docs/runs).

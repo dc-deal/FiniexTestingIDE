@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import List, Optional, Self
+from typing import List, Optional, Self, Tuple
 
 from pydantic import field_validator, model_validator
 
@@ -57,6 +57,10 @@ class DocArticleHeader(StrictConfigModel):
             articles are read together
         field_key: The served field a term is the word for, by its key. Its docstring holds the
             term's first sentence; None where the term is no single field
+        served_document: The served document that explains a term to a consumer, by its served name;
+            None on a term the API does not serve. With `field_key` it is the one of the field's
+            entry, set when the articles are read together
+        served_heading: The heading in it, under the same rules
         code: The one class or function a term is about, as `path::Symbol`; None where it is about
             several or none
     """
@@ -67,6 +71,8 @@ class DocArticleHeader(StrictConfigModel):
     audience: List[DocAudience]
     short_text: Optional[str] = None
     field_key: Optional[str] = None
+    served_document: Optional[str] = None
+    served_heading: Optional[str] = None
     code: Optional[str] = None
 
     @field_validator('id')
@@ -137,6 +143,24 @@ class DocArticleHeader(StrictConfigModel):
                              'not to a document')
         return self
 
+    @model_validator(mode='after')
+    def _a_served_term_says_where_it_is_explained(self) -> Self:
+        """
+        Hold a term served to a consumer to a place it is explained at, and any other article to none.
+
+        Returns:
+            The header itself
+        """
+        needs_a_place = (self.article_kind is DocArticleKind.TERM
+                         and DocAudience.CONSUMER in self.audience and not self.field_key)
+        if needs_a_place and not (self.served_document and self.served_heading):
+            raise ValueError('a term for a `consumer` is served: name the document that explains it '
+                             'in `served_document`, and the heading in `served_heading`')
+        if not needs_a_place and (self.served_document or self.served_heading):
+            raise ValueError('`served_document` and `served_heading` belong to a term for a '
+                             '`consumer`; with `field_key` the field brings them')
+        return self
+
     def get_term_names(self) -> List[str]:
         """
         The single terms the title names.
@@ -145,6 +169,17 @@ class DocArticleHeader(StrictConfigModel):
             One name per term, in the title's order
         """
         return self.title.split(' · ')
+
+    def get_lookup_key(self) -> Tuple[str, str, str]:
+        """
+        Where a term stands in the glossary: by its first name, then the names beside it, then the
+        qualifier.
+
+        Returns:
+            The sort key
+        """
+        first, *further = self.get_term_names()
+        return first.casefold(), ' '.join(further).casefold(), (self.qualifier or '').casefold()
 
 
 @dataclass(frozen=True)

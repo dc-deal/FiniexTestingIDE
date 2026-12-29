@@ -5,8 +5,11 @@ title: account
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   One run unit's own balance.
+served_document: run-kinds
+served_heading: 'A unit is one account'
 ---
 
 A backtest has one per scenario, each started from its own capital; an AutoTrader session has one. A

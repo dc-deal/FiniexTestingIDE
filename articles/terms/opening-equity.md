@@ -5,6 +5,7 @@ title: opening equity
 audience:
 - algo
 - code
+- consumer
 field_key: opening_equity
 ---
 

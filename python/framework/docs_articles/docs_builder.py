@@ -10,7 +10,7 @@ place.
 import os
 import re
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 from python.framework.docs_articles.doc_article_loader import (
     ARTICLES_ROOT,
@@ -78,21 +78,7 @@ def _render_terms(terms: List[DocArticle], target: Path) -> str:
         The entries, separated by blank lines
     """
     return '\n\n'.join(_relink(render_term(term), term.path, target)
-                       for term in sorted(terms, key=_lookup_order))
-
-
-def _lookup_order(term: DocArticle) -> Tuple[str, str, str]:
-    """
-    Where a term stands: by its first name, then the names beside it, then the qualifier.
-
-    Args:
-        term: The term's article
-
-    Returns:
-        The sort key
-    """
-    first, *further = term.header.get_term_names()
-    return first.casefold(), ' '.join(further).casefold(), (term.header.qualifier or '').casefold()
+                       for term in sorted(terms, key=lambda term: term.header.get_lookup_key()))
 
 
 def render_term(term: DocArticle) -> str:

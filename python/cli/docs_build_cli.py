@@ -26,7 +26,7 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest='command', required=True)
     subparsers.add_parser('build', help='Write every document that is built from articles')
     find = subparsers.add_parser('find-term', help='Print the glossary entries that fit')
-    find.add_argument('text', nargs='?', help='Part of the term or of its qualifier')
+    find.add_argument('text', nargs='?', help='Words that all stand in the term or its qualifier')
     find.add_argument('--audience', type=DocAudience, choices=list(DocAudience),
                       help='Only entries written for this reader')
     find.add_argument('--code', help='Only the entry that names this class or function')

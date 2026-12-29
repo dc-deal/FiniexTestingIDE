@@ -5,7 +5,8 @@ Reads the documentation articles (#665) — the header, the text, and the rules 
 a source inside the tree it builds would be found twice by everything that reads that tree.
 
 A term that is the word for one served field names the field and holds no first sentence of its own:
-the field's docstring has it, and it is set here, so every reader of the articles finds it filled.
+the field's docstring has it, and it is set here, so every reader of the articles finds it filled. Where
+such a term is served, the place that explains it is the one the field's entry names.
 
 The header is refused wherever YAML would quietly read something else than what is written: a key
 given twice keeps only the last one, and a ` #` outside quotes cuts the value off at that point.
@@ -19,12 +20,13 @@ from typing import Any, Dict, List, Tuple
 import yaml
 from pydantic import ValidationError
 
-from python.api.field_catalog.field_catalog import covered_fields, hint_of
+from python.api.field_catalog.field_catalog import FIELD_ENTRIES, covered_fields, hint_of
 from python.framework.exceptions.doc_article_errors import DocArticleError
 from python.framework.types.doc_article_types import (
     DocArticle,
     DocArticleHeader,
     DocArticleKind,
+    DocAudience,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -140,9 +142,11 @@ def _with_the_sentences_of_their_fields(articles: List[DocArticle]) -> List[DocA
         articles: Every article, as written
 
     Returns:
-        The same articles, each term with its first sentence and qualifier
+        The same articles, each term with its first sentence, its qualifier and, where it is
+        served, the place that explains it
     """
     fields = covered_fields()
+    entries = {entry.field_key: entry for entry in FIELD_ENTRIES}
     completed: List[DocArticle] = []
     for article in articles:
         field_key = article.header.field_key
@@ -150,9 +154,12 @@ def _with_the_sentences_of_their_fields(articles: List[DocArticle]) -> List[DocA
             if field_key not in fields:
                 raise DocArticleError(
                     f"{article.path}: the field catalog describes no served field '{field_key}'")
-            header = article.header.model_copy(update={
-                'short_text': hint_of(fields[field_key][0]), 'qualifier': f'`{field_key}`'})
-            article = replace(article, header=header)
+            from_the_field = {
+                'short_text': hint_of(fields[field_key][0]), 'qualifier': f'`{field_key}`'}
+            if DocAudience.CONSUMER in article.header.audience:
+                from_the_field['served_document'] = entries[field_key].document
+                from_the_field['served_heading'] = entries[field_key].heading
+            article = replace(article, header=article.header.model_copy(update=from_the_field))
         completed.append(article)
     return completed
 

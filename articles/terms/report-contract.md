@@ -5,6 +5,7 @@ title: report contract
 audience:
 - algo
 - code
+- consumer
 field_key: report_contract
 ---
 

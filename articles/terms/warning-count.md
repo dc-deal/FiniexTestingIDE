@@ -5,6 +5,7 @@ title: warning count
 audience:
 - algo
 - code
+- consumer
 field_key: warning_count
 ---
 

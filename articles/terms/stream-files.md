@@ -6,10 +6,13 @@ qualifier: '`stream_files` on the run list'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The files a run keeps beside its report artifacts and that the API serves while it runs — such as
   the order-event stream, which a live session writes as it runs and a backtest with its report, or
   a session's state frames.
+served_document: runs
+served_heading: '`stream_files` — the run''s streams'
 ---
 
 A backtest's state frames and indicator series are not among them: the list names one file per run,

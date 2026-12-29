@@ -5,10 +5,13 @@ title: composite key
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The fingerprint of everything an account's results must share with another's before the two add up
   to one *composite*, in four parts recorded apart — strategy, conditions, account, run axes — so
   two runs can be compared on everything but one part.
+served_document: run-header
+served_heading: 'Twin pairing — the backtest a session was held against'
 ---
 
 It is made from the account's rendered configuration under the *composite definition*; a setting the

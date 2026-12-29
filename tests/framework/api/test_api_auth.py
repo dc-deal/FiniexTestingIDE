@@ -50,6 +50,7 @@ _REQUIRED_ROUTES = (
     ('/api/v1/brokers/{broker}/symbols', 'get'),
     ('/api/v1/brokers/{broker}/symbols/{symbol}/bars', 'get'),
     ('/api/v1/deployments/{deployment_id}', 'get'),
+    ('/api/v1/docs/terms/{term_id}', 'get'),
     ('/api/v1/docs/{name}', 'get'),
     ('/api/v1/reports/runs/{run_id}/trade-history', 'get'),
     ('/api/v1/sweeps/{sweep_id}', 'get'),
@@ -332,6 +333,13 @@ class TestACollectionRouteIsGatedToo:
             directory.return_value.list_configs.return_value = listing
             response = client.get('/api/v1/directory', headers=_headers('t-dir'))
         assert response.status_code == 200
+
+    def test_the_glossary_terms_are_reached_with_a_docs_grant_and_no_other(self):
+        """The field catalog that names the terms is open; the terms are not."""
+        client = _client(_token(token='t-docs', grants=['docs:*'], note='viewer'),
+                         _token(token='t-rep', grants=['reports:*'], note='analyst'))
+        assert client.get('/api/v1/docs/terms', headers=_headers('t-docs')).status_code == 200
+        assert client.get('/api/v1/docs/terms', headers=_headers('t-rep')).status_code == 403
 
     def test_a_symbol_list_is_refused_without_a_bars_grant(self):
         # The mirror image, so the floor is shown to cut both ways rather than to be one

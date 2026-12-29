@@ -6,9 +6,12 @@ qualifier: '`parent_id`, `parent_kind` on a run'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The sweep or the deployment a run belongs to: `parent_id` names it, `parent_kind` says which of the
   two it is.
+served_document: run-kinds
+served_heading: '`parent_id` and `parent_kind`'
 ---
 
 A *combination* names its sweep, a session of a continuous bot its deployment, and a run that stands

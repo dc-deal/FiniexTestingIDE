@@ -5,6 +5,7 @@ title: end reason
 audience:
 - algo
 - code
+- consumer
 field_key: end_reason
 ---
 

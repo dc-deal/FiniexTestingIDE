@@ -129,6 +129,9 @@ QUERY_TOO_LONG = ApiErrorKind(
     400, 'query_too_long',
     "'q' must be at most {maximum} characters, got {length} — a search is a few words, and a "
     'longer one is scored against every section for nothing')
+TERM_NOT_FOUND = ApiErrorKind(
+    404, 'term_not_found',
+    "No glossary term '{term_id}' on this server. GET /api/v1/docs/terms lists the ones it serves")
 
 # --- Pictures: the Finiex marks the server carries --------------------------------------------
 
@@ -181,7 +184,7 @@ API_ERRORS: Tuple[ApiErrorKind, ...] = (
     INVALID_PERIOD, INVALID_RANGE, MARKET_TYPE_NOT_CONFIGURED,
     DEPLOYMENT_NOT_FOUND, SWEEP_NOT_FOUND, SWEEP_OBJECTIVE_UNRANKABLE,
     CONFIG_FILE_NOT_FOUND,
-    DOCUMENT_NOT_FOUND, EMPTY_QUERY, QUERY_TOO_LONG,
+    DOCUMENT_NOT_FOUND, EMPTY_QUERY, QUERY_TOO_LONG, TERM_NOT_FOUND,
     PICTURE_NOT_FOUND,
     ACTIVITY_REGISTRY_UNREADABLE,
     STORE_INDEX_BUSY,

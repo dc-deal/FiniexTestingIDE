@@ -6,9 +6,12 @@ qualifier: '`broker_truth` lines of the order-event stream'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   What the venue reported when a live session asked it: its open orders, its balances and, on a
   margin account, its positions, written beside the session's own steps on the same counter.
+served_document: order-events
+served_heading: 'What the venue said — `broker_truth`'
 ---
 
 `read_reason` says when — `session_start`, `session_end`, or `reconcile` when the reconciliation

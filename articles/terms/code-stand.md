@@ -6,9 +6,12 @@ qualifier: '`code_stand` on a session''s ledger row, `code_stands` on a deployme
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   Which code a session started on, per repository: the commit, any uncommitted changes on it, the
   commit's message and the commits before it.
+served_document: deployments
+served_heading: 'Which code the sessions started on'
 ---
 
 The ledger's short form of the run header's code identity. Two sessions stand on the same code when

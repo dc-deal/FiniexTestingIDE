@@ -28,6 +28,7 @@ def check(tmp_path: Path) -> Callable[[str], DocumentationChecks]:
                  '    def stop(self):\n        pass\n',
         'docs/guide.md': '# Guide\n\n## The `run` — twice\n\n## Notes\n\n## Notes\n',
         'docs/consumer/errors.md': '# Errors\n\n## Codes\n',
+        'articles/terms/bar.md': 'Many ticks.\n',
     }
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +55,7 @@ class TestLinks:
     @pytest.mark.parametrize('address', [
         'guide.md', '../docs/guide.md#notes', 'guide.md#notes-1', 'guide.md#the-run--twice', '#here',
         'consumer', '../python/framework/engine.py', '/api/v1/docs', '/api/v1/docs/errors#codes',
+        '/api/v1/docs/terms', '/api/v1/docs/terms/bar',
         'https://example.com/gone', 'mailto:someone@example.com',
     ])
     def test_a_good_link_passes(self, check, address):
@@ -120,7 +122,8 @@ class TestRepositoryPaths:
             'docs/page.md:1 — `python/gone.py` does not exist']
 
     @pytest.mark.parametrize('route, faults', [
-        ('errors', 0), ('errors#codes', 0), ('search?q=x', 0), ('{name}', 0), ('gone', 1)])
+        ('errors', 0), ('errors#codes', 0), ('search?q=x', 0), ('{name}', 0), ('gone', 1),
+        ('terms', 0), ('terms?q=x', 0), ('terms/bar', 0), ('terms/{term_id}', 0), ('terms/gone', 1)])
     def test_a_served_route_names_a_document(self, check, route, faults):
         page = check(f'Read `GET /api/v1/docs/{route}`.')
         assert len(page.served_documents_that_do_not_exist()) == faults

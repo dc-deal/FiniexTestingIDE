@@ -27,6 +27,9 @@ clock* — see *canonical clock*). A term that qualifies is added in the same ch
 starts using it, as an article of its own — see
 [Documentation Articles](../../docs/documentation_articles_guide.md).
 
+The terms a reader of the API meets are served one by one as well, at `/api/v1/docs/terms`: their first
+sentence and the bracket behind the name, without the text that follows here.
+
 Not here: how things work. The [Introduction](../../docs/introduction_to_the_ide.md) shows how the
 kinds of run fit together; the linked documents explain the rest.
 

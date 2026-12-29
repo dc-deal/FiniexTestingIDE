@@ -5,6 +5,7 @@ title: configuration name
 audience:
 - algo
 - code
+- consumer
 field_key: configuration_name
 ---
 

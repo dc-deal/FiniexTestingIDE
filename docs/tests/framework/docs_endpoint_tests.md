@@ -17,9 +17,10 @@ reads the generated schema, which is the only enumeration carrying each route's 
 route added tomorrow is covered the moment it exists — and the document it names must be a file
 on disk.
 
-**`/docs/{name}` matches `/docs/search`.** Declared in the wrong order, a search answers
-"no document called search". That is a 404, it looks like a missing document, and nothing about it
-says the routing is wrong. One request pins the order.
+**`/docs/{name}` matches `/docs/search` and `/docs/terms`.** Declared in the wrong order, a search
+answers "no document called search". That is a 404, it looks like a missing document, and nothing
+about it says the routing is wrong. One request each pins the order, and no document may take one of
+the two names.
 
 **The search must index nothing the document route would refuse**, or a hit names a document that
 cannot be fetched. Both directions are checked, and every hit's line number is checked against the
@@ -39,6 +40,7 @@ silently lost on exactly the requests a consumer uses to read headers cheaply.
 | `TestTheSearchIndexesOnlyWhatIsServed` | every hit is fetchable · its line exists in that document · the indexed names are the served names |
 | `TestTheLinkHeaderPointsSomewhereReal` | present and well-formed · the target answers 200 · survives `HEAD` · absent on an unrouted request |
 | `TestTheDeclaredKeysDescribeTheRows` | the document list keys on `name` and the names are unique · a search hit needs its line as well as its document and heading |
+| `TestTheGlossaryTerms` | the list keys on `term_id` and is not empty · a query narrows it, and one without a match is an empty list · one term by its id · a term written for another reader answers like an unknown one |
 | `TestTheRefusals` | empty and blank `q` · an overlong `q` · a `limit` outside its range · an unknown name · a name that tries to leave the served set |
 | `TestTheAnswersMatchTheirModels` | both answers parse as their models · an unknown word comes back in `terms_not_matched` · `passages_searched` is stated · a row names the routes it describes |
 

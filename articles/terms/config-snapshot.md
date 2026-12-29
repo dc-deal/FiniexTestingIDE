@@ -5,8 +5,11 @@ title: config snapshot
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The FILE NAME of the configuration a run started from, recorded in its header (`config_snapshot`).
+served_document: runs
+served_heading: 'What the run was'
 ---
 
 The *configuration name* says which file it was. The full strategy configuration a ledger row

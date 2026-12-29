@@ -6,8 +6,11 @@ qualifier: '`worker_decision_tracked`; the switch is `performance_tracking.worke
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   Whether a run unit timed its workers and counted its decisions.
+served_document: worker-decision
+served_heading: '`worker_decision_tracked` is the field to branch on'
 ---
 
 Off by default in a backtest, because the tracker sits on the hot path. Untracked, those counters

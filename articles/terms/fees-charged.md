@@ -6,8 +6,12 @@ qualifier: '`fees_charged`, `total_fees`'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
-  Two fee totals of one run.
+  What a run paid in fees, counted two ways: on the trades it closed, or on everything it was
+  charged for, open positions included.
+served_document: portfolio
+served_heading: 'Two fee totals, and they answer different questions'
 ---
 
 *Total fees* are the fees of the trades it CLOSED — the population every trade row, booking period

@@ -6,9 +6,12 @@ qualifier: '`base_scenario_set`, `variant_kind`'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   A configuration file that names a scenario set as its base and changes only the sections its kind
   allows; everything else is read from the base.
+served_document: config
+served_heading: 'A stress variant is served with its base'
 ---
 
 A *sweep* spec is one kind and changes `strategy_config`; a **stress variant** lays a

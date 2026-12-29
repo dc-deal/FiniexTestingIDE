@@ -160,7 +160,7 @@ realistic grant there — the model degrades to surface level by design.
 | `bars` | `bars_router` | `bars:kraken_spot`, `bars:mt5` |
 | `deployments` | `deployments_router` | `deployments:*`, `deployments:deploy_20260918_091413_a1b2c3d4` |
 | `directory` | `directory_router` | `directory:*`, `directory:configs/scenario_sets/my_set.json` — it names the operator's own configuration files, folders included |
-| `docs` | `docs_router` | `docs:*` — the documents are one set, and a grant per document would name files rather than data |
+| `docs` | `docs_router` | `docs:*` — the documents and the glossary terms that point into them are one set, and a grant per document would name files rather than data |
 | `machine` | `machine_router` | `machine:*` — the machine's load and what runs on it; neither route has a path parameter |
 | `reports` | `reports_router` | `reports:*` |
 | `sweeps` | `sweeps_router` | `sweeps:*` |
@@ -459,7 +459,8 @@ serves them ([`consumer/fields.md`](../consumer/fields.md)). To bring a model in
    place of a sentence, and a change here needs a build of the glossary
    ([Documentation Articles](../documentation_articles_guide.md#the-header)).
 2. Declare one `FieldEntry` per new key in the module of its block, and add the model to
-   `COVERED_MODELS`. A key that already has an entry needs none. A key that holds the same fact as
+   `COVERED_MODELS`. A `glossary_term` it names is one the API serves
+   ([Documentation Articles](../documentation_articles_guide.md#a-term-the-api-serves)). A key that already has an entry needs none. A key that holds the same fact as
    another one, as `origin_channel` repeats `channel` and `group` repeats `run_type`, names it in
    `same_as` and takes its label. The envelope of a list gets no rows; it is named in
    `UNCOVERED_MODELS` with the reason. Where only single fields of a model get a row, name the model

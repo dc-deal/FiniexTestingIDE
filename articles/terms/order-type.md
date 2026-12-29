@@ -5,6 +5,7 @@ title: order type
 audience:
 - algo
 - code
+- consumer
 field_key: order_type
 ---
 

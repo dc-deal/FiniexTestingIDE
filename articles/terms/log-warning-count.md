@@ -5,6 +5,7 @@ title: log warning count
 audience:
 - algo
 - code
+- consumer
 field_key: log_warning_count
 ---
 

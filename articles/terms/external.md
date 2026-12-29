@@ -6,9 +6,12 @@ qualifier: '`data_origin_class: external`'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   Data no instance of ours recorded: a venue's published history, brought in by a converter that
   stamps its own identity.
+served_document: gaps
+served_heading: 'Whose silence it is'
 ---
 
 A backtest reads it only where `admitted_origin_classes` admits it, and it is never admissible for a

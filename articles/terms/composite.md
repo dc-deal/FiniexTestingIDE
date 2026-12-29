@@ -5,8 +5,11 @@ title: composite
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   Several separate accounts read as one result.
+served_document: run-header
+served_heading: 'What the header holds'
 ---
 
 What happened in them adds up and the ratios are recomputed from the added parts; a reading of one

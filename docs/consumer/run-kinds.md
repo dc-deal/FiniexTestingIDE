@@ -35,6 +35,20 @@ rehearsal with real money; see [deployments](/api/v1/docs/deployments).
 Both are null on a run recorded before these fields existed. See
 [nulls](/api/v1/docs/nulls) for what to render then.
 
+## The kinds of run by name
+
+These are the words the documents and a screen use for the fields above.
+
+| The word | What it is |
+|---|---|
+| backtest | a run of the simulation pipeline: archived ticks, simulated fills, one or more scenarios |
+| AutoTrader session | one start of a bot's profile, with one unit; the next three are its kinds |
+| mock session | a session that replays archived ticks against a simulated broker. It goes through the same code as a session at a venue and places nothing |
+| dry run | a session on the venue's live feed that places nothing: the venue validates each order, and its fill is simulated |
+| real-money session | a session whose orders are placed at the venue and move the account |
+
+A backtest and a mock session have the same two values on the two axes; `group` tells them apart.
+
 ## `run_purpose` says what the run is FOR
 
 The two axes say what a run did; `run_purpose` says why it was started.

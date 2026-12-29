@@ -1,14 +1,19 @@
 """
-Documentation API router (#524, #568) — the documents this server carries, and a search over them.
+Documentation API router (#524, #568, #665) — the documents this server carries, a search over them,
+and the glossary terms they use.
 
 A consumer of this API cannot read this repository. Until these routes existed, every question
 about what a field means was answered by hand, in prose, by somebody who could — and the answer
 already existed, written down, in a file the asker had no way to open.
 
-Three routes, and their ORDER in this file is load-bearing: `/docs/search` is declared before
-`/docs/{name}`, because the parameterised route matches the literal one and would quietly answer
+The ORDER of the routes in this file is load-bearing: `/docs/search` and `/docs/terms` are declared
+before `/docs/{name}`, because the parameterised route matches a literal one and would quietly answer
 with a document called "search". A test pins the order rather than a comment, since the failure
 is silent and a reordering looks harmless.
+
+The terms stand behind the `docs` grant like the documents they point into, although the field
+catalog, which names them, is open: a row is only half an answer to a reader who may not open the
+document it names.
 
 `/docs/{name}` is this API's only route that does not answer with JSON: a document is markdown and
 is served as markdown, because turning prose into a JSON string would only make a consumer undo it.
@@ -18,6 +23,8 @@ the application root rather than under `/api/v1`, and it is switched off as soon
 configured. These routes are content, carry no interactivity, and are always on.
 """
 
+from typing import Optional
+
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
@@ -26,9 +33,11 @@ from python.api.api_error_catalog import (
     EMPTY_QUERY,
     INVALID_LIMIT,
     QUERY_TOO_LONG,
+    TERM_NOT_FOUND,
     api_error,
 )
 from python.api.api_route_documents import describes, routes_by_document
+from python.framework.docs_articles.doc_article_index import doc_article_index
 from python.framework.docs_search.docs_corpus import DOCS_ROOT
 from python.framework.docs_search.docs_search_index import docs_search_index
 from python.framework.types.api.docs_types import (
@@ -36,7 +45,10 @@ from python.framework.types.api.docs_types import (
     DocRow,
     DocSearchHit,
     DocSearchResponse,
+    GlossaryTermListResponse,
+    GlossaryTermRow,
 )
+from python.framework.types.doc_article_types import DocArticle, DocAudience
 
 router = APIRouter()
 
@@ -89,11 +101,7 @@ def search_documents(
     Returns:
         The best passages, each naming its document, its heading and the line it starts at
     """
-    query = q.strip()
-    if not query:
-        raise api_error(EMPTY_QUERY)
-    if len(query) > MAX_QUERY_CHARS:
-        raise api_error(QUERY_TOO_LONG, maximum=MAX_QUERY_CHARS, length=len(query))
+    query = _checked_query(q)
     if limit < 1 or limit > MAX_DOC_HITS:
         raise api_error(INVALID_LIMIT, maximum=MAX_DOC_HITS, limit=limit)
 
@@ -108,6 +116,48 @@ def search_documents(
               for score, passage in ranked],
         terms_not_matched=unmatched,
     )
+
+
+@router.get('/docs/terms', response_model=GlossaryTermListResponse,
+            openapi_extra=describes('docs'))
+def list_terms(
+    q: Optional[str] = Query(None, description='Words that all stand in the term, its qualifier or '
+                                               'its definition; without it, every term'),
+) -> GlossaryTermListResponse:
+    """
+    The glossary terms a reader of these answers meets, each explained in one sentence.
+
+    Every word of `q` has to fit, unlike in the search over the documents: a definition is one
+    sentence, so a word it does not hold is no weaker match but none.
+
+    Args:
+        q: The words looked for
+
+    Returns:
+        The terms, those named by the query first
+    """
+    words = None if q is None else _checked_query(q)
+    terms = doc_article_index().find_terms(text=words, audience=DocAudience.CONSUMER,
+                                           in_first_sentence=True)
+    return GlossaryTermListResponse(terms=[_term_row(term) for term in terms])
+
+
+@router.get('/docs/terms/{term_id}', response_model=GlossaryTermRow,
+            openapi_extra=describes('docs'))
+def get_term(term_id: str) -> GlossaryTermRow:
+    """
+    One glossary term.
+
+    Args:
+        term_id: The term's id, as the list and the field catalog name it
+
+    Returns:
+        The term
+    """
+    term = doc_article_index().get_term(term_id, DocAudience.CONSUMER)
+    if term is None:
+        raise api_error(TERM_NOT_FOUND, term_id=term_id)
+    return _term_row(term)
 
 
 # `Response` and not the text class: the schema takes the media type of every declared answer from
@@ -129,3 +179,38 @@ def get_document(name: str) -> PlainTextResponse:
     if text is None:
         raise api_error(DOCUMENT_NOT_FOUND, name=name)
     return PlainTextResponse(text, media_type='text/markdown; charset=utf-8')
+
+
+def _checked_query(q: str) -> str:
+    """
+    A query without the blanks around it, refused when it is empty or too long.
+
+    Args:
+        q: The query as it was sent
+
+    Returns:
+        The query
+    """
+    query = q.strip()
+    if not query:
+        raise api_error(EMPTY_QUERY)
+    if len(query) > MAX_QUERY_CHARS:
+        raise api_error(QUERY_TOO_LONG, maximum=MAX_QUERY_CHARS, length=len(query))
+    return query
+
+
+def _term_row(term: DocArticle) -> GlossaryTermRow:
+    """
+    One glossary term as it is served: its first sentence, never the text below it, which points
+    into the repository.
+
+    Args:
+        term: The term's article
+
+    Returns:
+        The row
+    """
+    header = term.header
+    return GlossaryTermRow(term_id=header.id, term_names=header.get_term_names(),
+                           qualifier=header.qualifier, definition=header.short_text,
+                           document=header.served_document, heading=header.served_heading)

@@ -50,6 +50,7 @@ from python.configuration.data_home import describe_data_home
 from python.configuration.host_identity_manager import HostIdentityManager
 from python.framework.activities.activity_registry_reader import ActivityRegistryReader
 from python.framework.constants.recorded_stream_constants import UNIT_RECORDED_STREAMS_ROUTE
+from python.framework.docs_articles.doc_article_index import doc_article_index
 from python.framework.docs_search.docs_corpus import DOCS_ROOT
 from python.framework.docs_search.docs_search_index import docs_search_index
 from python.framework.store.abstract_store_index import set_process_lock_wait_s
@@ -69,6 +70,7 @@ from python.framework.types.api.api_types import (
 from python.framework.types.api.field_catalog_types import FieldCatalogResponse
 from python.framework.types.api.mascot_picture_types import PictureListResponse
 from python.framework.types.chart_types.indicator_series_entry_types import IndicatorSeriesEntry
+from python.framework.types.doc_article_types import DocAudience
 from python.framework.utils.machine_resources_reader import MachineResourcesReader
 from python.framework.utils.mascot_picture_catalog import (
     find_mascot_picture,
@@ -422,8 +424,10 @@ def create_app() -> FastAPI:
 
     # Read the served documents HERE rather than on the first request that asks for one.
     # Building the index is almost entirely file reading, and these documents ship with the
-    # server: a change to them is a deployment, and a deployment restarts this process.
+    # server: a change to them is a deployment, and a deployment restarts this process. The
+    # glossary's articles with them, so one that cannot be read stops the start.
     documents = docs_search_index(DOCS_ROOT)
+    served_terms = doc_article_index().find_terms(audience=DocAudience.CONSUMER)
     # Generate the schema here for the same reason. It is the only enumeration that descends
     # into the included routers, so the document index reads which routes name each document
     # from it — 323 ms on the first call and nothing on every later one, measured 2026-10-06.
@@ -431,5 +435,5 @@ def create_app() -> FastAPI:
 
     print('\n'.join(_describe_the_api(app, app_version)))
     print(f'   {len(documents.get_names())} document(s) served, '
-          f'{documents.get_passage_count()} passage(s) searchable')
+          f'{documents.get_passage_count()} passage(s) searchable · {len(served_terms)} glossary term(s)')
     return app

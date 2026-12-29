@@ -5,8 +5,11 @@ title: order history
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The run's order-lifecycle records: one row per EVENT of an order, not one per order.
+served_document: order-history
+served_heading: 'A row is an event, not an order'
 ---
 
 An order appears as `pending` when it enters the pipeline and once more for the way it ended —

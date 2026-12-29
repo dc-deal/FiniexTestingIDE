@@ -6,8 +6,11 @@ qualifier: tick archive
 audience:
 - algo
 - code
+- consumer
 short_text: >-
   The imported tick data a backtest and a mock session replay.
+served_document: run-kinds
+served_heading: 'The two axes'
 ---
 
 The one part of the application that stays backward compatible: data from every collector format

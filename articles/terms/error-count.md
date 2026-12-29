@@ -5,6 +5,7 @@ title: error count
 audience:
 - algo
 - code
+- consumer
 field_key: error_count
 ---
 

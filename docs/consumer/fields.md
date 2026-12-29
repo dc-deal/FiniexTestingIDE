@@ -38,7 +38,7 @@ It is open, like the other routes that only state what this server's own names m
 | `example` | a value the field can hold, in the type it is served in |
 | `value_labels` | every value of a field that holds one of a fixed set, with the words to show for it; empty for every other field, one that is `true` or `false` included |
 | `null_text` | what null means for this field, as a clause to put after a dash; null itself where no response serves the field as null |
-| `glossary_term` | the id of the project's glossary term behind the field, null where it has none. No route serves the terms yet |
+| `glossary_term` | the id of the project's glossary term behind the field, null where it has none: `/api/v1/docs/terms/{glossary_term}` explains it ([the words](/api/v1/docs/docs)), on the `docs` grant |
 
 ## The label is the term
 

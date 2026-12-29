@@ -23,8 +23,9 @@ from python.framework.types.markdown_types import MarkdownLink
 
 _SERVED_DOCUMENTS = '/api/v1/docs'
 _SERVED_DOCUMENT_ROUTE = re.compile(rf'{_SERVED_DOCUMENTS}/([^\s`?#,;()\'"|]+)')
-# The routes beside the documents, which name none.
-_NOT_A_DOCUMENT = ('search',)
+# The routes beside the documents, which name none. A document of such a name could not be fetched.
+NOT_A_DOCUMENT = ('search', 'terms')
+_SERVED_TERM = 'terms/'
 _EXTERNAL = re.compile(r'^[a-z][a-z0-9+.-]*:', re.IGNORECASE)
 _LINE_ANCHOR = re.compile(r'L\d+')
 _SYMBOL_LABEL = re.compile(r'`([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)`')
@@ -64,6 +65,20 @@ def python_symbols(path: Path) -> Set[str]:
                 elif isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
                     symbols.add(f'{node.name}.{member.target.id}')
     return symbols
+
+
+def _source_of_a_served_name(name: str) -> str:
+    """
+    The file behind what follows the documents' route.
+
+    Args:
+        name: A document's served name, or `terms/` and a glossary term's id
+
+    Returns:
+        The file, relative to the repository's root
+    """
+    return (f'articles/{name}.md' if name.startswith(_SERVED_TERM)
+            else f'docs/consumer/{name}.md')
 
 
 class DocumentationChecks:
@@ -147,8 +162,8 @@ class DocumentationChecks:
         for document, text in self._texts.items():
             for line, prose in self._prose_lines(text):
                 for name in _SERVED_DOCUMENT_ROUTE.findall(prose):
-                    if (name in _NOT_A_DOCUMENT or _PLACEHOLDER.search(name)
-                            or f"docs/consumer/{name.rstrip('.:')}.md" in self._files):
+                    if (name in NOT_A_DOCUMENT or _PLACEHOLDER.search(name)
+                            or _source_of_a_served_name(name.rstrip('.:')) in self._files):
                         continue
                     faults.append(
                         f'{self._name(document)}:{line} — no document is served as {name}')
@@ -221,7 +236,7 @@ class DocumentationChecks:
             The fault, or None where the link is good
         """
         path, _, heading = link.address.partition('#')
-        if path == _SERVED_DOCUMENTS:
+        if path in (_SERVED_DOCUMENTS, *(f'{_SERVED_DOCUMENTS}/{name}' for name in NOT_A_DOCUMENT)):
             return None
         target = self._target(document, path)
         if target is None:
@@ -270,7 +285,7 @@ class DocumentationChecks:
             The place, or None for a server address that serves no document
         """
         if path.startswith(f'{_SERVED_DOCUMENTS}/'):
-            return self._root / 'docs/consumer' / f'{path[len(_SERVED_DOCUMENTS) + 1:]}.md'
+            return self._root / _source_of_a_served_name(path[len(_SERVED_DOCUMENTS) + 1:])
         if path.startswith('/'):
             return None
         return Path(os.path.normpath(document.parent / path)) if path else document

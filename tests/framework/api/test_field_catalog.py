@@ -35,6 +35,7 @@ from python.framework.docs_search.docs_corpus import DOCS_ROOT, read_corpus
 from python.framework.types.api.field_catalog_types import ServedField
 from python.framework.types.run_origin_types import RUN_CHANNEL_LABELS, RunChannel
 from tests.shared.served_model_walk import served_models
+from tests.shared.served_text_checks import repository_word_in
 
 APP = create_app()
 SERVED_MODELS = served_models(APP)
@@ -43,9 +44,6 @@ COVERED_FIELDS = covered_fields()
 ROWS = {row.field_key: row for row in build_field_catalog().fields}
 
 _CODE = re.compile(r'`([^`]+)`')
-# What a reader without the repository cannot look up: an issue number, a file, a path, a code name.
-# AutoTrader is none of them, it is the word the documents use
-_REPOSITORY_WORDS = re.compile(r'#\d|\.py\b|\w/\w|§|(?<!\bAuto)(?<=[a-z])[A-Z]')
 
 # Where a model serves a key in another type than the rest: (model, key) → why that is one meaning
 _OTHER_TYPE: Dict[Tuple[str, str], str] = {
@@ -275,7 +273,7 @@ class TestWhatAnEntryNames:
     def test_its_whole_description_needs_no_repository(self, field_key):
         """The schema serves all of it, so the rule does not end with the first sentence."""
         for field in COVERED_FIELDS[field_key]:
-            assert not (met := _REPOSITORY_WORDS.search(field.description)), met
+            assert repository_word_in(field.description) is None
 
     def test_its_heading_stands_in_its_document(self, field_key):
         entry = ENTRIES[field_key]

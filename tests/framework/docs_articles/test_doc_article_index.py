@@ -32,13 +32,37 @@ class TestTheIndex:
     """What each query finds."""
 
     def test_a_word_finds_every_meaning_of_it(self, index):
-        assert _ids(index.get_terms_named('SEQ')) == ['seq-event', 'seq-loop']
+        assert _ids(index.get_terms_named('SEQ')) == ['seq-loop', 'seq-event']
         assert _ids(index.get_terms_named('candle')) == ['bar']
         assert index.get_terms_named('se') == []
 
     def test_a_part_of_the_word_or_its_qualifier_finds_it(self, index):
         assert _ids(index.find_terms(text='cand')) == ['bar']
         assert _ids(index.find_terms(text='Order Event')) == ['seq-event']
+
+    def test_the_first_sentence_is_looked_through_where_asked(self, index):
+        assert index.find_terms(text='thing') == []
+        assert len(index.find_terms(text='thing', in_first_sentence=True)) == 3
+
+    @pytest.mark.parametrize('text', ['order seq', 'seq_order', 'SEQ-Order'])
+    def test_every_word_has_to_stand_there_in_any_order(self, index, text):
+        assert _ids(index.find_terms(text=text)) == ['seq-event']
+
+    @pytest.mark.parametrize('text', ['', '  ', '-', '_-_'])
+    def test_a_text_without_a_word_finds_nothing(self, index, text):
+        assert index.find_terms(text=text) == []
+
+    def test_a_term_named_by_the_words_comes_first(self, project, add_term):
+        add_term('account', 'account', header='qualifier: of a tick\n')
+        add_term('tick', 'tick')
+        index = DocArticleIndex(read_articles(project / 'articles'))
+        assert _ids(index.find_terms()) == ['account', 'tick']
+        assert _ids(index.find_terms(text='tick')) == ['tick', 'account']
+
+    def test_one_term_is_found_for_its_reader_alone(self, index):
+        assert index.get_term('bar', DocAudience.ALGO).header.id == 'bar'
+        assert index.get_term('bar', DocAudience.CONSUMER) is None
+        assert index.get_term('candle', DocAudience.ALGO) is None
 
     @pytest.mark.parametrize('code, found', [
         (_CODE, ['bar']), ('Bar', ['bar']), ('bar', []), ('python/framework/types/bar_types.py', [])])
@@ -50,7 +74,7 @@ class TestTheIndex:
         assert index.find_terms(text='seq', code='Bar') == []
         assert index.find_terms(audience=DocAudience.CONSUMER) == []
         assert _ids(index.find_terms(text='seq', audience=DocAudience.ALGO)) == [
-            'seq-event', 'seq-loop']
+            'seq-loop', 'seq-event']
 
     def test_it_is_built_once(self, project, add_term):
         add_term('bar', 'bar')

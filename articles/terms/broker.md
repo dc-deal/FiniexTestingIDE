@@ -6,9 +6,12 @@ qualifier: '`broker_type`'
 audience:
 - algo
 - code
+- consumer
 short_text: >-
-  Our configuration entry for one venue and product in `market_config.json` (`kraken_spot`, `mt5`).
+  One venue and product as this project names it, such as `kraken_spot` or `mt5`.
+served_document: broker
+served_heading: 'One row is one broker'
 ---
 
-Not the same as the venue. The broker whose ticks a unit read is its *data broker*. See
-[Broker Config](../../docs/broker_config_guide.md).
+Our configuration entry in `market_config.json`. Not the same as the venue. The broker whose ticks a
+unit read is its *data broker*. See [Broker Config](../../docs/broker_config_guide.md).
