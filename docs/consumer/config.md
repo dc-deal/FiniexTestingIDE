@@ -14,7 +14,8 @@ GET /api/v1/reports/runs/{run_id}/config
 
 **What is not here:** what the run did with it. The figures are on
 [run summary](/api/v1/docs/run-summary) and in the run list; which scenarios actually ran is on
-[scenario details](/api/v1/docs/scenario-details). The broker's rules are not in this body either
+[scenario details](/api/v1/docs/scenario-details). What the run ran with once the application's own
+settings and every default were merged in is [rendered config](/api/v1/docs/rendered-config). The broker's rules are not in this body either
 — a configuration names a broker, and what that broker's specifications were is
 [broker](/api/v1/docs/broker).
 
@@ -45,8 +46,10 @@ appears here and on [scenario details](/api/v1/docs/scenario-details) with its r
 [Run summary](/api/v1/docs/run-summary) states the difference as numbers, so the three lists never
 have to be compared by hand.
 
-No path outside the project reaches you. The configuration store's own index row carries where on
-disk the file was read from, and that row is never served — the content is.
+Where on disk the file was read from is never served. A file can also hold an absolute path itself, such
+as a strategy given as a file. That value is served relative to the repository it lies in, otherwise as
+its file name, so a body holding one does not hash to its `config_id`. A path inside a sentence, such as
+a comment, is text and served as it stands; a text that begins like an absolute path is read as one.
 
 ## A sweep's combinations are served their base set
 
@@ -84,12 +87,12 @@ It names the **input**: what the run was given, before any layer was merged into
 resolves a rendered form from that input — the layers merged, every default filled, the broker's
 entry beside it — and records that separately, as `rendered_config_id` on its
 [run header](/api/v1/docs/run-header): a session its rendered profile, a backtest its rendered
-scenario set with one section per scenario, and every combination of a sweep its own. This route
-does not serve the rendered form. For a sweep's combinations, [sweeps](/api/v1/docs/sweeps) also
+scenario set with one section per scenario, and every combination of a sweep its own. That form is
+served by [rendered config](/api/v1/docs/rendered-config), with the source of every value. For a sweep's combinations, [sweeps](/api/v1/docs/sweeps) also
 serves a fingerprint of the simulator settings merged in under the file, as `profile_hash`.
 
-It is served here as well as in the run list, so you can assert that the body you received is the
-one the index attributes to this run rather than trusting the join. Nothing on this API takes a
+It is served here as well as in the run list, so you can assert that the configuration you received
+is the one the index attributes to this run rather than trusting the join. Nothing on this API takes a
 configuration id as a parameter; it is for comparing, not for fetching.
 
 It is **empty** on a run that started before the configuration store existed, and on a run whose
@@ -105,22 +108,24 @@ bodies. For `strategy_changed` that is the answer. `operation_changed` is comput
 as the session loaded it, so it also moves with what lies outside the file — the application's own
 defaults merged in under it, or an option the session was started with — and no body served here
 contains either: two identical bodies beside an `operation_changed` mark mean the change lies
-there. The session's rendered form holds it, and this API does not serve that form. See
+there. The sessions' rendered forms hold it: compare the two on
+[rendered config](/api/v1/docs/rendered-config), which also says who set each value. See
 [deployments](/api/v1/docs/deployments).
 
-## Two refusals, and the second one is ordinary
+## Three refusals, and the second one is ordinary
 
 | `error` | What it means |
 |---|---|
 | `run_not_found` | the identity is unknown — no such run in the run index |
 | `config_snapshot_missing` | the run exists, and its configuration cannot be resolved |
+| `artifact_unreadable` | the configuration is on record, and its copy is damaged |
 
 The second is a normal state rather than a defect. A configuration is filed before the run's
 header names it, so a run that names one has filed it. But a run older than the configuration
 store carries no content id at all, and neither does one whose configuration could not be
 registered: a store that cannot be written costs the run this answer, never the run itself.
 
-The two are deliberately separate, and this route keeps its own pair rather than the four a report
+They are deliberately separate, and this route keeps its own causes rather than the four a report
 section answers with: a configuration is registered at a run's **start**, a report section written
 at its **end**, so a missing configuration says nothing about whether the run reported. The whole
 refusal vocabulary is in [errors](/api/v1/docs/errors).

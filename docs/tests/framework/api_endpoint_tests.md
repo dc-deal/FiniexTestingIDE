@@ -175,6 +175,20 @@ absolute paths throughout — so the tests can see what the route makes of them.
 | `TestAPathFromAnotherSystemIsServedTheSameWay` | a header written on Windows — drive letter, backslashes — has its paths made relative the same way; the commit's subject and its recent commits hold no path and are served as recorded (#559) |
 | `TestTwoOutsideRepositoriesWithOneName` | repositories outside this one never read alike: the directory's name where that is enough, more of the end of the path where two share it, one path that is the end of the other, and a name a directory inside already has; a component names the same one |
 
+## What a run ran with (`test_rendered_config_route.py`)
+
+`/reports/runs/{run_id}/rendered-config` (#674) serves two documents of the run-config store: the
+configuration a run ran with and the layer that set each value. The backtest cases start a real set
+and a real stress variant; the others plant a run whose header names small documents.
+
+| Class | Validates |
+|---|---|
+| `TestOnePathReachesAValueAndItsLayer` | every value of a rendered set but `kind` has a layer on its path, and no layer stands where there is no value; an atomic value has one layer for all below it; a stress variant marks exactly the values it set |
+| `TestNoPathOfTheMachineIsServed` | a path is served relative to a repository the run recorded, else as its name — alone, in a list or behind a `name=` — while an address, a type string and a relative path stay; the frozen document is unchanged; the same holds for `/config`, which also answers where the header is missing or unreadable |
+| `TestARunWithoutLayersStillServesItsValues` | null layers for a run that recorded none, for a document the store does not hold and for one that describes another configuration |
+| `TestARefusalNamesItsCause` | each refusal with its code; a damaged document — cut off, of another shape, or not what its id was made over — is refused on both routes without its text or the store's path |
+| `TestTheDocumentNamesEveryLayer` | the served table of layers and the enum are one set, in one order |
+
 ## A run's files and their routes (`test_run_entry_member_routes.py`)
 
 The run store declares, for each file a run may hold, the route that serves it (#621). This holds

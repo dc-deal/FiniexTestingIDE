@@ -76,7 +76,8 @@ by [config](/api/v1/docs/config).
 The same id does not mean the same settings. A parameter sweep's combinations all name the sweep's
 base file, because each combination's parameters are applied after the file is read — they are
 `sweep_params` on its row in [sweeps](/api/v1/docs/sweeps). And the application's own defaults,
-merged in under the file, are in no `config_id`. What a run keeps of each thing it used, and where,
+merged in under the file, are in no `config_id`; what came of all of it is on
+[rendered config](/api/v1/docs/rendered-config). What a run keeps of each thing it used, and where,
 is on [run header](/api/v1/docs/run-header).
 
 `report_contract` is the [contract](/api/v1/docs/contract-log) number of the code that started the

@@ -10,8 +10,8 @@ audience:
 short_text: >-
   Which source set each value of a run's *rendered configuration*, such as a default, the scenario
   set, one scenario or the profile.
-served_document: run-header
-served_heading: 'What the header holds'
+served_document: rendered-config
+served_heading: 'Two documents of one shape'
 ---
 
 A document of the rendered document's shape with a *configuration layer* at each value, naming the

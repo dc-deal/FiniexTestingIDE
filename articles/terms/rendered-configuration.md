@@ -10,8 +10,8 @@ audience:
 short_text: >-
   What a run ran with, as opposed to the file it was given: its configuration with every default
   filled in and the application's own settings merged under it.
-served_document: run-header
-served_heading: 'What the header holds'
+served_document: rendered-config
+served_heading: 'Two documents of one shape'
 ---
 
 For an AutoTrader session that is the profile with the `app_config.autotrader` layer merged in,

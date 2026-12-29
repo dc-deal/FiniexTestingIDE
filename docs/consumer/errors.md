@@ -49,6 +49,7 @@ that is not safelisted, so they are published deliberately.
 | 404 | `run_not_completed` | the run has no report artifact yet — still running, or it ended before its report phase |
 | 404 | `artifact_not_produced` | the run persisted other sections but not this one |
 | 404 | `config_snapshot_missing` | the run declares a configuration snapshot that was never filed |
+| 404 | `rendered_config_missing` | the run has no rendered configuration on record — it is older than the record, or the document could not be kept or is gone |
 | 404 | `run_header_missing` | the run index lists the run, but its header file is missing |
 | 404 | `state_frames_not_recorded` | the run records no state frames — from before they were recorded, switched off, or a backtest, whose scenarios' frames are on their units' recorded streams |
 | 404 | `state_frame_not_written_yet` | the unit has opened its streams and not written their first lines yet — its first state frame, or an indicator series' header |

@@ -184,7 +184,8 @@ that before trusting the order:
 - `exclusivity_violated_at` — null on every combination: it is a session's, set when its start found
   its account's declared exclusivity false, and a backtest meets no venue at its start.
 - `rendered_config_id` · `broker_config_id` — what the combination ran with: the run-config
-  store's ids of its rendered scenario set and of the broker configuration it traded under,
+  store's ids of its rendered scenario set, whose content is on the run's
+  [rendered config](/api/v1/docs/rendered-config), and of the broker configuration it traded under,
   comma-joined where it traded under several. `config_hash` on the run's
   [broker](/api/v1/docs/broker) section digests the symbol specifications and fees inside the
   latter. Empty on a row written before they existed.

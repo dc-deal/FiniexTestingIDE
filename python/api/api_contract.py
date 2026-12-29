@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 83
+API_CONTRACT_VERSION = 84
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,11 +36,11 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'GET /directory: config_origin (renamed from origin) and read_status (renamed from status) on a row',
-    'GET /directory and /directory/entry: an absent text is null, no longer the empty string',
-    'GET /directory and /runs: modified_at, last_run_at and start_time are timestamps ending in Z',
-    'booking periods, on a run and on a deployment: period_max_drawdown (renamed from max_drawdown)',
-    'GET /sweeps: errored_run_count and ok_run_count (renamed from error_count and ok_count)',
-    'warnings and errors: an absent text of the outcome, such as shutdown_mode on a backtest, is null',
-    'run_type, group, shutdown_mode and direction declare their values',
+    'GET /reports/runs/{run_id}/rendered-config (new, on the reports grant): the configuration a run ran '
+    'with (rendered_config) and which source set each of its values (rendered_config_layers, nullable), '
+    'under the two ids the run header already names',
+    'rendered_config_missing (new, 404) on that route: the run has no rendered configuration on record',
+    'GET /reports/runs/{run_id}/config: an absolute path in config is served relative to its repository, '
+    'else as its file name; config_id stays the id of what was recorded; a damaged copy answers '
+    'artifact_unreadable (409)',
 ]

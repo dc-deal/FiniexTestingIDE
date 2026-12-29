@@ -34,6 +34,7 @@ from python.framework.reporting.io.artifact_specs import (
 from python.framework.reporting.io.order_event_stream_io import order_events_of
 from python.framework.reporting.io.report_artifact_io import read_artifact
 from python.framework.reporting.io.run_header_io import read_run_header
+from python.framework.reporting.store.report_store import ReportStore
 from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.store.run_config_index import FROZEN_SUBDIR
 from python.framework.store.run_config_store import RunConfigStore
@@ -90,6 +91,25 @@ def _twin_set_file(directory: Path, config) -> Path:
                        'start_date': '2026-01-05T00:00:00+00:00',
                        'end_date': '2026-01-06T00:00:00+00:00'}]}))
     return set_file
+
+
+def _assert_every_value_has_a_layer(values, layers, path) -> None:
+    """
+    Walk a rendered document and its layers together: a layer holds for everything below it.
+
+    Args:
+        values: The document's node
+        layers: The layers' node at the same path
+        path: The path of both
+    """
+    if isinstance(layers, str):
+        return
+    assert isinstance(values, dict) and isinstance(layers, dict), path
+    for key, value in values.items():
+        if value != {} or key in layers:
+            assert key in layers, path + (key,)
+            _assert_every_value_has_a_layer(value, layers[key], path + (key,))
+    assert set(layers) <= set(values), path
 
 
 class TestAutotraderMockSession:
@@ -272,6 +292,20 @@ class TestTheSessionRecordsWhatItRan:
         rendered = store.read_frozen(header.rendered_config_id, RunConfigKind.AUTOTRADER_RENDERED)
         assert set(layers['layers']) == {'blocks', 'strategy_config', 'market_entry'}
         assert set(layers['layers']['blocks']) <= set(rendered['blocks'])
+
+    def test_the_rendered_profile_is_read_back_without_the_machines_paths(self, mock_session):
+        _, run_dir = mock_session
+
+        served = ReportStore().get_rendered_config(read_run_header(run_dir / RUN_HEADER_ARTIFACT).run_id)
+
+        assert served.rendered_config['kind'] == RunConfigKind.AUTOTRADER_RENDERED.value
+        # The profile names its backtest by an absolute path in tmp, which lies in no repository
+        assert served.rendered_config['blocks']['deployment']['tested_by'] == 'my_confirmation_set.json'
+        assert served.rendered_config_layers['blocks']['deployment']['tested_by'] == 'code_default'
+        assert served.rendered_config_layers['strategy_config']['decision_logic_type'] == 'profile'
+        _assert_every_value_has_a_layer(
+            {key: value for key, value in served.rendered_config.items() if key != 'kind'},
+            served.rendered_config_layers, ())
 
     def test_the_header_names_the_frozen_composite_definition(self, mock_session):
         _, run_dir = mock_session

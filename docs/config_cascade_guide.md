@@ -393,6 +393,19 @@ The other files with a workspace copy — the composite definition, the sentimen
 origins, the data collector and the tools' own — are no layer of a run's configuration and declare
 no table: their mappings merge deep and their lists are replaced.
 
+### The rules, and where each one is met
+
+| Rule | What happens | Where it is held |
+|---|---|---|
+| A key nobody reads | refused, and shown where the file is listed; one in `strategy_config` at the start of a batch | both loaders, before the merge; [What a file shows before a run](#-what-a-file-shows-before-a-run) |
+| A value of the wrong type | refused | both loaders, after the merge |
+| A file name several files share | refused where a reference means it, with the list; a file's path always names one | the configuration name resolver |
+| A variant changes a section its kind does not allow, names a variant as its base, or a base that is missing or no scenario set | refused, and shown where the file is listed | [Variants](#-variants--a-file-derived-from-a-scenario-set) |
+| A mapping or a list no rule covers | a failing test, not a refusal at load | [How each key is merged](#how-each-key-is-merged); a strategy's own parameters all merge deep, one rule for all of them |
+| A value repeats a file layer below it, or overrides it | a line at the run's start, never refused; not for a value written outside a merge, such as a sweep's | [What a run shows at its start](#-what-a-run-shows-at-its-start) |
+| A variant's base changed after the variant last ran | two different ids: each run names the base it read | the `variant` block of the rendered configuration |
+| Every value names its layer | recorded at the run's start and served; a record that fails costs the run nothing and is logged | [Which layer set each value](#which-layer-set-each-value) |
+
 ### Which layer set each value
 
 The backtest cascade records, for every value of the five blocks above, the layer that set it. A
@@ -458,7 +471,9 @@ profile made the window, `code_default` otherwise), its five blocks, the strateg
 entry and market rules, the run-level `backtesting` settings and the set's own declarations, such
 as `run_purpose`, under the layer `scenario_set`. A leaf no file sets is `code_default`. A map
 that cannot be built or frozen leaves the field null and the log says so; the run goes on, because
-the map only labels what the rendered document already records.
+the map only labels what the rendered document already records. The API serves the two documents
+together, one path reaching a value and its layer
+([rendered config](consumer/rendered-config.md)).
 
 ---
 

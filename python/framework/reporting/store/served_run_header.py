@@ -44,8 +44,7 @@ def served_run_header(header: RunHeader) -> RunHeader:
     if identity is None:
         return header
     framework_root = _root_of(identity.framework)
-    roots = [root for root in [framework_root] + [_root_of(r) for r in identity.repositories]
-             if root is not None]
+    roots = recorded_repository_roots(identity)
     names = _repository_names(identity, framework_root)
     served = CodeIdentity(
         framework=_served_repository(identity.framework, framework_root, names),
@@ -55,6 +54,22 @@ def served_run_header(header: RunHeader) -> RunHeader:
                     for component in identity.components],
     )
     return header.model_copy(update={'code_identity': served})
+
+
+def recorded_repository_roots(identity: Optional[CodeIdentity]) -> List[PurePosixPath]:
+    """
+    The repositories a run recorded, as roots a path of its records can be named relative to.
+
+    Args:
+        identity: The run's code identity; None on a run that recorded none
+
+    Returns:
+        The roots, this repository's first
+    """
+    if identity is None:
+        return []
+    return [root for root in map(_root_of, [identity.framework, *identity.repositories])
+            if root is not None]
 
 
 def _repository_names(identity: CodeIdentity,

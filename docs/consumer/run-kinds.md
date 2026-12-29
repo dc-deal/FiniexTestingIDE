@@ -12,7 +12,7 @@ The fields below say which kind you have, and none of them has to be inferred.
 | Which pipeline ran it? | `group` |
 | Which kind of run is it? | `ticks_from` · `orders_to` |
 | Does it stand alone? | `parent_kind` · `parent_id` |
-| Which configuration did it run? | `config_snapshot` · `config_id` — the configuration itself is [config](/api/v1/docs/config) |
+| Which configuration did it run? | `config_snapshot` · `config_id` — the configuration itself is [config](/api/v1/docs/config), and what the run made of it [rendered config](/api/v1/docs/rendered-config) |
 | What is it FOR? | `run_purpose` |
 | Why does its configuration exist? | `config_description` on that configuration's [directory](/api/v1/docs/directory) row |
 

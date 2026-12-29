@@ -11,7 +11,7 @@ artifact, fifteen of them differing in three tokens each; the artifact spec carr
 tokens, and `get(run_id, BROKER_ARTIFACT)` is still statically a `BrokerReport`.
 """
 
-import json
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, TypeVar
@@ -21,12 +21,16 @@ from pydantic import BaseModel, ValidationError
 from python.configuration.app_config_manager import AppConfigManager
 from python.framework.constants.run_layout_constants import (
     INDICATOR_SERIES_SCHEMA_VERSION,
+    RUN_TYPE_AUTOTRADER,
     STATE_FRAMES_SCHEMA_VERSION,
 )
 from python.framework.exceptions.report_artifact_errors import (
+    DOCUMENT_NOT_ITS_ID,
+    DOCUMENT_OF_ANOTHER_KIND,
     HEADER_OF_ANOTHER_STREAM,
     RECORDS_WITHOUT_HEADER,
     WRITTEN_IN_ANOTHER_FORMAT,
+    RenderedConfigMissingError,
     ReportArtifactUnreadableError,
 )
 from python.framework.fixture_catalog.fixture_catalog import entry_ids
@@ -46,7 +50,9 @@ from python.framework.reporting.io.report_filters import (
 )
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.reporting.store.run_list_figures import get_run_list_figures
+from python.framework.reporting.store.served_run_config import served_run_config
 from python.framework.reporting.store.served_run_header import served_run_header
+from python.framework.store.entry_members.run_dir_reader import RunDirReader
 from python.framework.store.entry_members.run_entry_reader import RunEntryReader
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.api.recorded_stream_types import (
@@ -63,6 +69,7 @@ from python.framework.types.api.report_types import (
     RunHeader,
     RunInfo,
     RunListFigures,
+    RunRenderedConfig,
     TradeHistoryReport,
 )
 from python.framework.types.api.state_frame_types import (
@@ -73,8 +80,10 @@ from python.framework.types.chart_types.indicator_series_entry_types import (
     IndicatorSeriesRecord,
     IndicatorSeriesStreamHeader,
 )
+from python.framework.types.run_config_types import RunConfigKind
 from python.framework.types.run_stream_types import RunStreamEnds, StreamTimeWindow
 from python.framework.types.store_member_types import RunEntryMemberId
+from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
 
 T = TypeVar('T', bound=BaseModel)
 
@@ -560,7 +569,8 @@ class ReportStore:
 
         Serves the frozen CONTENT and never the store's index row — that row carries
         `source_path`, an operator's own workspace path, which may name `user_configs/` or
-        `user_algos/`. The content itself is clean.
+        `user_algos/`. A path the content itself holds is served without the machine's layout
+        (`served_run_config`).
 
         Args:
             run_id: The run's identity
@@ -568,22 +578,100 @@ class ReportStore:
         Returns:
             The configuration, or None when the run is unknown or predates the store — a run
             started before #538 carries an empty `config_id`, which is genuinely unknown rather
-            than absent
+            than absent. A frozen copy that is damaged raises ReportArtifactUnreadableError
         """
         info = next((r for r in self.list_runs() if r.run_id == run_id), None)
         if info is None or not info.config_id:
             return None
-        frozen = RunConfigStore(
-            Path(AppConfigManager().get_run_configs_path())).frozen_path_of(info.config_id)
-        if frozen is None or not frozen.exists():
+        given = self._frozen_document(info.config_id)
+        if given is None:
             return None
+        header = None
+        # The configuration answers without its header too; a path in it is then a bare file name
+        with suppress(FileNotFoundError, ReportArtifactUnreadableError):
+            directory = self._reader.directory(run_id)
+            header = self._header_of(directory) if directory is not None else None
         return RunConfigSnapshot(
             run_id=run_id,
             config_snapshot=info.config_snapshot,
             configuration_name=info.configuration_name,
             config_id=info.config_id,
-            config=json.loads(frozen.read_text(encoding='utf-8')),
+            config=served_run_config(given, header),
         )
+
+    def get_rendered_config(self, run_id: str) -> Optional[RunRenderedConfig]:
+        """
+        The configuration a run ran with, and the layer that set each of its values (#674).
+
+        Read from the run-config store under the two ids the run's header names. The layers only
+        label the values, so a run without them, or one whose document is gone, still answers; a
+        document that is there and cannot be read is refused, whichever of the two it is.
+
+        Args:
+            run_id: The run's identity
+
+        Returns:
+            Both documents, or None when the run is unknown. A missing header file raises
+            FileNotFoundError, a run whose rendered configuration cannot be resolved
+            RenderedConfigMissingError, and an unreadable record ReportArtifactUnreadableError
+        """
+        directory = self._reader.directory(run_id)
+        if directory is None:
+            return None
+        header = self._header_of(directory)
+        rendered = self._frozen_document(
+            header.rendered_config_id,
+            RunConfigKind.AUTOTRADER_RENDERED if header.run_type == RUN_TYPE_AUTOTRADER
+            else RunConfigKind.SCENARIO_SET_RENDERED)
+        if rendered is None:
+            raise RenderedConfigMissingError(run_id)
+        layers = self._frozen_document(header.rendered_config_layers_id,
+                                       RunConfigKind.RENDERED_CONFIG_LAYERS)
+        described = layers is not None and layers.get('describes') == header.rendered_config_id
+        return RunRenderedConfig(
+            run_id=run_id,
+            rendered_config_id=header.rendered_config_id,
+            rendered_config=served_run_config(rendered, header),
+            rendered_config_layers_id=header.rendered_config_layers_id,
+            rendered_config_layers=layers.get('layers') if described else None,
+        )
+
+    @staticmethod
+    def _frozen_document(config_id: Optional[str],
+                         kind: Optional[RunConfigKind] = None) -> Optional[Dict[str, Any]]:
+        """
+        One document of the run-config store a run names, held to the id it is named by.
+
+        Args:
+            config_id: The id the run names; empty or None where it names none
+            kind: What the document must be; None where the id alone says which one is meant
+
+        Returns:
+            The document, or None where the run names none or the store does not hold it. One that
+            is damaged, of another kind or not what its id was made over raises
+            ReportArtifactUnreadableError
+        """
+        if not config_id:
+            return None
+        store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
+        entry = store.get_index().by_id(config_id)
+        if entry is None:
+            return None
+        path = store.frozen_path_of(config_id)
+        if kind is not None and entry.kind is not kind:
+            raise ReportArtifactUnreadableError(
+                path.name, str(path), f'a {entry.kind.value} document, not a {kind.value} one',
+                served_cause=DOCUMENT_OF_ANOTHER_KIND)
+        try:
+            document = store.read_frozen(config_id, entry.kind)
+        except FileNotFoundError:
+            return None
+        except ValueError as e:
+            raise ReportArtifactUnreadableError(path.name, str(path), str(e)) from e
+        if generate_config_fingerprint(document) != config_id:
+            raise ReportArtifactUnreadableError(path.name, str(path), DOCUMENT_NOT_ITS_ID,
+                                                served_cause=DOCUMENT_NOT_ITS_ID)
+        return document
 
     def get_run_header(self, run_id: str) -> Optional[RunHeader]:
         """
@@ -600,12 +688,25 @@ class ReportStore:
         directory = self._reader.directory(run_id)
         if directory is None:
             return None
+        return served_run_header(self._header_of(directory))
+
+    @staticmethod
+    def _header_of(directory: RunDirReader) -> RunHeader:
+        """
+        A run directory's header as recorded, an unreadable one named.
+
+        Args:
+            directory: The run's directory
+
+        Returns:
+            The header. One the current model cannot read raises ReportArtifactUnreadableError, a
+            missing file FileNotFoundError
+        """
         try:
-            header = directory.read_header()
-        except ValidationError as e:
+            return directory.read_header()
+        except (ValidationError, UnicodeDecodeError) as e:
             path = directory.path_of(RunEntryMemberId.HEADER)
             raise ReportArtifactUnreadableError(path.name, str(path), str(e)) from e
-        return served_run_header(header)
 
 
 def _figure_fields(figures: RunListFigures) -> Dict[str, Any]:

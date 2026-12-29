@@ -48,6 +48,10 @@ ARTIFACT_UNREADABLE = ApiErrorKind(
 CONFIG_SNAPSHOT_MISSING = ApiErrorKind(
     404, 'config_snapshot_missing',
     "Run '{run_id}' declares a configuration snapshot that was never filed")
+RENDERED_CONFIG_MISSING = ApiErrorKind(
+    404, 'rendered_config_missing',
+    "Run '{run_id}' has no rendered configuration on record — it is older than the record, or the "
+    "document could not be kept or is gone; the configuration it was given may still be served")
 RUN_HEADER_MISSING = ApiErrorKind(
     404, 'run_header_missing',
     "Run '{run_id}' is listed in the run index, but its header file is missing — if the run is "
@@ -177,7 +181,8 @@ IDENTITY_UNBOUND = ApiErrorKind(
 # Every entry above, for the completeness test and the documentation table.
 API_ERRORS: Tuple[ApiErrorKind, ...] = (
     RUN_NOT_FOUND, REPORTS_NOT_COMMISSIONED, RUN_NOT_COMPLETED, ARTIFACT_NOT_PRODUCED,
-    ARTIFACT_UNREADABLE, CONFIG_SNAPSHOT_MISSING, RUN_HEADER_MISSING, INVALID_TIMESTAMP,
+    ARTIFACT_UNREADABLE, CONFIG_SNAPSHOT_MISSING, RENDERED_CONFIG_MISSING,
+    RUN_HEADER_MISSING, INVALID_TIMESTAMP,
     STATE_FRAMES_NOT_RECORDED, STATE_FRAME_NOT_WRITTEN_YET, STREAMS_NOT_RECORDED, UNIT_NOT_FOUND,
     BROKER_NOT_FOUND, SYMBOL_NOT_FOUND, NO_BARS_INDEXED, TIMEFRAME_NOT_RENDERED,
     COVERAGE_REPORT_UNAVAILABLE, NO_BARS_IN_RANGE, BAR_FILE_MISSING, INVALID_TIMEFRAME, INVALID_LIMIT,

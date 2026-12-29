@@ -33,6 +33,26 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 84 — 2026-12-29 (#674)
+
+What a run ran with is served, and who set each value of it. Before, only the file a run was given
+could be read, and a setting that came from the application's own defaults could not be seen at all.
+
+- [Rendered config](/api/v1/docs/rendered-config): **`GET /api/v1/reports/runs/{run_id}/rendered-config`**
+  (new, on the `reports` grant) — `rendered_config`, the configuration with every layer merged and
+  every default filled in, and `rendered_config_layers` (nullable), the source of each value at the
+  value's own path. Beside them stand `rendered_config_id` and `rendered_config_layers_id`, the ids
+  the [run header](/api/v1/docs/run-header) already named. A run recorded before contract 75 has no
+  layers, so they are null; one older than the rendered form itself is refused.
+- [Errors](/api/v1/docs/errors): **`rendered_config_missing`** (new, 404) — the run has no such
+  configuration on record. `run_header_missing` and `artifact_unreadable` answer on the new route too.
+- [Config](/api/v1/docs/config): **`config`** (a changed value) — a value that is an absolute path is
+  served relative to its repository, otherwise as its file name. The document promised that, and a few
+  runs whose file held one were served it as written. `config_id` stays the id of what was recorded. A
+  damaged copy answers `artifact_unreadable` (409); it was `internal_error`.
+
+One route and one cause added, one value changed, nothing removed.
+
 ## Version 83 — 2026-12-29 (#582)
 
 One key means one thing in every answer, and the configuration directory says what is absent the way every
@@ -104,34 +124,13 @@ The words for a field are served, so a screen no longer coins its own.
 
 One route added; no field that was served before moved.
 
-## Version 79 — 2026-12-28 (#582)
-
-The word `origin` stood for four things. Alone it now says who started a run; every other meaning has
-a name of its own. The fields are renamed; their values are what they were.
-
-- [Market data](/api/v1/docs/market-data), [scenario details](/api/v1/docs/scenario-details) and
-  [sweeps](/api/v1/docs/sweeps): **`data_origin_classes`** replaces `origin_classes`, whose recording
-  the data was; on the last two **`data_origin_evidence_grades`** replaces `origin_evidence_grades`.
-- [Gaps](/api/v1/docs/gaps): **`data_origin_class`** and **`data_origin_class_after`** replace
-  `origin_class` and `origin_class_after`, on a gap, on a yearly row and in the declared key of
-  `gaps_by_year`. The query parameter is **`?data_origin_class=`**.
-- [Feed stability](/api/v1/docs/feed-stability): **`disturbance_origin`** replaces an episode's
-  `origin` and **`disturbance_origins`** a source's `origins`, whether an outage was real or injected.
-- [Signal](/api/v1/docs/signal): **`data_nature`** replaces a source's `data_origin`, whether the
-  producer's output was real or generated.
-- [Run header](/api/v1/docs/run-header): **`root`** and a component's **`repository`** (a narrowed
-  meaning) — two repositories outside this one with the same directory name are served as `a/algos` and
-  `b/algos`. Both read `algos` before, and a component could not say which one it came from.
-
-The configuration directory's `origin`, where a file lives, still carries the bare word; its name comes
-with a later version.
-
-## Versions 78 and earlier
+## Versions 79 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 79** — 2026-12-28 (#582): The word `origin` alone says who started a run, and every other meaning has a name of its own — `data_origin_classes` (renamed from `origin_classes`) on [market data](/api/v1/docs/market-data), [scenario details](/api/v1/docs/scenario-details) and [sweeps](/api/v1/docs/sweeps), on the last two `data_origin_evidence_grades` (from `origin_evidence_grades`); `data_origin_class` and `data_origin_class_after` (from `origin_class` and `origin_class_after`) and the query parameter `?data_origin_class=` on [gaps](/api/v1/docs/gaps); `disturbance_origin` and `disturbance_origins` (from `origin` and `origins`) on [feed stability](/api/v1/docs/feed-stability); `data_nature` (from `data_origin`) on [signal](/api/v1/docs/signal); and two repositories of one directory name are told apart in `root` and a component's `repository` on the [run header](/api/v1/docs/run-header) (a narrowed meaning).
 - **Version 78** — 2026-12-28 (#572): Every refusal has the one shape `{"error": …, "detail": …}`, whoever raised it, and one over a stored record no longer says where the server keeps it — `invalid_request` (new, 422), `route_not_found` (new, 404), `method_not_allowed` (new, 405), `internal_error` (new, 500) and `artifact_unreadable` (its `detail` names the run, the record and the fields) on [errors](/api/v1/docs/errors), `bar_file_missing` (new, 404) on [market data](/api/v1/docs/market-data).
 - **Version 77** — 2026-12-28 (#674): A configuration is named by its path in the project, because file names repeat — `configuration_name` (new, nullable) on the [run header](/api/v1/docs/run-header), on [runs](/api/v1/docs/runs) and on [config](/api/v1/docs/config); on the [directory](/api/v1/docs/directory) it is a row's key in place of `file`, `folder` and `shadowed` (removed), `GET /directory/entry?configuration_name=<name>` replaces `GET /directory/{file}`, a grant on one configuration names its path, and `count` counts the rows a token may see (a changed meaning).
 - **Version 76** — 2026-12-28 (#579): A backtest's scenario is a unit with recorded streams of its own, so the timeline and the window of [recorded streams](/api/v1/docs/recorded-streams) take a scenario's name as `unit_name` (a broadened meaning), with `recording` and `streams_not_recorded` answering for it too; a worker that draws on two timeframes no longer loses a bar at a page's edge, in sessions as well.

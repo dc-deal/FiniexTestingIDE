@@ -16,6 +16,7 @@ from python.api.api_error_catalog import (
     CONFIG_SNAPSHOT_MISSING,
     INVALID_LIMIT,
     INVALID_RANGE,
+    RENDERED_CONFIG_MISSING,
     REPORTS_NOT_COMMISSIONED,
     RUN_HEADER_MISSING,
     RUN_NOT_COMPLETED,
@@ -39,7 +40,10 @@ from python.framework.constants.recorded_stream_constants import (
 )
 from python.framework.constants.run_layout_constants import RUN_TYPE_SIMULATION
 from python.framework.exceptions.api_errors import ApiException
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.exceptions.report_artifact_errors import (
+    RenderedConfigMissingError,
+    ReportArtifactUnreadableError,
+)
 from python.framework.reporting.io.artifact_specs import (
     AGGREGATED_PORTFOLIO_ARTIFACT,
     BOOKING_PERIODS_ARTIFACT,
@@ -79,6 +83,7 @@ from python.framework.types.api.report_types import (
     RunHeader,
     RunInfo,
     RunListResponse,
+    RunRenderedConfig,
     RunReporting,
     RunSummary,
     ScenarioDetailsReport,
@@ -774,7 +779,8 @@ def get_run_config(run_id: str) -> RunConfigSnapshot:
         run_id: The run's id (<timestamp>_<hash>), resolved through the run index
 
     Returns:
-        The snapshot, parsed, with the name and content id the index attributes to this run
+        The snapshot, parsed, with the name and content id the index attributes to this run (409 if
+        the frozen copy is damaged)
     """
     snapshot = ReportStore().get_config_snapshot(run_id)
     if snapshot is None:
@@ -783,6 +789,34 @@ def get_run_config(run_id: str) -> RunConfigSnapshot:
             raise api_error(RUN_NOT_FOUND, run_id=run_id)
         raise api_error(CONFIG_SNAPSHOT_MISSING, run_id=run_id)
     return snapshot
+
+
+@router.get('/reports/runs/{run_id}/rendered-config', response_model=RunRenderedConfig,
+            openapi_extra=describes('rendered-config'))
+def get_run_rendered_config(run_id: str) -> RunRenderedConfig:
+    """
+    The configuration a run ran with, and which configuration layer set each value (#674).
+
+    `/config` serves the file the run was given; this route serves what came of it once every layer
+    was merged and every default filled.
+
+    Args:
+        run_id: The run's id (<timestamp>_<hash>), resolved through the run index
+
+    Returns:
+        The RunRenderedConfig, its layers null where the run recorded none (404 if the run is
+        unknown, its header file is missing or it has no rendered configuration on record; 409 if
+        its header or a document cannot be read)
+    """
+    try:
+        rendered = ReportStore().get_rendered_config(run_id)
+    except FileNotFoundError as e:
+        raise api_error(RUN_HEADER_MISSING, run_id=run_id) from e
+    except RenderedConfigMissingError as e:
+        raise api_error(RENDERED_CONFIG_MISSING, run_id=run_id) from e
+    if rendered is None:
+        raise api_error(RUN_NOT_FOUND, run_id=run_id)
+    return rendered
 
 
 @router.get('/reports/runs/{run_id}/header', response_model=RunHeader,

@@ -13,9 +13,25 @@ from python.framework.exceptions.finiex_error import FiniexError
 WRITTEN_IN_ANOTHER_FORMAT = 'it was written in another format version than this server reads'
 RECORDS_WITHOUT_HEADER = 'it holds records and no header line'
 HEADER_OF_ANOTHER_STREAM = 'its header names another stream'
+DOCUMENT_OF_ANOTHER_KIND = 'it is a document of another kind than the run names it as'
+DOCUMENT_NOT_ITS_ID = 'its content is not what its id was made over'
 
 # How many of the fields that do not match a served cause names
 _NAMED_FIELDS = 5
+
+
+class RenderedConfigMissingError(FiniexError):
+    """
+    A known run whose rendered configuration cannot be resolved (#674): it names none, being older
+    than the record or having failed to freeze it, or the store no longer holds the document.
+    """
+
+    def __init__(self, run_id: str):
+        """
+        Args:
+            run_id: The run
+        """
+        super().__init__(f"Run '{run_id}' has no rendered configuration that can be resolved")
 
 
 class ReportArtifactUnreadableError(FiniexError):

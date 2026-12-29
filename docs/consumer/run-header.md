@@ -31,8 +31,8 @@ served:
 |---|---|---|
 | the code | `code_identity` on this header | the commits, plus the patch that restores an uncommitted change |
 | the configuration it was given | `config_id` on this header; the content at [config](/api/v1/docs/config) | a frozen copy; a sweep's combinations all name the base set, and what each changed is on its row of the [sweep](/api/v1/docs/sweeps) |
-| the configuration it ran with | `rendered_config_id` on this header — a session's rendered profile, a backtest's rendered scenario set with one section per scenario; every sweep combination names its own | a frozen copy; no route serves its content yet |
-| which configuration layer set each value of the configuration it ran with | `rendered_config_layers_id` on this header — a document with the rendered configuration's shape and a layer at each value, naming the `rendered_config_id` it describes | a frozen copy; no route serves its content yet |
+| the configuration it ran with | `rendered_config_id` on this header — a session's rendered profile, a backtest's rendered scenario set with one section per scenario; every sweep combination names its own; the content at [rendered config](/api/v1/docs/rendered-config) | a frozen copy |
+| which configuration layer set each value of the configuration it ran with | `rendered_config_layers_id` on this header — a document with the rendered configuration's shape and a layer at each value, naming the `rendered_config_id` it describes; the content at [rendered config](/api/v1/docs/rendered-config) | a frozen copy |
 | the broker configuration | `broker_config_id` beside `config_hash` on [broker](/api/v1/docs/broker) | a frozen copy, for a session and a backtest alike |
 | the rules its results are grouped under | `composite_definition_id` on this header, beside `composite_definition_fingerprint` and `composite_key_version` | a frozen copy; no route serves its content yet |
 | the backtest an AutoTrader session was held against | `twin_pairing` on this header: which scenario set its profile names, and what the start found | the set's file and its rendered document, frozen copies; no route serves their content yet |

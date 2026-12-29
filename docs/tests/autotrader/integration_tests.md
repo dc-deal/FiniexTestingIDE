@@ -67,7 +67,8 @@ a session killed before its report still keeps. The header's `composite_definiti
 frozen composite definition, equal to the definition the session read, beside the fingerprint of
 its session section and the key version (#615); `twin_pairing` records that the test profile
 names no backtest (#628); the header's `rendered_config_layers_id` names the frozen layer map
-of its rendered profile, describing the same `rendered_config_id` (#674); and the session log shows,
+of its rendered profile, describing the same `rendered_config_id`, and the two are served together
+with the absolute path of the named backtest reduced to its name (#674); and the session log shows,
 at the start, what the profile sets over the app defaults and what it repeats (#674).
 
 `TestTheVenuesHalfOfTheStream` proves the broker-truth reads of #362 are wired into a real session:

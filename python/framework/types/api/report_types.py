@@ -1620,7 +1620,7 @@ class RunConfigSnapshot(ServedModel):
     because every other route on this API answers with a model, and because a consumer comparing
     two runs wants the difference in the VALUES rather than in the whitespace. It is the SOURCE
     the run was given; what an AutoTrader session ran with is the rendered profile its header
-    names under `rendered_config_id` (#547), which this route does not serve. A stress variant
+    names under `rendered_config_id` (#547), served as `RunRenderedConfig`. A stress variant
     run's source is the variant file with its base embedded under `base_scenario_set_content`
     (#674), so one `config_id` names the two.
     """
@@ -1636,7 +1636,43 @@ class RunConfigSnapshot(ServedModel):
     # assert the bytes it received are the ones the index attributes to this run, rather than
     # trusting the join. Empty for a run that predates the store.
     config_id: str
+    # An absolute path in it is served without the machine's layout, so it can differ there from
+    # the content `config_id` was made over.
     config: Dict[str, Any]
+
+
+class RunRenderedConfig(ServedModel):
+    """
+    The configuration a run ran with, and which configuration layer set each of its values (#674).
+
+    Both are documents frozen at the run's start and named by its header. They have one shape, so
+    one path reaches a value in `rendered_config` and its layer in `rendered_config_layers`; a layer
+    that stands above a value holds for everything under it.
+    """
+
+    run_id: str
+    """The run this configuration was served for."""
+
+    rendered_config_id: str
+    """The id the run's header names the document by, made over the document as it was recorded."""
+
+    rendered_config: Dict[str, Any]
+    """
+    What the run ran with: every default filled in, every layer merged. An absolute path in it is
+    served without the machine's layout.
+    """
+
+    rendered_config_layers_id: Optional[str] = None
+    """
+    The id the run's header names the layers by. Null where the run recorded none: it is older than
+    the record, or the layers could not be built or kept.
+    """
+
+    rendered_config_layers: Optional[Dict[str, Any]] = None
+    """
+    The layer that set each value, at the value's own path. Null where the run recorded none, and
+    where the recorded document is gone or describes another configuration.
+    """
 
 
 class RunResultFigures(ServedModel):
