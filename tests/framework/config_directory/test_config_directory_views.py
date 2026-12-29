@@ -12,16 +12,19 @@ from python.framework.reporting.console.config_directory_summary import (
     render_config_validation,
 )
 from python.framework.types.api.directory_types import (
+    ConfigConflict,
     DirectoryDetailResponse,
     DirectoryListResponse,
     DirectoryRow,
 )
 from python.framework.types.config_directory_types import (
+    ConfigConflictId,
     ConfigKind,
     ConfigOrigin,
     ConfigReadStatus,
     ConfigValidationResult,
 )
+from python.framework.types.config_types.config_variant_types import VariantKind
 
 _LONG_NAME = 'user_configs/scenario_sets/a_scenario_set_whose_name_is_far_longer_than_any_column_default.json'
 
@@ -75,6 +78,22 @@ class TestTheList:
         assert 'my_wip.json' in unreadable_section
         assert "line 4: Expecting ',' delimiter" in unreadable_section
 
+    def test_a_file_no_run_accepts_is_named_with_every_reason(self, capsys):
+        refused = _row('typo.json', config_conflicts=[
+            ConfigConflict(conflict_id=ConfigConflictId.UNKNOWN_KEY, message='Unknown keys in global: a'),
+            ConfigConflict(conflict_id=ConfigConflictId.MALFORMED_SECTION, message='robustness is no object')])
+        render_config_directory(_listing(_row('fine.json'), refused))
+        out = capsys.readouterr().out
+        section = out[out.index('REFUSED AT THE START — 1 file(s)'):]
+        assert 'Unknown keys in global: a' in section and 'robustness is no object' in section
+        assert 'fine.json' not in section
+
+    def test_a_filter_leaves_out_the_refusals_of_the_other_kind(self, capsys):
+        refused = _row('typo.json', config_conflicts=[
+            ConfigConflict(conflict_id=ConfigConflictId.UNKNOWN_KEY, message='Unknown keys')])
+        render_config_directory(_listing(refused), kind=ConfigKind.AUTOTRADER_PROFILE)
+        assert 'REFUSED' not in capsys.readouterr().out
+
     def test_the_kind_filter_shows_only_that_kind(self, capsys):
         render_config_directory(
             _listing(_row('a_set.json'),
@@ -101,6 +120,21 @@ class TestOneEntry:
         out = capsys.readouterr().out
         assert 'dry_run broker default' in out
         assert 'real orders' not in out
+
+    def test_a_variant_names_its_base(self, capsys):
+        render_config_directory_entry(DirectoryDetailResponse(row=_row(
+            'my_variant.json', variant_kind=VariantKind.STRESS_VARIANT,
+            base_configuration_name='sets/base.json')))
+        assert 'stress variant of sets/base.json' in capsys.readouterr().out
+
+    def test_a_variant_without_its_base_says_so_and_why(self, capsys):
+        render_config_directory_entry(DirectoryDetailResponse(row=_row(
+            'my_variant.json', variant_kind=VariantKind.STRESS_VARIANT, config_conflicts=[
+                ConfigConflict(conflict_id=ConfigConflictId.BASE_NOT_FOUND,
+                               message='base.json was not found')])))
+        out = capsys.readouterr().out
+        assert 'stress variant of a base that cannot be used' in out
+        assert 'refused:  base.json was not found' in out
 
     def test_an_unreadable_entry_shows_its_reason_and_nothing_it_cannot_know(self, capsys):
         broken = _row('my_wip.json', kind=None, status=ConfigReadStatus.UNREADABLE,

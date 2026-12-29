@@ -919,8 +919,11 @@ Scenario Set: eurusd_3_windows_reference.json
 
 The same model `GET /api/v1/directory` serves. It reads each file's raw JSON and never runs the
 loader, so it is fast (a lean CLI: no batch pipeline imported) and a file being edited shows as
-`unreadable` with its reason instead of disappearing. The list names each file by its path in the
-project. `show <file>` adds the scenarios and the runs started from the file; like `layers` and
+`unreadable` with its reason instead of disappearing. A file that can be read but holds something no
+run accepts, such as a misspelt key, stands under *REFUSED AT THE START* with the reason; what only
+loading finds is `validate`'s ([What a file shows before a
+run](config_cascade_guide.md#-what-a-file-shows-before-a-run)). A stress variant is listed with its
+base's scenarios. The list names each file by its path in the project. `show <file>` adds the scenarios and the runs started from the file; like `layers` and
 `validate` it takes that name, or the file name where only one file has it
 ([Naming a configuration](user_configs_override_system.md#naming-a-configuration)).
 
@@ -936,8 +939,8 @@ The values are the ones a run of the file would record, by the paths of its rend
 model's or a parameter's default reads `code default — set in no file`, and a value one file sets over
 another says what it overrides or that it repeats it. A scenario set shows its own values, then what
 every scenario shares, then what each scenario holds on its own; `--scenario` keeps one scenario. It
-loads the file through the real loader and writes nothing a run writes. A stress variant is not
-listed by the directory, so it is not offered here. What a run logs at its start is the short form:
+loads the file through the real loader and writes nothing a run writes, a stress variant's base
+included. What a run logs at its start is the short form:
 [What a Run Shows at Its Start](config_cascade_guide.md#-what-a-run-shows-at-its-start).
 
 ### 📙 Validate Scenario Sets
@@ -949,7 +952,8 @@ listed by the directory, so it is not offered here. What a run logs at its start
 | **Purpose** | Run the REAL loader — cascade, structural guard, Pydantic — over every scenario set the directory lists, and name each refusal |
 
 It is its own command, not part of the listing, because the loader creates directories and
-logs. Parameter names are not checked here: that happens at the start of a batch.
+logs. It finds what the listing cannot, such as a missing field or a value of the wrong type, and writes
+no record. Parameter names are not checked here: that happens at the start of a batch.
 
 ### 🔀 Divergence Report — a live deployment against backtests of its windows
 

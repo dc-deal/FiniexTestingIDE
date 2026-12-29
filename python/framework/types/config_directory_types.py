@@ -35,18 +35,43 @@ class ConfigReadStatus(StrEnum):
 
     Validation happens at run start (the loader, then the pre-run phases); the directory reads
     files and says what they declare. A file being edited is `unreadable` for minutes at a time,
-    and that is a state to show, never an error to raise.
+    and that is a state to show, never an error to raise. What a readable file holds that no run
+    accepts stands beside the status, as its conflicts.
 
-    `unreadable` also covers the one fact about a file that its own bytes cannot show: its NAME is
-    taken by a configuration of the other kind. A run records its configuration by file name, so
-    such a file could not start a run anyone could trace — the loaders refuse it, and the row
-    says why.
+    `unreadable` also covers the one fact about a file that its own bytes cannot show: a file outside
+    the project shares its NAME with another one there, so a run of it could not be told from a run
+    of the other.
     """
     READABLE = 'readable'
     UNREADABLE = 'unreadable'
     # Parsed, but carries neither marker — a JSON file that is not a run configuration (an
     # analysis result beside a strategy, say). Cached so it is not read again, never served.
     NOT_A_CONFIG = 'not_a_config'
+
+
+class ConfigConflictId(StrEnum):
+    """
+    What kind of thing in a configuration file no run accepts (#674) — a run started from the file is
+    refused at its start, and the directory says so where the file is listed.
+    """
+    # A key nobody reads, almost always a typo
+    UNKNOWN_KEY = 'unknown_key'
+    # A section or a field of the wrong shape: a list where an object belongs, a required field missing
+    MALFORMED_SECTION = 'malformed_section'
+    # The file names a base and declares no kind of variant that can run
+    VARIANT_KIND_UNKNOWN = 'variant_kind_unknown'
+    # A variant changes a section its kind does not allow
+    SECTION_NOT_ALLOWED = 'section_not_allowed'
+    # A variant's base is itself a variant
+    BASE_IS_A_VARIANT = 'base_is_a_variant'
+    # A variant's base does not exist
+    BASE_NOT_FOUND = 'base_not_found'
+    # A variant's base is a file, but no scenario set
+    BASE_NOT_A_SCENARIO_SET = 'base_not_a_scenario_set'
+    # Several files fit the name a variant gives its base
+    BASE_NAME_AMBIGUOUS = 'base_name_ambiguous'
+    # A variant's base is found, and a run of the base would be refused itself
+    BASE_REFUSED = 'base_refused'
 
 
 @dataclass

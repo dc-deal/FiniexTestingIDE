@@ -95,7 +95,8 @@ count is held to the OpenAPI schema, so a router the count misses fails here.
 ## Directory routes (`test_directory_endpoint.py`)
 
 `TestDirectory` pins the router's wiring over a directory double: the list serves its rows and
-declares `key = ["configuration_name"]` (a file that never ran is a row with `run_count: 0`), `refresh`
+declares `key = ["configuration_name"]` (a file that never ran is a row with `run_count: 0`), a
+variant's row serves its conflicts, its kind and its base, `refresh`
 reaches the directory, a known file's detail is served, and an unknown one is
 `config_file_not_found`. What a row SAYS is the config directory suite's
 ([Config Directory Tests](config_directory_tests.md)). Gating: the

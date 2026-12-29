@@ -4,8 +4,8 @@ Every value of a configuration file with the layer that set it, without a run (#
 The values are those of the rendered document a run of the file would freeze, each by its path there,
 with the layer that set it — the layer the run's layer document would record — and, where a merge step
 replaced a value, the value and layer it replaced. It loads and renders, and writes nothing a run
-writes: no store registration, no frozen copy, no run directory. A stress variant is not listed by the
-directory, and its load freezes its base, so it is not offered here.
+writes: no store registration, no frozen copy, no run directory. A stress variant is listed as it runs, its
+stress test laid over its base, and its base is not frozen.
 """
 
 import difflib
@@ -85,7 +85,7 @@ def _scenario_set_listing(name: str, path: Path, scenario: Optional[str]) -> Con
     Returns:
         Its listing
     """
-    loaded = ScenarioConfigLoader().load_config(str(path))
+    loaded = ScenarioConfigLoader().load_config(str(path), freeze_base=False)
     scenarios = [candidate.name for candidate in loaded.scenarios]
     if scenario is not None and scenario not in scenarios:
         raise ConfigLayerListingRefusedError(f"'{name}' holds no scenario '{scenario}' — it holds {', '.join(scenarios)}")

@@ -8,9 +8,10 @@ logs, and a listing must do none of that — it is read on every page load and a
 is broken for minutes at a time. So this reads what a file DECLARES and says so honestly: a row is
 `readable` or `unreadable`, never "valid". Validation stays where it has always been, at run start.
 
-The one rule it shares with the loader is the per-scenario strategy cascade, and it is shared by
-calling the loader's own `BacktestCascade.merge_strategy_config` rather than by restating it — so
-the decision logic and the workers a row names are the ones a run would resolve.
+What it shares with the loader it shares by calling the same code rather than by restating it: the
+per-scenario strategy cascade (`BacktestCascade.merge_strategy_config`), so the decision logic and the
+workers a row names are the ones a run would resolve; and the checks one file can be held to by itself
+(`config_file_validator`), so a row names what the loader would refuse (#674).
 """
 
 import json
@@ -22,7 +23,12 @@ from python.configuration.cascade.backtest_cascade import BacktestCascade
 from python.configuration.config_name_resolver import configuration_name
 from python.configuration.market_config_manager import MarketConfigManager
 from python.framework.constants.scenario_set_constants import VARIANT_KIND_KEY, VARIANT_MARKER
-from python.framework.types.api.directory_types import DirectoryRow, DirectoryScenario
+from python.framework.exceptions.config_conflict_errors import ConfigConflictError
+from python.framework.types.api.directory_types import (
+    ConfigConflict,
+    DirectoryRow,
+    DirectoryScenario,
+)
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.config_directory_types import (
     ConfigKind,
@@ -32,6 +38,12 @@ from python.framework.types.config_directory_types import (
 )
 from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
+from python.framework.validators.config_file_validator import (
+    is_sweep_spec,
+    profile_conflicts,
+    read_stress_variant,
+    scenario_set_conflicts,
+)
 
 # The key that makes a JSON file a scenario set — the one the scenario-set finder always used.
 SCENARIO_SET_MARKER = 'scenario_set_name'
@@ -81,8 +93,10 @@ def read_config_file(candidate: DiscoveredConfigFile, market_type_of: MarketType
         market_type_of: Broker type → market type
 
     Returns:
-        The row; `not_a_config` for JSON carrying neither marker, `unreadable` with the reason
-        for a file that cannot be parsed or has a marker with the wrong shape
+        The row; `not_a_config` for JSON carrying no marker and for a sweep spec, `unreadable` with
+        the reason for a file that cannot be parsed or has a marker with the wrong shape. A variant's
+        row holds what its own file says, its base as the file names it — `config_variant_rows` reads
+        the base
     """
     base = dict(configuration_name=configuration_name(candidate.path), origin=candidate.origin,
                 modified_at=_iso(candidate.mtime))
@@ -91,14 +105,23 @@ def read_config_file(candidate: DiscoveredConfigFile, market_type_of: MarketType
         if not isinstance(data, dict):
             return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
         user_owned = candidate.origin is not ConfigOrigin.CONFIGS
+        # Asked first, as the loader does: a file naming a base is a variant whatever else it holds
+        if VARIANT_MARKER in data:
+            # A sweep's runs are runs of its base: its row would count none, ever
+            if is_sweep_spec(data):
+                return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
+            return DirectoryRow(status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
+                                **base, **_variant_fields(data, candidate.path))
         if SCENARIO_SET_MARKER in data:
             return DirectoryRow(status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
                                 **base, **_scenario_set_fields(data, market_type_of),
+                                config_conflicts=scenario_set_conflicts(data, candidate.path.name),
                                 **_declared_fields(data, candidate.path.name, user_owned))
         if PROFILE_MARKERS <= data.keys():
             return DirectoryRow(status=ConfigReadStatus.READABLE,
                                 kind=ConfigKind.AUTOTRADER_PROFILE,
                                 **base, **_profile_fields(data, market_type_of),
+                                config_conflicts=profile_conflicts(data),
                                 **_declared_fields(data, candidate.path.name, user_owned))
         return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
     except ConfigFileUnreadable as error:
@@ -107,19 +130,20 @@ def read_config_file(candidate: DiscoveredConfigFile, market_type_of: MarketType
 
 def config_kind_of(path: Path) -> Optional[ConfigKind]:
     """
-    Which kind of configuration a file is, by the same markers the directory reads.
+    Whether a file is a scenario set or a profile, by their markers. A variant is neither: it names a
+    set, and the directory lists it as one because the scenario-set run starts it.
 
     Args:
         path: The file
 
     Returns:
-        Its kind, or None for a file that does not parse or carries neither marker
+        Its kind, or None for a file that does not parse, carries neither marker or names a base
     """
     try:
         data = _load(path)
     except ConfigFileUnreadable:
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or VARIANT_MARKER in data:
         return None
     if SCENARIO_SET_MARKER in data:
         return ConfigKind.SCENARIO_SET
@@ -187,7 +211,7 @@ def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectorySc
     """
     try:
         data = _load(path)
-        if not isinstance(data, dict) or SCENARIO_SET_MARKER not in data:
+        if not isinstance(data, dict) or SCENARIO_SET_MARKER not in data or VARIANT_MARKER in data:
             return []
         global_strategy, scenarios = _scenario_parts(data)
     except ConfigFileUnreadable:
@@ -208,6 +232,30 @@ def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectorySc
             decision_logic=_text(strategy.get('decision_logic_type')),
         ))
     return entries
+
+
+def _variant_fields(data: Dict[str, Any], path: Path) -> Dict[str, Any]:
+    """
+    The row fields a stress variant's own file declares — what it runs is its base's to say.
+
+    Args:
+        data: The parsed file
+        path: The file
+
+    Returns:
+        The fields; for a file the loader would refuse, the refusal and no kind and no base, unless
+        the file still names them
+    """
+    fields: Dict[str, Any] = dict(name=path.stem, config_description=_description(data))
+    try:
+        fields['variant_kind'] = read_stress_variant(data, path.name).variant_kind
+    except ConfigConflictError as error:
+        fields['config_conflicts'] = [ConfigConflict(conflict_id=error.conflict_id, message=str(error))]
+        if data.get(VARIANT_KIND_KEY) == VariantKind.STRESS_VARIANT.value:
+            fields['variant_kind'] = VariantKind.STRESS_VARIANT
+    if isinstance(data[VARIANT_MARKER], str):
+        fields['base_configuration_name'] = data[VARIANT_MARKER]
+    return fields
 
 
 def _scenario_set_fields(data: Dict[str, Any], market_type_of: MarketTypeOf) -> Dict[str, Any]:
@@ -296,7 +344,23 @@ def _declared_fields(data: Dict[str, Any], file_name: str, user_owned: bool) -> 
         # The same refusal a run would meet at its start; here it makes the row unreadable,
         # exactly like a marker with the wrong shape.
         raise ConfigFileUnreadable(str(error)) from None
-    return dict(run_purpose=run_purpose, config_description=data.get('description'))
+    return dict(run_purpose=run_purpose, config_description=_description(data))
+
+
+def _description(data: Dict[str, Any]) -> Optional[str]:
+    """
+    Why a configuration exists, as its file says.
+
+    Args:
+        data: The parsed file
+
+    Returns:
+        Its `description`, None when it has none
+    """
+    description = data.get('description')
+    if description is not None and not isinstance(description, str):
+        raise ConfigFileUnreadable('`description` is not a string')
+    return description
 
 
 def _scenario_parts(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -315,7 +379,7 @@ def _scenario_parts(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str
     global_strategy = global_block.get('strategy_config') or {}
     if not isinstance(global_strategy, dict):
         raise ConfigFileUnreadable('`global.strategy_config` is not an object')
-    scenarios = data.get('scenarios') or []
+    scenarios = data.get('scenarios', [])
     if not isinstance(scenarios, list) or not all(isinstance(s, dict) for s in scenarios):
         raise ConfigFileUnreadable('`scenarios` is not a list of objects')
     return global_strategy, scenarios
@@ -366,13 +430,20 @@ def _load(path: Path) -> Any:
         The parsed content
     """
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
+        text = path.read_text(encoding='utf-8')
+        content = json.loads(text)
+        # Half of a character pair parses, and then no answer holding it can be sent
+        if '\\ud' in text.lower():
+            json.dumps(content, ensure_ascii=False).encode('utf-8')
+        return content
     except json.JSONDecodeError as error:
         raise ConfigFileUnreadable(f'line {error.lineno}: {error.msg}') from error
     except OSError as error:
         # Its text names the file by its absolute path, and the reason is served
         raise ConfigFileUnreadable(error.strerror or type(error).__name__) from error
-    except UnicodeDecodeError as error:
+    except (ValueError, RecursionError) as error:
+        # Bytes that are no text, half a character pair, a number of thousands of digits, brackets nested
+        # without end
         raise ConfigFileUnreadable(str(error)) from error
 
 

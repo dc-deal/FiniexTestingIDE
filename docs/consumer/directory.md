@@ -32,6 +32,68 @@ served. See [row keys](/api/v1/docs/row-keys).
 
 `kind` is `scenario_set` or `autotrader_profile`, and null where the file could not be read.
 
+## What a run would refuse
+
+A file can be read and still hold something no run accepts: a misspelt key, a section of the wrong
+shape. `config_conflicts` lists what the files show of that without being loaded, one entry per
+section:
+
+```json
+{ "status": "readable",
+  "config_conflicts": [
+    { "conflict_id": "unknown_key",
+      "message": "Unknown keys in scenario[monday]: stress_test_confg — …" } ] }
+```
+
+Branch on `conflict_id` and show `message`, whose wording may change at any time:
+
+| `conflict_id` | What is wrong |
+|---|---|
+| `unknown_key` | a section holds a key nobody reads — nearly always a typing error |
+| `malformed_section` | a section or a declaration does not have the shape it must have, such as a list where an object belongs |
+| `variant_kind_unknown` | a file names a base and does not say which kind of variant it is, or names a kind that does not exist |
+| `section_not_allowed` | a variant changes a section its kind may not change |
+| `base_not_found` | no scenario set goes by the name the variant gives its base |
+| `base_name_ambiguous` | several files go by that name |
+| `base_not_a_scenario_set` | the base is another kind of file, or its text cannot be parsed |
+| `base_is_a_variant` | the base is a variant itself |
+| `base_refused` | the base has a conflict of its own, or is `unreadable` for another reason |
+
+A variant shows the first of its own only; a scenario set and a profile show every one. A scenario
+switched off is not judged, because no run reads it.
+
+**An empty list is no promise that a run starts.** A missing field, a value of the wrong type, a
+parameter a strategy does not know, a comment in a section that takes none and a fault in the
+application's own settings show only when the file is loaded.
+
+## A stress variant
+
+A stress variant is a small file that names a scenario set as its base and lays a stress test over
+every scenario of it. A scenario-set run starts it, so its `kind` is `scenario_set`, and two fields say
+what it is:
+
+```json
+{ "configuration_name": "configs/scenario_sets/my_set_stress.json",
+  "kind": "scenario_set", "variant_kind": "stress_variant",
+  "base_configuration_name": "configs/scenario_sets/my_set.json" }
+```
+
+`name`, `modified_at`, `config_description` and the runs are the variant's own. Everything else it
+declares — scenarios, symbols, brokers, strategy, `run_purpose` — is its **base's**, read again each time
+the list is refreshed, because the variant runs whatever its base says at that moment. So its row can
+change while its `modified_at` does not.
+
+`variant_kind` is null for a file that is no variant, and for one whose kind is not known, which a
+conflict then says. `base_configuration_name` is null for a file that is no variant, and where the base
+cannot be used — not found, named ambiguously, or no scenario set: the scenario counts then read 0 and
+`run_purpose` is null.
+
+A token granted a variant alone sees its base's name and what the base declares, but not the base's own
+row.
+
+A parameter search over a scenario set is no row: it starts many runs, not one, and each of them counts
+on the scenario set it was made from.
+
 ## Which file it is
 
 `configuration_name` is the file's path in the project it belongs to, always with forward slashes,
@@ -60,7 +122,7 @@ strategy settings:
 
 | Field | Meaning |
 |---|---|
-| `name` | the scenario set's or the profile's own declared name |
+| `name` | the scenario set's or the profile's own declared name; a variant's file name without its ending |
 | `modified_at` | when the file last changed |
 | `scenarios_declared` · `scenarios_enabled` | every scenario the file names, and the ones that would actually run |
 | `symbols` | the distinct symbols of the enabled scenarios |
@@ -86,7 +148,7 @@ contract 16, so that one word means one thing across this API.
 `market_types` is `crypto`, `forex`, or `unknown` for a broker this server has no market type
 configured for.
 
-Three fields describe a profile only and are empty or null for a scenario set:
+Three fields describe a profile only and are empty or null for a scenario set, a variant included:
 
 - `bot_id` — the bot's declared identity
 - `adapter_type` — `mock` or `live`
@@ -127,7 +189,8 @@ configuration roots now instead. Reading changes nothing but that cache.
 
 `GET /api/v1/directory/entry` takes the `configuration_name` exactly as the list spells it, as a
 query parameter because it holds slashes — `?configuration_name=configs/scenario_sets/my_set.json`,
-percent-encoded or not. A file name alone finds nothing. It answers with three things: the file's row, its scenarios read **fresh** from the file, and the ids of the runs
+percent-encoded or not. A file name alone finds nothing. It answers with three things: the file's row,
+its scenarios read **fresh** from the file — a variant's from its base's — and the ids of the runs
 started from it, newest first.
 
 `scenarios` is keyed by `name` and is empty both for a profile and for an unreadable file. One
@@ -151,8 +214,8 @@ On these rows an absent **string** is empty rather than null: `name`, `reason`,
 `bot_id`, `adapter_type`, `last_run_at` and `last_run_id` all read `""` when there is nothing to
 say, and a scenario's `end` reads `""` where its window is open. Treat those the way
 [nulls](/api/v1/docs/nulls) says to treat a null — as absence, not as a value. The newer
-`config_description` is the exception: it is null when the file has none, the spelling of absence
-every field moves to.
+`config_description`, `variant_kind` and `base_configuration_name` are the exception: they are null,
+the spelling of absence every field moves to.
 
 The two fields that are genuinely three-state, and must not be collapsed into two, are
 `dry_run_declared` and `last_run_figures`.

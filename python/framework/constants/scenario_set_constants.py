@@ -24,6 +24,10 @@ VARIANT_MARKER = 'base_scenario_set'
 # The key a variant file names its kind under. A sweep spec carries none, and is a sweep.
 VARIANT_KIND_KEY = 'variant_kind'
 
+# The key a sweep spec holds its grid under. A file that names a base and holds neither a kind nor a
+# grid is a variant whose kind is missing or misspelt.
+SWEEP_GRID_KEY = 'grid'
+
 # The key the run-config store embeds a variant's base under, beside the variant file's own keys:
 # a variant run's source is the two together, so its `config_id` moves when either one changes. A
 # variant file may not declare it — its kind's key set does not hold it.

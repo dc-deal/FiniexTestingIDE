@@ -38,37 +38,7 @@ from python.framework.types.config_directory_types import (
 from python.framework.types.run_outcome_types import RunOutcome
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.run_results_types import RunProvenance
-
-
-class _Roots:
-    """The getters the directory reads, answered from one tmp tree."""
-
-    def __init__(self, root: Path):
-        self._root = root
-
-    def get_user_scenario_sets_path(self) -> str:
-        return str(self._root / 'user_configs' / 'scenario_sets')
-
-    def get_user_autotrader_profiles_path(self) -> str:
-        return str(self._root / 'user_configs' / 'autotrader_profiles')
-
-    def get_user_algo_dirs(self) -> list:
-        return [str(self._root / 'user_algos')]
-
-    def get_scenario_sets_path(self) -> str:
-        return str(self._root / 'configs' / 'scenario_sets')
-
-    def get_autotrader_profiles_path(self) -> str:
-        return str(self._root / 'configs' / 'autotrader_profiles')
-
-    def get_config_directory_path(self) -> str:
-        return str(self._root / 'cache')
-
-    def get_file_logging_config_object(self):
-        return SimpleNamespace(run_index=self._root / 'runs' / 'runs_index.parquet')
-
-    def get_run_ledger_path(self) -> str:
-        return str(self._root / 'runs' / 'ledger')
+from tests.shared.config_tree_roots import ConfigTreeRoots
 
 
 def _set(name: str, scenarios: list, strategy: dict = None) -> dict:
@@ -114,7 +84,7 @@ def tree(tmp_path, monkeypatch):
 
 def _directory(tree: Path) -> ConfigDirectory:
     """A directory over the tmp tree."""
-    return ConfigDirectory(_Roots(tree))
+    return ConfigDirectory(ConfigTreeRoots(tree))
 
 
 def _rows(tree: Path) -> dict:
@@ -310,7 +280,7 @@ class TestEveryFileIsItsOwnRow:
         _write(outside / 'one/my_set.json', _set('one', [_scenario('a')]))
         _write(outside / 'two/my_set.json', _set('two', [_scenario('a')]))
         _write(outside / 'two/alone.json', _set('alone', [_scenario('a')]))
-        monkeypatch.setattr(_Roots, 'get_user_algo_dirs', lambda self: [str(outside)])
+        monkeypatch.setattr(ConfigTreeRoots, 'get_user_algo_dirs', lambda self: [str(outside)])
 
         rows = _rows_by_name(tree)
 
@@ -367,7 +337,7 @@ class TestWhatACommandLineMayWrite:
         _write(outside / 'my_set.json', _set('outside', [_scenario('a')]))
         _write(outside / 'alone.json', _set('alone', [_scenario('a')]))
         _write(tree / 'configs/scenario_sets/my_set.json', _set('shipped', [_scenario('a')]))
-        monkeypatch.setattr(_Roots, 'get_user_algo_dirs', lambda self: [str(outside)])
+        monkeypatch.setattr(ConfigTreeRoots, 'get_user_algo_dirs', lambda self: [str(outside)])
         directory = _directory(tree)
 
         with pytest.raises(AmbiguousConfigNameError):
@@ -382,7 +352,7 @@ class TestWhatACommandLineMayWrite:
         monkeypatch.setattr(config_directory_validation, 'ConfigDirectory',
                             lambda: _directory(tree))
         monkeypatch.setattr(config_directory_validation, 'ScenarioConfigLoader', lambda: MagicMock(
-            load_config=lambda path: SimpleNamespace(scenarios=['a'])))
+            load_config=lambda path, freeze_base: SimpleNamespace(scenarios=['a'])))
 
         results = config_directory_validation.validate_scenario_sets(
             ['twice.json', 'nope.json', 'good.json'])

@@ -149,6 +149,18 @@ class TestTheFileOfAReference:
         assert find_configuration('algos/my_algo/twice.json', roots) == Path(
             'algos/my_algo/twice.json')
 
+    def test_a_caller_that_has_just_walked_hands_its_files_over(self, roots, project):
+        """The search remembers a walk; the files handed over are the tree as it is now."""
+        assert find_configuration('my_set.json', roots) == Path('sets/backtesting/my_set.json')
+        second = _write(project / 'algos/my_set.json').relative_to(project)
+        walked = [path for root in roots for path in json_files_under(root)]
+        beside = _write(project / 'elsewhere/alone.json').relative_to(project)
+
+        with pytest.raises(AmbiguousConfigNameError) as refusal:
+            find_configuration('my_set.json', roots, files=walked)
+        assert set(refusal.value.matches) == {Path('sets/backtesting/my_set.json'), second}
+        assert find_configuration('alone.json', roots, files=[beside]) is None, 'under no root'
+
 
 class TestBothLoadersAskIt:
 

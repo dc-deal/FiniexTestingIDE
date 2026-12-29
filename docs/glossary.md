@@ -381,6 +381,13 @@ configuration a ledger row carries is a different field, `strategy_config_json`;
 `/reports/runs/{run_id}/config` is the *frozen* configuration the run was given (`config_id`). See
 [Data Storage Layout](architecture/data_storage_layout.md).
 
+**configuration conflict** (`config_conflicts`) — Something in a configuration file that no run
+accepts and that the files show without being loaded, such as a misspelt key or a variant's missing
+base. The configuration directory lists it on the file's row, which stays `readable`. A file without
+one is not promised to start: a missing field or a value of the wrong type shows only when it is
+loaded. Not two files of one name, which are two rows. See
+[Configuration Cascade](config_cascade_guide.md#-what-a-file-shows-before-a-run).
+
 **configuration layer** (`ConfigLayer`) — Any source a configuration value can come from: a model's
 default (`code_default`), a shipped file, the operator's workspace copy of it, a scenario set's own
 top level (`scenario_set`, for its declarations such as `run_purpose`), its `global` block, a
@@ -1475,7 +1482,9 @@ as its base and changes only the sections its kind allows; everything else is re
 `stress_test_config` over every scenario of its base and runs as one backtest named by the variant
 file. Its run's source is the variant and the base together — the base embedded under
 `base_scenario_set_content` — so its `config_id` names the pair. A variant's base is always a
-scenario set, never another variant. Not a *combination*, which is one of a sweep's runs. See
+scenario set, never another variant. The configuration directory lists a stress variant as a row of
+its own, with its base's scenarios, and no sweep. Not a *combination*, which is one of a sweep's
+runs. See
 [Configuration Cascade](config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set).
 
 **venue** — The real marketplace behind a broker entry: Kraken, an MT5 broker.

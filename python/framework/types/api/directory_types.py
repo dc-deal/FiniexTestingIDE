@@ -12,10 +12,12 @@ from pydantic import BaseModel
 
 from python.framework.types.api.report_types import RunListFigures
 from python.framework.types.config_directory_types import (
+    ConfigConflictId,
     ConfigKind,
     ConfigOrigin,
     ConfigReadStatus,
 )
+from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.types.run_purpose_types import RunPurpose
 
 # What makes one directory row unique: which FILE it is, by its path below the data home or the
@@ -25,9 +27,24 @@ from python.framework.types.run_purpose_types import RunPurpose
 DIRECTORY_ROW_KEY = ['configuration_name']
 
 
+class ConfigConflict(BaseModel):
+    """
+    One thing in a configuration file no run accepts.
+
+    Args:
+        conflict_id: Which kind it is — what a program branches on
+        message: What is wrong and where, for a person; its wording may change at any time
+    """
+    conflict_id: ConfigConflictId
+    message: str
+
+
 class DirectoryRow(BaseModel):
     """
     One configuration file, as far as reading it — not running it — can tell.
+
+    A stress variant is a row of kind `scenario_set`, because the scenario-set run starts it: its name,
+    description and runs are its own, and what it declares below is its base's, which it runs.
 
     Args:
         kind: Which pipeline it starts; None when the file could not be read
@@ -38,7 +55,15 @@ class DirectoryRow(BaseModel):
         status: `readable` or `unreadable` (it does not parse, or it lies outside the project and
             shares its name with another file there); never a validation verdict
         reason: Why it is unreadable, '' otherwise
-        name: The scenario set's `scenario_set_name`, or the profile's `profile_name`
+        config_conflicts: What in the file a run would be refused for, as far as the files show it
+            without loading them; empty when nothing was found, which is no promise that a run starts
+        variant_kind: Which kind of variant the file is (#674); None for a file that is no variant,
+            and for one whose kind is not known, which a conflict says
+        base_configuration_name: The scenario set a variant derives from, by its configuration name;
+            None for a file that is no variant, and for a variant whose base cannot be used, which a
+            conflict says
+        name: The scenario set's `scenario_set_name`, or the profile's `profile_name`; a variant's
+            file name without its ending, which names its runs
         modified_at: When the file last changed, ISO-8601 UTC — a file being edited shows here
         scenarios_declared: Every scenario the file names, `enabled: false` ones included
             (a profile is one unit)
@@ -73,6 +98,9 @@ class DirectoryRow(BaseModel):
     origin: ConfigOrigin
     status: ConfigReadStatus
     reason: str = ''
+    config_conflicts: List[ConfigConflict] = []
+    variant_kind: Optional[VariantKind] = None
+    base_configuration_name: Optional[str] = None
     name: str = ''
     modified_at: str = ''
     scenarios_declared: int = 0
@@ -132,8 +160,8 @@ class DirectoryDetailResponse(BaseModel):
 
     Args:
         row: The directory row
-        scenarios: A scenario set's scenarios, read fresh from the file; empty for a profile and
-            for an unreadable file
+        scenarios: A scenario set's scenarios, read fresh from the file — a variant's from its
+            base's; empty for a profile and for an unreadable file
         runs: Run ids started from this file, newest first
     """
     # What makes one of `scenarios` unique (§49): a scenario is addressed by its name within its set.

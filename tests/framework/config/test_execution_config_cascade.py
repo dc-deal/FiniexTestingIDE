@@ -19,8 +19,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from python.framework.exceptions.config_conflict_errors import ConfigConflictError
 from python.framework.logging.global_logger import GlobalLogger
 from python.framework.trading_env.simulation.order_latency_simulator import OrderLatencySimulator
+from python.framework.types.config_directory_types import ConfigConflictId
 from python.framework.types.config_types.backtesting_config_types import TradeSimulatorDefaults
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
 
@@ -110,6 +112,48 @@ class TestExecutionConfigCascade:
         msg = str(exc_info.value)
         assert 'Unknown keys in global:' in msg
         assert 'execution_confg' in msg
+
+
+class TestAScenariosOwnEntry:
+    """A misspelt block in an entry read as absent: the scenario ran without it, and nothing said so."""
+
+    @staticmethod
+    def _load_with(tmp_path: Path, **changes) -> list:
+        """Load a cascade fixture whose one scenario's entry is changed."""
+        data = json.loads((_FIXTURE_DIR / 'no_overrides.json').read_text(encoding='utf-8'))
+        data['scenarios'][0].update(changes)
+        path = tmp_path / 'my_set.json'
+        path.write_text(json.dumps(data), encoding='utf-8')
+        return ScenarioConfigLoader().load_config(str(path)).scenarios
+
+    @pytest.mark.parametrize('misspelt', [
+        {'stress_test_confg': {'reject_open_order': {'enabled': True}}}, {'max_tick': 100}])
+    def test_a_misspelt_key_refuses_to_load(self, tmp_path, misspelt):
+        with pytest.raises(ConfigConflictError, match=rf'scenario\[.+\]: {next(iter(misspelt))}') as refusal:
+            self._load_with(tmp_path, **misspelt)
+        assert refusal.value.conflict_id is ConfigConflictId.UNKNOWN_KEY
+
+    @pytest.mark.parametrize('block', ['execution_config', 'trade_simulator_config', 'order_guard',
+                                       'stress_test_config'])
+    def test_a_block_that_is_no_object_is_refused_by_name(self, tmp_path, block):
+        """It used to stop inside the merge, with an error naming neither file nor section."""
+        with pytest.raises(ConfigConflictError, match=rf'scenario\[.+\]\.{block} is not an object') as refusal:
+            self._load_with(tmp_path, **{block: ['a list']})
+        assert refusal.value.conflict_id is ConfigConflictId.MALFORMED_SECTION
+
+    def test_what_an_entry_may_say_beside_its_blocks_loads(self, tmp_path):
+        scenarios = self._load_with(tmp_path, _comment='why', description='a quiet week', enabled=True,
+                                    max_ticks=100)
+        assert scenarios[0].max_ticks == 100
+
+    def test_a_disabled_scenario_is_not_read(self, tmp_path):
+        data = json.loads((_FIXTURE_DIR / 'no_overrides.json').read_text(encoding='utf-8'))
+        data['scenarios'].append({**data['scenarios'][0], 'scenario_name': 'off', 'enabled': False,
+                                  'max_tick': 1})
+        path = tmp_path / 'my_set.json'
+        path.write_text(json.dumps(data), encoding='utf-8')
+
+        assert len(ScenarioConfigLoader().load_config(str(path)).scenarios) == 1
 
 
 class TestAnOrderHasLatency:

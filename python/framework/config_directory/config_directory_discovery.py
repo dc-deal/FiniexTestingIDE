@@ -93,6 +93,21 @@ def profile_homes(app_config: AppConfigManager) -> List[Path]:
             *(Path(directory) for directory in app_config.get_user_algo_dirs())]
 
 
+def scenario_set_roots(app_config: AppConfigManager) -> List[Path]:
+    """
+    The folders a scenario set named by a run, or by a variant as its base, is searched in.
+
+    Args:
+        app_config: Supplies the configured paths
+
+    Returns:
+        The roots, the operator's own first
+    """
+    return [Path(app_config.get_user_scenario_sets_path()),
+            *(Path(directory) for directory in app_config.get_user_algo_dirs()),
+            Path(app_config.get_scenario_sets_path())]
+
+
 def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin]]:
     """
     The directories the walk covers, each with its origin.

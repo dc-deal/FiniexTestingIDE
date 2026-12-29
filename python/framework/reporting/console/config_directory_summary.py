@@ -29,7 +29,8 @@ _KIND_TITLES = {ConfigKind.SCENARIO_SET: '📙 SCENARIO SETS',
 def render_config_directory(listing: DirectoryListResponse, kind: Optional[ConfigKind] = None,
                             indent: str = '  ') -> None:
     """
-    Every configuration file, grouped by kind, unreadable ones last with their reason.
+    Every configuration file, grouped by kind, then the ones a run would be refused for and the
+    unreadable ones, each with its reason.
 
     Args:
         listing: The directory
@@ -49,6 +50,14 @@ def render_config_directory(listing: DirectoryListResponse, kind: Optional[Confi
         print(f'{indent}{rule}')
         for row in rows:
             _render_row(row, name_width, indent)
+    refused = [row for row in listing.rows if row.config_conflicts and row.kind in kinds]
+    if refused:
+        print(f'\n{indent}⛔ REFUSED AT THE START — {len(refused)} file(s) above hold something no run '
+              f'accepts')
+        print(f'{indent}{rule}')
+        for row in refused:
+            for conflict in row.config_conflicts:
+                print(f'{indent}{row.configuration_name:<{name_width}} {conflict.message}')
     unreadable = [row for row in listing.rows if row.status == ConfigReadStatus.UNREADABLE]
     if unreadable:
         print(f'\n{indent}⚠️  UNREADABLE — {len(unreadable)} file(s), shown so an edit in progress '
@@ -73,7 +82,12 @@ def render_config_directory_entry(detail: DirectoryDetailResponse, indent: str =
     if row.status == ConfigReadStatus.UNREADABLE:
         print(f'{indent}  unreadable: {row.reason}')
         return
+    for conflict in row.config_conflicts:
+        print(f'{indent}  ⛔ refused:  {conflict.message}')
     print(f'{indent}  name:        {row.name}')
+    if row.variant_kind is not None:
+        print(f'{indent}  variant:     {row.variant_kind.spoken_name()} of '
+              f'{row.base_configuration_name or "a base that cannot be used"}')
     print(f'{indent}  changed:     {row.modified_at[:19]}')
     print(f'{indent}  logic:       {", ".join(row.decision_logics) or "—"}')
     print(f'{indent}  workers:     {", ".join(row.workers) or "—"}')

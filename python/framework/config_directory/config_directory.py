@@ -10,6 +10,9 @@ read only when it changed.
 the run-config store (a RECORD), so a half-finished file being edited became a permanent
 "version". Here the run-config store is not touched at all.
 
+**A variant is joined with its base at every refresh** (`config_variant_rows`), after the cache: what it
+runs is its base's to say, and the base may change while the variant's file does not (#674).
+
 **The run figures are joined at serve time** from the run index (a run and a row name the file by the
 same `configuration_name`), never cached with the row: a run that starts must show up at once,
 and the file did not change because it ran.
@@ -17,6 +20,7 @@ and the file did not change because it ran.
 
 import time
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -34,6 +38,7 @@ from python.framework.config_directory.config_directory_discovery import (
     discover_config_files,
 )
 from python.framework.config_directory.config_directory_index import ConfigDirectoryIndex
+from python.framework.config_directory.config_variant_rows import ConfigVariantRows
 from python.framework.constants.run_layout_constants import RUN_TYPE_AUTOTRADER, RUN_TYPE_SIMULATION
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.reporting.store.run_list_figures import get_run_list_figures
@@ -59,8 +64,25 @@ FRESHNESS_S = 30.0
 _RUN_TYPE_OF = {ConfigKind.SCENARIO_SET: RUN_TYPE_SIMULATION,
                 ConfigKind.AUTOTRADER_PROFILE: RUN_TYPE_AUTOTRADER}
 
-# The last refresh per cache file, stamped on the MONOTONIC clock (§9): (when, rows, paths).
-_MEMO: Dict[str, Tuple[float, List[DirectoryRow], Dict[str, Path]]] = {}
+
+@dataclass(frozen=True)
+class _ServedDirectory:
+    """
+    One refresh of the directory.
+
+    Args:
+        rows: The served rows, with their run figures
+        paths: Where each file lives, by configuration name
+        scenario_files: The file each one's scenarios stand in — its own, a variant's base's; no
+            entry for a variant whose base was not found
+    """
+    rows: List[DirectoryRow]
+    paths: Dict[str, Path]
+    scenario_files: Dict[str, Path]
+
+
+# The last refresh per cache file, stamped on the MONOTONIC clock: when, and what it found.
+_MEMO: Dict[str, Tuple[float, _ServedDirectory]] = {}
 
 
 def clear_config_directory_memo() -> None:
@@ -131,7 +153,7 @@ class ConfigDirectory:
         Returns:
             The directory
         """
-        rows, _ = self._rows(refresh)
+        rows = self._served(refresh).rows
         return DirectoryListResponse(rows=rows, count=len(rows))
 
     def name_of(self, reference: str) -> Optional[str]:
@@ -163,14 +185,14 @@ class ConfigDirectory:
         Returns:
             The detail, or None when the directory lists no such file
         """
-        rows, paths = self._rows(refresh=False)
-        row = next((candidate for candidate in rows if candidate.configuration_name == name),
+        served = self._served(refresh=False)
+        row = next((candidate for candidate in served.rows if candidate.configuration_name == name),
                    None)
         if row is None:
             return None
         scenarios = []
-        if row.kind == ConfigKind.SCENARIO_SET:
-            scenarios = read_scenarios(paths[name], market_type_lookup())
+        if row.kind == ConfigKind.SCENARIO_SET and name in served.scenario_files:
+            scenarios = read_scenarios(served.scenario_files[name], market_type_lookup())
         runs = self._runs_of(self._run_index.read(), row)
         return DirectoryDetailResponse(row=row, scenarios=scenarios,
                                        runs=list(runs['run_id']) if not runs.empty else [])
@@ -184,11 +206,11 @@ class ConfigDirectory:
         a repair path must not depend on the stores it repairs or on the ledger.
 
         Returns:
-            Configuration name → declared purpose; None for a file that cannot be read, which is a
-            file whose purpose is unknown and not a file that is missing
+            Configuration name → declared purpose, a variant's being its base's; None for a file that
+            cannot be read and for a variant whose base cannot, which is a file whose purpose is
+            unknown and not a file that is missing
         """
-        return {row.configuration_name: row.run_purpose for _, row in self._read_rows()
-                if row.status == ConfigReadStatus.UNREADABLE or row.run_purpose is not None}
+        return {row.configuration_name: row.run_purpose for _, row, _ in self._read_rows()}
 
     def path_of(self, name: str) -> Optional[Path]:
         """
@@ -200,48 +222,51 @@ class ConfigDirectory:
         Returns:
             Its path, or None when the directory lists no such file
         """
-        _, paths = self._rows(refresh=False)
-        return paths.get(name)
+        return self._served(refresh=False).paths.get(name)
 
-    def _rows(self, refresh: bool) -> Tuple[List[DirectoryRow], Dict[str, Path]]:
+    def _served(self, refresh: bool) -> _ServedDirectory:
         """
-        The served rows and where each file lives, from the memo when it is fresh enough.
+        The directory as it is served, from the memo when it is fresh enough.
 
         Args:
             refresh: Ignore the memo
 
         Returns:
-            (rows with run figures, configuration name → path)
+            The directory
         """
         key = str(self._index.get_path())
         cached = _MEMO.get(key)
         if cached and not refresh and time.monotonic() - cached[0] < FRESHNESS_S:
-            return cached[1], cached[2]
-        rows, paths = self._refreshed_rows()
-        _MEMO[key] = (time.monotonic(), rows, paths)
-        return rows, paths
+            return cached[1]
+        served = self._refreshed()
+        _MEMO[key] = (time.monotonic(), served)
+        return served
 
-    def _refreshed_rows(self) -> Tuple[List[DirectoryRow], Dict[str, Path]]:
+    def _refreshed(self) -> _ServedDirectory:
         """
         Walk the roots, read what changed, write the cache when anything did, join the runs.
 
         Returns:
-            (rows with run figures, newest-changed first; configuration name → path)
+            The directory, its rows newest-changed first
         """
-        served = self._read_rows()
+        read = self._read_rows()
         runs = self._run_index.read()
         figures = get_run_list_figures(Path(self._app_config.get_run_ledger_path()))
-        rows = [self._with_runs(row, runs, figures) for _, row in served]
+        rows = [self._with_runs(row, runs, figures) for _, row, _ in read]
         rows.sort(key=lambda row: row.modified_at, reverse=True)
-        return rows, {row.configuration_name: candidate.path for candidate, row in served}
+        return _ServedDirectory(
+            rows=rows,
+            paths={row.configuration_name: candidate.path for candidate, row, _ in read},
+            scenario_files={row.configuration_name: path for _, row, path in read if path is not None})
 
-    def _read_rows(self) -> List[Tuple[DiscoveredConfigFile, DirectoryRow]]:
+    def _read_rows(self) -> List[Tuple[DiscoveredConfigFile, DirectoryRow, Optional[Path]]]:
         """
         Walk the roots, read what changed and write the cache when anything did — the rows as
         the files declare them, before any run is joined in.
 
         Returns:
-            (file, row) for every configuration the directory serves, one row per name
+            (file, row, the file its scenarios stand in) for every configuration the directory serves,
+            one row per name
         """
         candidates = discover_config_files(self._app_config)
         cached = self._cached_rows()
@@ -265,13 +290,15 @@ class ConfigDirectory:
                   'row_json': row.model_dump_json()} for candidate, row in entries],
                 columns=ConfigDirectoryIndex.COLUMNS))
 
-        configurations = [(candidate, row) for candidate, row in entries
+        # After the cache is written: what a variant takes from its base is never in it
+        variants = ConfigVariantRows(self._app_config, entries, market_type_of)
+        configurations = [(candidate, *variants.with_base(candidate, row)) for candidate, row in entries
                           if row.status != ConfigReadStatus.NOT_A_CONFIG]
-        files = Counter(row.configuration_name for _, row in configurations)
+        files = Counter(row.configuration_name for _, row, _ in configurations)
         served = {}
-        for candidate, row in configurations:
+        for candidate, row, scenario_file in configurations:
             name = row.configuration_name
-            served.setdefault(name, (candidate, _with_shared_name(row, files[name])))
+            served.setdefault(name, (candidate, _with_shared_name(row, files[name]), scenario_file))
         return list(served.values())
 
     def _cached_rows(self) -> Dict[str, Tuple[float, int, DirectoryRow]]:

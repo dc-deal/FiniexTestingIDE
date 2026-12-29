@@ -4,7 +4,9 @@ FiniexTestingIDE - Config Directory Validation (#554)
 The deep check the directory deliberately does not make on every read: every scenario set it
 lists, run through the REAL loader — cascade, structural guard and Pydantic validation — the way
 a run would load it. It is an explicit command rather than part of the listing because the
-loader creates directories and logs, which a listing must never do.
+loader creates directories and logs, which a listing must never do. What one file shows by itself the
+listing does say, as a row's conflicts; this finds the rest, such as a wrong value type or a missing
+field. A stress variant is loaded without freezing its base: validating writes no record (#674).
 
 Parameter-schema validation is still not part of it: that runs at the start of a batch, against
 the resolved components, and is where a stale parameter name surfaces.
@@ -48,7 +50,8 @@ def validate_scenario_sets(files: Optional[List[str]] = None) -> List[ConfigVali
                 configuration_name=row.configuration_name, ok=False, reason=row.reason))
             continue
         try:
-            loaded = loader.load_config(str(directory.path_of(row.configuration_name)))
+            loaded = loader.load_config(str(directory.path_of(row.configuration_name)),
+                                        freeze_base=False)
         except (ValueError, KeyError, TypeError, OSError) as error:
             # A configuration the loader refuses is the finding (§33); anything else is a defect
             # in the loader and propagates.

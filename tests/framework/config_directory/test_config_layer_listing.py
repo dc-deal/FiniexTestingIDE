@@ -29,42 +29,12 @@ from python.scenario.rendered_scenario_set_builder import (
     render_scenario_set_layers,
 )
 from python.scenario.scenario_config_loader import ScenarioConfigLoader
+from tests.shared.config_tree_roots import ConfigTreeRoots
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SET = 'backtesting_validation_test.json'
 _TWO_SCENARIOS = 'BTCUSD_sandbox.json'
 _PROFILE = 'mock_session_test.json'
-
-
-class _Roots:
-    """The getters the directory reads, answered from one tmp tree."""
-
-    def __init__(self, root: Path):
-        self._root = root
-
-    def get_user_scenario_sets_path(self) -> str:
-        return str(self._root / 'user_configs' / 'scenario_sets')
-
-    def get_user_autotrader_profiles_path(self) -> str:
-        return str(self._root / 'user_configs' / 'autotrader_profiles')
-
-    def get_user_algo_dirs(self) -> list:
-        return [str(self._root / 'user_algos')]
-
-    def get_scenario_sets_path(self) -> str:
-        return str(self._root / 'configs' / 'scenario_sets')
-
-    def get_autotrader_profiles_path(self) -> str:
-        return str(self._root / 'configs' / 'autotrader_profiles')
-
-    def get_config_directory_path(self) -> str:
-        return str(self._root / 'cache')
-
-    def get_file_logging_config_object(self):
-        return SimpleNamespace(run_index=self._root / 'runs' / 'runs_index.parquet')
-
-    def get_run_ledger_path(self) -> str:
-        return str(self._root / 'runs' / 'ledger')
 
 
 @pytest.fixture
@@ -79,7 +49,7 @@ def directory(tmp_path, monkeypatch):
     for name in (_SET, _TWO_SCENARIOS):
         shutil.copy(next((_ROOT / 'configs' / 'scenario_sets').rglob(name)), sets / name)
     shutil.copy(next((_ROOT / 'configs' / 'autotrader_profiles').rglob(_PROFILE)), profiles / _PROFILE)
-    yield ConfigDirectory(_Roots(tmp_path))
+    yield ConfigDirectory(ConfigTreeRoots(tmp_path))
     clear_config_directory_memo()
 
 

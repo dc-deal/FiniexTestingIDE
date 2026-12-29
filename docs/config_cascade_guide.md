@@ -12,10 +12,11 @@
 4. [The Cascade Chain](#-the-cascade-chain)
 5. [Cascading Parameters](#-cascading-parameters)
 6. [Variants — a File Derived from a Scenario Set](#-variants--a-file-derived-from-a-scenario-set)
-7. [Non-Cascading Parameters](#-non-cascading-parameters)
-8. [What a Run Shows at Its Start](#-what-a-run-shows-at-its-start)
-9. [Examples](#-examples)
-10. [Best Practices](#-best-practices)
+7. [What a File Shows Before a Run](#-what-a-file-shows-before-a-run)
+8. [Non-Cascading Parameters](#-non-cascading-parameters)
+9. [What a Run Shows at Its Start](#-what-a-run-shows-at-its-start)
+10. [Examples](#-examples)
+11. [Best Practices](#-best-practices)
 
 ---
 
@@ -846,14 +847,44 @@ it always was.
   a run records covers its whole lineage; overlay tools such as Kustomize allow chains, and this
   project deliberately does not;
 - a base that is missing, or a file that is no scenario set;
-- a `variant_kind` nobody declared, and a misspelt key at the top level or in the stress block — a
+- a `variant_kind` nobody declared, and a misspelt key or a value of the wrong shape at the top level or
+  in the stress block — a
   file that names a base and declares no `variant_kind` reads as a sweep spec, and the refusal says how
   a stress variant declares its kind;
 - a sweep spec given to the scenario-set run, and a variant given to a Profile Run, which reads its
   global block from a scenario set and is given the base instead.
 
-Not here: the configuration directory does not list variants yet — a variant file among the
-scenario sets reads there as `not_a_config`.
+**Where it shows.** The configuration directory lists a stress variant beside the scenario sets, with its
+base's scenarios, and says there what of this list applies to it, before anybody starts it — see
+[What a file shows before a run](#-what-a-file-shows-before-a-run). A sweep spec is no row: it starts many
+runs, and each counts on its base.
+
+---
+
+## ⛔ What a File Shows Before a Run
+
+A misspelt key is cheap to mend before a run and expensive after a night of them. So what ONE file
+shows by itself is said where the file is listed: `config_directory_cli.py list` and `show`, and the
+`config_conflicts` of a row in the API ([directory](consumer/directory.md)). The loaders ask the same
+functions, in `python/framework/validators/config_file_validator.py`, so nothing is refused in the list
+that a run accepts.
+
+| Checked where the file is listed | Found only by loading it |
+|---|---|
+| a key nobody reads, at any depth of the file's own sections — a scenario's entry and one event of a stress test included | a missing field |
+| a section that is no object | a value of the wrong type |
+| a stress variant's kind, its sections and its base | a typing error in `app_config.json` |
+| `features_beyond_venue` | a `_comment` in `execution_config`, `robustness` or `scenario_settings`, which take none |
+| | a strategy parameter — checked at the start of a batch |
+
+So a file without a conflict is not promised to start. `strategy_runner_cli.py validate` loads every
+scenario set the way a run does and names what is left; it writes no record, for a variant's base
+either.
+
+**A scenario's own entry is held to its keys too.** `"stress_test_confg": {…}` in an entry is refused,
+because the scenario would otherwise run without its stress test and nothing would say so. A scenario with `"enabled": false` is not
+read, so nothing in it is judged. `strategy_config` is left out: its keys belong to the components, which
+check them against their own schemas at the start of a batch.
 
 ---
 

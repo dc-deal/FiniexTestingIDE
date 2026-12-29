@@ -23,7 +23,7 @@ from python.framework.utils.config_fingerprint_utils import generate_config_fing
 from python.scenario.rendered_scenario_set_builder import render_scenario_set
 
 
-def freeze_named_set(loaded: LoadedScenarioConfig) -> FrozenSetIds:
+def freeze_named_set(loaded: LoadedScenarioConfig, write: bool = True) -> FrozenSetIds:
     """
     Name a scenario set by its content, and freeze its file and its rendered document.
 
@@ -34,6 +34,8 @@ def freeze_named_set(loaded: LoadedScenarioConfig) -> FrozenSetIds:
 
     Args:
         loaded: The named set, loaded — a variant's own variant block included in its rendering
+        write: Whether the two are frozen; False computes the ids and leaves the store closed, for a
+            caller that starts no run
 
     Returns:
         The two ids, whether the rendered document was frozen, and what could not be frozen and
@@ -57,6 +59,9 @@ def freeze_named_set(loaded: LoadedScenarioConfig) -> FrozenSetIds:
         document = None
         rendered_config_id = None
         failures.append(f'its rendered document was not frozen ({type(error).__name__}: {error})')
+    if not write:
+        return FrozenSetIds(config_id=config_id, rendered_config_id=rendered_config_id,
+                            freeze_failure='; '.join(failures))
     try:
         store = RunConfigStore(Path(AppConfigManager().get_run_configs_path()))
         store.set_index_lock_wait_s(SESSION_INDEX_LOCK_WAIT_S)

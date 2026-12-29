@@ -34,60 +34,18 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     TickSourceConfig,
 )
 from python.framework.types.config_types.operator_alerts_config_types import OperatorAlertsConfig
-from python.framework.types.config_types.performance_tracking_config_types import (
-    AutoTraderPerformanceTrackingConfig,
-)
 from python.framework.types.config_types.scenario_settings_config_types import (
     ScenarioSettingsConfig,
 )
-from python.framework.utils.config_check_utils import (
-    allowlist_from,
-    check_unknown_keys,
-    without_meta_keys,
-)
+from python.framework.utils.config_check_utils import without_meta_keys
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
 from python.framework.validators.adapter_wiring_validator import (
     refuse_live_adapter_on_replayed_ticks,
 )
-
-# ============================================
-# Known config keys per profile section
-# ============================================
-# Derived directly from the backing schema classes — single source of truth.
-# Adding a field to a Pydantic model or @dataclass automatically extends the
-# allowlist; no parallel hardcoded list to forget. Mixed support for both
-# Pydantic BaseModel (model_fields) and @dataclass (dataclasses.fields).
-
-# Top-level fields include where the configuration came from (`config_path`, `value_layers`,
-# `replaced_values`), which must NOT appear in profile JSON. Filter them out so the allowlist
-# matches the JSON surface.
-# `description` (#576) is a key with no field: it is checked on load and served by the
-# configuration directory from the file itself, and nothing that runs reads it.
-_KNOWN_PROFILE_TOP_KEYS: frozenset = (
-    (allowlist_from(AutoTraderConfig) - AutoTraderConfig.SOURCE_PROVENANCE) | {'description'}
+from python.framework.validators.config_file_validator import (
+    profile_sections,
+    refuse_unknown_keys,
 )
-_KNOWN_EXECUTION_KEYS: frozenset            = allowlist_from(AutotraderExecutionDefaults)
-_KNOWN_CLIPPING_KEYS: frozenset             = allowlist_from(ClippingMonitorDefaults)
-_KNOWN_DISPLAY_KEYS: frozenset              = allowlist_from(DisplayDefaults)
-_KNOWN_SAFETY_KEYS: frozenset               = allowlist_from(SafetyConfig)
-_KNOWN_ORDER_GUARD_KEYS: frozenset          = allowlist_from(OrderGuardDefaults)
-_KNOWN_DRIFT_AUDIT_KEYS: frozenset          = allowlist_from(DriftAuditConfig)
-_KNOWN_RECONCILIATION_KEYS: frozenset       = allowlist_from(ReconciliationDefaults)
-_KNOWN_API_MONITOR_KEYS: frozenset          = allowlist_from(ApiMonitorConfig)
-_KNOWN_STATE_PERSISTENCE_KEYS: frozenset    = allowlist_from(StatePersistenceDefaults)
-_KNOWN_STATE_FRAMES_KEYS: frozenset         = allowlist_from(StateFramesDefaults)
-_KNOWN_INDICATOR_SERIES_KEYS: frozenset     = allowlist_from(IndicatorSeriesDefaults)
-_KNOWN_COLD_START_KEYS: frozenset           = allowlist_from(ColdStartDefaults)
-_KNOWN_SESSION_END_KEYS: frozenset          = allowlist_from(SessionEndDefaults)
-_KNOWN_SHUTDOWN_KEYS: frozenset             = allowlist_from(ShutdownDefaults)
-_KNOWN_STORAGE_KEYS: frozenset              = allowlist_from(StorageDefaults)
-_KNOWN_OPERATOR_ALERTS_KEYS: frozenset      = allowlist_from(OperatorAlertsConfig)
-_KNOWN_CAPITAL_KEYS: frozenset              = allowlist_from(CapitalDefaults)
-_KNOWN_DEPLOYMENT_KEYS: frozenset           = allowlist_from(DeploymentConfig)
-_KNOWN_PERFORMANCE_TRACKING_KEYS: frozenset = allowlist_from(AutoTraderPerformanceTrackingConfig)
-_KNOWN_TICK_SOURCE_KEYS: frozenset          = allowlist_from(TickSourceConfig)
-_KNOWN_SCENARIO_SETTINGS_KEYS: frozenset    = allowlist_from(ScenarioSettingsConfig)
-
 
 def _block(raw: Dict[str, Any], **overrides: Any) -> Dict[str, Any]:
     """
@@ -153,7 +111,6 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     operator_alerts_raw = raw.get('operator_alerts', {})
     capital_raw = raw.get('capital', {})
     deployment_raw = raw.get('deployment', None)
-    performance_tracking_raw = execution_raw.get('performance_tracking', {})
 
     # MANDATORY, and the one block with no default to fall back on (#497). Every other
     # section may be omitted because its default is the safe reading; this one has no safe
@@ -179,29 +136,7 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
             f'and ledger row of this profile carries.')
 
     # Structural key validation — profile level (pre-construction, full provenance)
-    check_unknown_keys('profile (top level)', raw,              _KNOWN_PROFILE_TOP_KEYS)
-    check_unknown_keys('execution',           execution_raw,    _KNOWN_EXECUTION_KEYS)
-    check_unknown_keys('execution.performance_tracking', performance_tracking_raw, _KNOWN_PERFORMANCE_TRACKING_KEYS)
-    check_unknown_keys('clipping_monitor',    clipping_raw,     _KNOWN_CLIPPING_KEYS)
-    check_unknown_keys('display',             display_raw,      _KNOWN_DISPLAY_KEYS)
-    check_unknown_keys('safety',              safety_raw,       _KNOWN_SAFETY_KEYS)
-    check_unknown_keys('order_guard',         order_guard_raw,  _KNOWN_ORDER_GUARD_KEYS)
-    check_unknown_keys('drift_audit',         drift_audit_raw,  _KNOWN_DRIFT_AUDIT_KEYS)
-    check_unknown_keys('reconciliation',      reconciliation_raw, _KNOWN_RECONCILIATION_KEYS)
-    check_unknown_keys('api_monitor',         api_monitor_raw,  _KNOWN_API_MONITOR_KEYS)
-    check_unknown_keys('state_persistence',   state_persistence_raw, _KNOWN_STATE_PERSISTENCE_KEYS)
-    check_unknown_keys('state_frames',        state_frames_raw, _KNOWN_STATE_FRAMES_KEYS)
-    check_unknown_keys('indicator_series',    indicator_series_raw, _KNOWN_INDICATOR_SERIES_KEYS)
-    check_unknown_keys('cold_start',          cold_start_raw,   _KNOWN_COLD_START_KEYS)
-    check_unknown_keys('session_end',         session_end_raw,  _KNOWN_SESSION_END_KEYS)
-    check_unknown_keys('shutdown',            shutdown_raw,     _KNOWN_SHUTDOWN_KEYS)
-    check_unknown_keys('storage',             storage_raw,      _KNOWN_STORAGE_KEYS)
-    check_unknown_keys('operator_alerts',     operator_alerts_raw, _KNOWN_OPERATOR_ALERTS_KEYS)
-    check_unknown_keys('capital',             capital_raw,      _KNOWN_CAPITAL_KEYS)
-    check_unknown_keys('deployment',          deployment_raw,   _KNOWN_DEPLOYMENT_KEYS)
-    check_unknown_keys('tick_source',         tick_source_raw,  _KNOWN_TICK_SOURCE_KEYS)
-    if scenario_settings_raw is not None:
-        check_unknown_keys('scenario_settings', scenario_settings_raw, _KNOWN_SCENARIO_SETTINGS_KEYS)
+    refuse_unknown_keys(profile_sections(raw))
 
     adapter_type_raw = raw.get('adapter_type', AdapterType.MOCK.value)
     try:

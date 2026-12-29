@@ -14,15 +14,18 @@ from fastapi.testclient import TestClient
 
 from python.api.api_app import create_app
 from python.framework.types.api.directory_types import (
+    ConfigConflict,
     DirectoryDetailResponse,
     DirectoryListResponse,
     DirectoryRow,
 )
 from python.framework.types.config_directory_types import (
+    ConfigConflictId,
     ConfigKind,
     ConfigOrigin,
     ConfigReadStatus,
 )
+from python.framework.types.config_types.config_variant_types import VariantKind
 
 _NAME = 'configs/scenario_sets/my_set.json'
 _ROW = DirectoryRow(kind=ConfigKind.SCENARIO_SET, configuration_name=_NAME,
@@ -52,6 +55,24 @@ class TestDirectory:
         assert body['key'] == ['configuration_name'] and body['count'] == 1
         assert body['rows'][0]['run_count'] == 0, 'a file that never ran is a row, not an absence'
         double.list_configs.assert_called_once_with(refresh=False)
+
+    def test_a_row_serves_its_conflicts_and_what_it_derives_from(self, directory):
+        double, client = directory
+        variant = _ROW.model_copy(update={
+            'configuration_name': 'configs/scenario_sets/my_variant.json',
+            'variant_kind': VariantKind.STRESS_VARIANT, 'base_configuration_name': _NAME,
+            'config_conflicts': [ConfigConflict(conflict_id=ConfigConflictId.BASE_REFUSED,
+                                                message='its base is refused')]})
+        double.list_configs.return_value = DirectoryListResponse(rows=[_ROW, variant], count=2)
+
+        plain, derived = client.get('/api/v1/directory').json()['rows']
+
+        assert (plain['config_conflicts'], plain['variant_kind'],
+                plain['base_configuration_name']) == ([], None, None)
+        assert (derived['kind'], derived['variant_kind']) == ('scenario_set', 'stress_variant')
+        assert derived['base_configuration_name'] == _NAME
+        assert derived['config_conflicts'] == [
+            {'conflict_id': 'base_refused', 'message': 'its base is refused'}]
 
     def test_refresh_walks_now(self, directory):
         double, client = directory

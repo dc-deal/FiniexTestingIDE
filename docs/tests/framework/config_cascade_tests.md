@@ -4,7 +4,9 @@ The `tests/framework/config/` suite holds complementary test files:
 
 - **`test_execution_config_cascade.py`** — black-box coverage of the 3-level
   scenario-set cascade. Drives `ScenarioConfigLoader.load_config()` against
-  JSON fixtures and asserts the merged result on the produced `SingleScenario`.
+  JSON fixtures and asserts the merged result on the produced `SingleScenario`. It also holds a
+  scenario's own entry to its keys (#674): a misspelt block or field and a block that is no object are
+  refused by name, and a disabled scenario is not read.
 - **`test_deep_merge_list_merge.py`** — unit coverage of `deep_merge()` with a
   list merged by key. Drives the helper directly with in-memory dicts —
   no fixtures, no loader involvement. See [Deep Merge List-Merge Tests](#deep-merge-list-merge-tests) below.
@@ -353,7 +355,7 @@ the command did not name, so the search answers only where one file fits (#674).
 | Group | What it pins |
 |------|-------------|
 | `TestTheNameOfAFile` | every way to write a path gives one name, and two files of one file name have two; a file in the data home is named below it, a code tree inside the home below itself, so a deploy into a new release folder changes no name; a linked folder keeps its name in the project; a file outside both is named by its file name |
-| `TestTheFileOfAReference` | a full name, a partial path and a file name find the same file; several files are refused with all of them listed — by their whole path outside the project — and one folder more tells them apart; only whole folder and file names fit; a file reached through a link as well is one file; an absolute path is never searched for; a file written or removed after the search is noticed; the data home is asked before the project |
+| `TestTheFileOfAReference` | a full name, a partial path and a file name find the same file; several files are refused with all of them listed — by their whole path outside the project — and one folder more tells them apart; only whole folder and file names fit; a file reached through a link as well is one file; an absolute path is never searched for; a file written or removed after the search is noticed; the data home is asked before the project; a caller that has just walked hands its files over, and only those under a root count |
 | `TestBothLoadersAskIt` | a scenario set and a sweep spec named twice are refused; a shipped file in a sub-folder is found by its file name |
 | `TestTheWalkKeepsItsOrder` | the folders read at once come back in the order of a plain walk, hidden, bytecode and linked folders left out |
 
@@ -394,7 +396,7 @@ test.
 |------|-------------|
 | `TestEveryKindDeclaresItsSections` | every kind declares sections a scenario set cascades and has its file model; a stress variant file's model holds exactly its kind's sections, a sweep spec's none (its grid reaches its section); the stress variant and a sweep combination, applied to the base, change nothing outside their kind's sections — the declaration held in both directions; no kind run as one backtest of its base may change the strategy, since its record carries the base's `param_hash`; a file is read as the kind it is, a sweep spec as a sweep |
 | `TestAStressVariantRunsItsBase` | the stress block is laid over every scenario and wins key by key, a base scenario's own seed kept; the run is named by the variant file and keeps its base's purpose; the base is named by the two ids a backtest of it records, both frozen in the run-config store; the rendered document carries the `variant` block, and a set run as it is carries none |
-| `TestARefusedVariant` | a section the kind does not allow; a base that is a stress variant, a sweep spec or a variant of a kind nobody declared; a base that is missing, no scenario set or a file name several files have; an undeclared `variant_kind`, and a misspelt `variant_kind` key told how to declare it; a misspelt top-level or stress key; a sweep spec given to the single run; a variant given to a Profile Run; a sweep whose base is a variant, missing or no scenario set |
+| `TestARefusedVariant` | a section the kind does not allow; a base that is a stress variant, a sweep spec or a variant of a kind nobody declared; a base that is missing, no scenario set or a file name several files have; an undeclared `variant_kind`, and a misspelt `variant_kind` key told how to declare it; a misspelt top-level or stress key, and a value of the wrong shape refused in one line; a sweep spec given to the single run; a variant given to a Profile Run; a sweep whose base is a variant, missing or no scenario set |
 | `TestAStressVariantRun` | the scenario-set runner runs a variant file as it runs a set; the base and its variant run as short backtests: the base trades and has nothing rejected, the variant executes nothing and has its opens rejected; the variant's header names the variant file, and its `config_id` is the variant and its base together, frozen as one document; its row in the run-config store carries the base's `param_hash` and `scope_hash`; its frozen `variant` block names exactly the ids the base's own run recorded |
 | `TestASearchRegistersNothing` | a set and a variant found by name leave no record: only a run enters the store's history, a variant with its base |
 

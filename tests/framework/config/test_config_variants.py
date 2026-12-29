@@ -316,6 +316,16 @@ class TestARefusedVariant:
         with pytest.raises(ValueError, match='reject_open_orders'):
             _load(path)
 
+    @pytest.mark.parametrize('field, value', [
+        ('stress_test_config', None), ('stress_test_config', []), ('base_scenario_set', 5)])
+    def test_a_value_of_the_wrong_shape_is_refused_in_one_line(self, tmp_path, field, value):
+        document = {**_stress_variant(_BASE), field: value}
+        path = _write_variant(tmp_path, 'my_variant_shape.json', document)
+
+        with pytest.raises(ValueError, match=f'my_variant_shape.json: {field}: ') as refusal:
+            _load(path)
+        assert '\n' not in str(refusal.value)
+
     def test_a_sweep_spec_given_to_a_single_run(self):
         with pytest.raises(ValueError, match='is a sweep spec: a sweep runs with optimization_cli.py'):
             _load(_SWEEP)

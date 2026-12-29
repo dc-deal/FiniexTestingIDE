@@ -34,7 +34,9 @@ class ConfigDirectoryIndex(AbstractStoreIndex):
     # 3 → 4: the builder reads `run_purpose` and `description` (#576); an older row lacks both.
     # 4 → 5: a file outside `configs/` that declares a `run_purpose` is unreadable (#576).
     # 5 → 6: a row names its file by its path in the project instead of by file name and folder (#674).
-    LOGIC_VERSION = 6
+    # 6 → 7: a row says what in its file no run accepts, and a stress variant is a row (#674); an older
+    # cache holds variants as no configuration.
+    LOGIC_VERSION = 7
 
     def __init__(self, root: Path):
         super().__init__(Path(root) / CONFIG_DIRECTORY_INDEX_FILE)

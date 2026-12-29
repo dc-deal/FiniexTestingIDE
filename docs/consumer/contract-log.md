@@ -33,6 +33,24 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 82 — 2026-12-29 (#674)
+
+The directory says where a file is listed what a run would refuse it for, and lists stress variants
+beside the scenario sets. Before, a misspelt key was found by the run that needed it, and a variant was
+not in the list at all.
+
+- [Directory](/api/v1/docs/directory): **`config_conflicts`** (new, a list, empty where nothing was found)
+  on a row — one entry per section no run accepts, each a `conflict_id` from a closed set and a `message`
+  for a person. `status` stays `readable`. An empty list is no promise that a run starts.
+- [Directory](/api/v1/docs/directory): **stress variants are rows** (a broadened meaning) of kind
+  `scenario_set`, with **`variant_kind`** (new, nullable) and **`base_configuration_name`** (new,
+  nullable). What such a row declares is its base's, so it can change while its `modified_at` does not.
+  Its detail holds the base's scenarios.
+- [Directory](/api/v1/docs/directory): one file that cannot be served, such as one whose `description` is
+  no text, is `unreadable`; before, it made the whole list fail.
+
+Three fields added on one section, nothing removed.
+
 ## Version 81 — 2026-12-29 (#665)
 
 A word a screen shows can be explained where it stands: the glossary terms a reader of these answers
@@ -104,39 +122,13 @@ stored record no longer says where the server keeps it.
 
 Five causes added, one sentence changed; no successful answer moved.
 
-## Version 77 — 2026-12-28 (#674)
-
-A configuration is named by its path in the project instead of by its file name, because file names
-repeat: a profile and its rehearsal may be called alike. A run says which of the two it was, and the
-directory lists both.
-
-- [Run header](/api/v1/docs/run-header), [runs](/api/v1/docs/runs) and
-  [config](/api/v1/docs/config): **`configuration_name`** (new, nullable) — which file the run was
-  started from, such as `configs/scenario_sets/my_set.json`. `config_snapshot` does not move: it stays
-  the file name alone.
-- [Directory](/api/v1/docs/directory): **`configuration_name`** (new) is the key of a row, and
-  **`file`**, **`folder`** and **`shadowed`** are removed. Two files of one name are two rows, each
-  counting its own runs; before, one hid the other, and a scenario set and a profile of one name made
-  each other `unreadable`. The operator's own folder names are now served as part of the name.
-- [Directory](/api/v1/docs/directory): **`GET /directory/entry?configuration_name=<name>`** (new)
-  replaces **`GET /directory/{file}`** (removed). It takes the exact name the list gives.
-- [Directory](/api/v1/docs/directory): a grant on one configuration names its path,
-  `directory:configs/scenario_sets/my_set.json`. The list serves such a token the rows it holds, and
-  `count` counts those (a changed meaning: any grant on the surface used to show every row).
-
-**A run recorded before this contract** carries `configuration_name` as null on its header. The run
-list and the run's configuration still name its file where the server's own records do, and answer
-null where they do not; such a run counts on no directory row. Its `run_purpose`, read from today's
-declaration, is now null where several files of its name declare different purposes.
-
-One field added on three sections, one row key replaced, three fields removed, one route replaced.
-
-## Versions 76 and earlier
+## Versions 77 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 77** — 2026-12-28 (#674): A configuration is named by its path in the project, because file names repeat — `configuration_name` (new, nullable) on the [run header](/api/v1/docs/run-header), on [runs](/api/v1/docs/runs) and on [config](/api/v1/docs/config); on the [directory](/api/v1/docs/directory) it is a row's key in place of `file`, `folder` and `shadowed` (removed), `GET /directory/entry?configuration_name=<name>` replaces `GET /directory/{file}`, a grant on one configuration names its path, and `count` counts the rows a token may see (a changed meaning).
 - **Version 76** — 2026-12-28 (#579): A backtest's scenario is a unit with recorded streams of its own, so the timeline and the window of [recorded streams](/api/v1/docs/recorded-streams) take a scenario's name as `unit_name` (a broadened meaning), with `recording` and `streams_not_recorded` answering for it too; a worker that draws on two timeframes no longer loses a bar at a page's edge, in sessions as well.
 - **Version 75** — 2026-12-24 (#674): A run records which configuration layer set each value it ran with — a model's default, a shipped file, the operator's own copy, a scenario set, a scenario, a profile, or what the start worked out itself — in a frozen document named by `rendered_config_layers_id` (new, nullable) on the [run header](/api/v1/docs/run-header); its content is not served yet.
 - **Version 74** — 2026-12-20 (#678): The server carries the Finiex marks, and an account can name one of them as its profile picture — `GET /api/v1/pictures` and `GET /api/v1/pictures/file?picture_id=<id>` (new, open; `404 picture_not_found`) and `profile_picture` on `/caller` (new, nullable), all on [server](/api/v1/docs/server).

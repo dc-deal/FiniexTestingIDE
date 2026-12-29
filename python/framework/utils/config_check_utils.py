@@ -11,6 +11,9 @@ from typing import Any, Dict, Type
 
 from pydantic import BaseModel, ValidationError
 
+from python.framework.exceptions.config_conflict_errors import ConfigConflictError
+from python.framework.types.config_directory_types import ConfigConflictId
+
 _CONFIG_ISOLATION_ENV: str = 'FINIEX_CONFIG_ISOLATION'
 
 
@@ -82,15 +85,20 @@ def check_unknown_keys(
     level provenance (global vs. per-scenario, section name).
     Hard fail — unknown keys indicate a structural misconfiguration.
     Meta keys (`_comment`, `_comment_<what>`) are universally allowed.
+    A section that is no object is refused too: its characters or entries are not keys.
 
     Args:
         location: Human-readable path (e.g. 'global.execution_config')
         config: Raw config dict to inspect
         known: Set of valid key names for this section
     """
-    unknown = {key for key in config if key not in known and not is_meta_key(key)}
+    if not isinstance(config, dict):
+        raise ConfigConflictError(ConfigConflictId.MALFORMED_SECTION, f'{location} is not an object')
+    unknown = sorted(key for key in config if key not in known and not is_meta_key(key))
     if unknown:
-        raise ValueError(f'Unknown keys in {location}: {unknown} — check for typos or add to known keys')
+        raise ConfigConflictError(
+            ConfigConflictId.UNKNOWN_KEY,
+            f"Unknown keys in {location}: {', '.join(unknown)} — check for typos or add to known keys")
 
 
 def without_meta_keys(config: Dict[str, Any]) -> Dict[str, Any]:

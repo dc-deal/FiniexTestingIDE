@@ -3,8 +3,10 @@
 `tests/framework/config_directory/test_config_directory.py` — the directory of every configuration
 file that can start a run (#554): `python/framework/config_directory/`.
 `test_config_directory_views.py` beside it covers the console views over the same model
-(`reporting/console/config_directory_summary.py`), and `test_config_layer_listing.py` the listing on
-request of every value with its layer (`config_directory_cli.py layers`, #674). The routes over it are
+(`reporting/console/config_directory_summary.py`), `test_config_conflicts.py` what the directory says
+about a file no run accepts and how it lists a stress variant (#674), and `test_config_layer_listing.py`
+the listing on request of every value with its layer (`config_directory_cli.py layers`, #674). The routes
+over it are
 [API Endpoint Tests](api_endpoint_tests.md#directory-routes-test_directory_endpointpy).
 
 ## Why this suite exists
@@ -14,7 +16,7 @@ pinned from the side it failed on: it WROTE the run-config store (a RECORD) on e
 half-finished file became a permanent version; a file that did not parse vanished without a word;
 AutoTrader profiles were not in it at all; and it paid a full loader pass per file. Every test
 builds its own tree under `tmp_path` and points the directory at it through the same getters the
-real one reads (`_Roots`), so nothing here reads the operator's files.
+real one reads (`ConfigTreeRoots` in `tests/shared/`), so nothing here reads the operator's files.
 
 ## What Is Tested
 
@@ -79,6 +81,22 @@ real one reads (`_Roots`), so nothing here reads the operator's files.
 | `test_the_detail_takes_the_exact_name_only` | None for a file name alone and for an unknown name, which the route turns into `config_file_not_found` |
 | `test_the_newest_run_says_what_it_did` | the newest run's figures, outcome and counts come from the ledger through the run list's own join; a run the ledger does not know carries None, never a clean zero |
 
+### `test_config_conflicts.py`
+
+A conflict is a refusal said early, so it must be one the loader makes as well: every kind has a file
+here that has it, the row names it, and the loader refuses the same file. A kind added without a file
+fails the first test.
+
+| Group | What it pins |
+|------|-------------|
+| `TestEveryKindOfConflict` | the files cover every `ConfigConflictId`; the row carries exactly that conflict and stays `readable`; the loader refuses the file; a file without one carries none, its notes included |
+| `TestWhatAFileShowsByItself` | a scenario set names every refused section at once, a disabled scenario's not; a profile is held to its loader's keys; a key inside a block's own section is named with its place, in a stress test's event too; `features_beyond_venue` is held to its names; a `description` that is no text makes its own row unreadable |
+| `TestOneFileNeverFailsTheList` | a base no file can have, a text no parser takes and `scenarios` written as null cost their own row only |
+| `TestAStressVariantIsARow` | kind, base and name of its own, the rest its base's; the detail holds the base's scenarios; without a base no scenarios and no purpose; a file naming a base is a variant whatever else it holds, and shows no scenarios of its own; a kind that cannot run is told what the file says; a sweep named as a base is refused for what it is; a sweep spec is no row |
+| `TestABaseIsReadAtEveryRefresh` | the variant's file does not move and its row does: a base edited, deleted, joined by a second file of its name, or lying outside every folder walked |
+| `TestNoPathOfTheMachineIsServed` | a base written as an absolute path, and several outside the project, leave no absolute path in the list |
+| `TestLookingAtAVariantWritesNoRecord` | `layers` and `validate` open no run-config store for a variant, whose base has the same ids as when a run freezes it |
+
 ### `test_config_directory_views.py`
 
 The views only format, so what they can get wrong is what the operator reads.
@@ -87,9 +105,13 @@ The views only format, so what they can get wrong is what the operator reads.
 |------|-------------|
 | `TestTheList::test_a_long_name_is_never_cut` | the name is what `show` takes; the column is as wide as the longest name |
 | `TestTheList::test_an_unreadable_file_is_listed_with_its_reason` | a broken file is a line in the UNREADABLE block, with its reason |
+| `TestTheList::test_a_file_no_run_accepts_is_named_with_every_reason` | the REFUSED block names the file and each conflict, and no other file |
+| `TestTheList::test_a_filter_leaves_out_the_refusals_of_the_other_kind` | `--kind` holds for that block too |
 | `TestTheList::test_the_kind_filter_shows_only_that_kind` | `--kind` shows one kind |
 | `TestOneEntry::test_a_profile_declaring_real_orders_says_so` | `dry_run: false` reads `FALSE — real orders` |
 | `TestOneEntry::test_an_undeclared_dry_run_is_the_broker_default_not_false` | `null` is decided at session start, never shown as false |
+| `TestOneEntry::test_a_variant_names_its_base` | `stress variant of <base>` |
+| `TestOneEntry::test_a_variant_without_its_base_says_so_and_why` | a base that cannot be used is said, with the conflict |
 | `TestOneEntry::test_an_unreadable_entry_shows_its_reason_and_nothing_it_cannot_know` | no run figures for a file that could not be read |
 | `TestValidation::test_an_accepted_set_is_not_presented_as_runnable` | the parameter-name caveat stands even when every set passes |
 | `TestValidation::test_a_refusal_shows_the_first_line_of_its_reason` | a refusal is one line, not a trace |

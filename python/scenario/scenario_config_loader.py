@@ -12,11 +12,12 @@ from python.configuration.cascade.backtest_cascade import MERGE_RULES, BacktestC
 from python.configuration.cascade.config_merge_walk import record_layer
 from python.configuration.config_name_resolver import find_configuration
 from python.framework.bars.warmup_record_reader import read_warmup_record
-from python.framework.config_directory.config_directory_discovery import is_user_owned
+from python.framework.config_directory.config_directory_discovery import (
+    is_user_owned,
+    scenario_set_roots,
+)
 from python.framework.constants.scenario_set_constants import (
-    SCENARIO_SET_GLOBAL_SECTIONS,
     SET_DECLARATIONS,
-    VARIANT_KIND_KEY,
     VARIANT_MARKER,
 )
 from python.framework.logging.bootstrap_logger import get_global_logger
@@ -33,11 +34,7 @@ from python.framework.types.config_types.config_layer_types import (
     LayeredValues,
     ValueLayers,
 )
-from python.framework.types.config_types.config_variant_types import (
-    StressVariantSpec,
-    VariantBase,
-    VariantKind,
-)
+from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
     RobustnessRole,
@@ -49,59 +46,28 @@ from python.framework.types.scenario_types.scenario_set_types import (
     SingleScenario,
 )
 from python.framework.types.scenario_types.window_set_types import WindowSet
-from python.framework.types.trading_env_types.order_types import OrderFeature
-from python.framework.types.trading_env_types.stress_test_types import StressTestConfig
-from python.framework.utils.config_check_utils import (
-    allowlist_from,
-    check_unknown_keys,
-    validate_merged_config,
-)
+from python.framework.utils.config_check_utils import validate_merged_config
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
 from python.framework.utils.file_utils import create_directory
 from python.framework.utils.time_utils import parse_datetime
-from python.framework.validators.config_variant_validator import (
-    declared_variant_kind,
-    refuse_disallowed_blocks,
-    resolve_variant_base,
+from python.framework.validators.config_file_validator import (
+    SCENARIO_ENTRY_FIELDS,
+    declared_features_beyond_venue,
+    read_stress_variant,
+    refuse_unknown_keys,
+    scenario_entry_sections,
+    scenario_set_sections,
 )
+from python.framework.validators.config_variant_validator import resolve_variant_base
 from python.scenario.generator.window_materializer import WindowMaterializer
 from python.scenario.scenario_set_freezer import freeze_named_set
 
 vLog = get_global_logger()
 
 
-# ============================================
-# Known config keys per cascade section
-# ============================================
-
-# Derived from the schema that holds each section's defaults, so a field added there is accepted
-# here without a second list to extend.
-_KNOWN_EXECUTION_KEYS: frozenset = allowlist_from(DefaultScenarioExecutionConfig)
-_KNOWN_TRADE_SIM_KEYS: frozenset = allowlist_from(TradeSimulatorDefaults)
-_KNOWN_ORDER_GUARD_KEYS: frozenset = allowlist_from(OrderGuardDefaults)
-_KNOWN_STRESS_TEST_KEYS: frozenset = allowlist_from(StressTestConfig)
-# The set's own top level. `version` and `created` are the generator's provenance stamps;
-# `description` and `run_purpose` say why the set exists and what its runs are for (#576). A
-# misspelt `run_purpose` would otherwise read as absent — a fixture silently run as regular.
-_KNOWN_SCENARIO_SET_TOP_KEYS: frozenset = frozenset({
-    'scenario_set_name', 'version', 'created', 'description', 'run_purpose',
-    'features_beyond_venue', 'global', 'robustness', 'scenarios',
-})
-# The sections `global` cascades into every scenario. Each section's own keys are checked
-# against its schema; without this, a misspelt SECTION read as absent and its whole block was
-# silently not applied.
-_KNOWN_GLOBAL_KEYS: frozenset = SCENARIO_SET_GLOBAL_SECTIONS
-# A stress variant's top level (#674): the model's fields, checked before the model so a misspelt
-# key is refused in the words every other unknown key is
-_KNOWN_STRESS_VARIANT_KEYS: frozenset = frozenset(StressVariantSpec.model_fields)
-# The fields a rendered scenario names beside its blocks that a scenario's own entry may set (#674)
-_SCENARIO_ENTRY_FIELDS = ('symbol', 'data_broker_type', 'data_sentiment_type', 'start_date', 'end_date',
-                          'max_ticks', 'role')
-
-
 def _declared_purpose(config: Dict[str, Any], config_path: Path) -> RunPurpose:
     """
-    Read what a scenario set's runs are for, after checking its top-level keys.
+    Read what a scenario set's runs are for.
 
     Args:
         config: The set's raw JSON
@@ -110,32 +76,7 @@ def _declared_purpose(config: Dict[str, Any], config_path: Path) -> RunPurpose:
     Returns:
         What its runs are for — REGULAR when the set says nothing
     """
-    check_unknown_keys(f'{config_path.name} (top level)', config, _KNOWN_SCENARIO_SET_TOP_KEYS)
     return read_declared_purpose(config, config_path.name, is_user_owned(config_path))
-
-
-def _declared_features_beyond_venue(config: Dict[str, Any], config_path: Path) -> List[OrderFeature]:
-    """
-    Read the order features a scenario set declares its venue need not hold (#625).
-
-    An exception, written down in the set, recorded with the run and refused by a certificate.
-    Whether each name is needed at all is asked once the scenarios' logics are resolved.
-
-    Args:
-        config: The set's raw JSON
-        config_path: Where it was read from — named in a refusal
-
-    Returns:
-        The declared features — empty when the set says nothing
-    """
-    declared = config.get('features_beyond_venue', [])
-    allowed = [feature.value for feature in OrderFeature]
-    unknown = [name for name in declared if name not in allowed]
-    if unknown:
-        raise ValueError(
-            f'{config_path.name}: features_beyond_venue names {unknown}, which is not one of: '
-            f'{allowed}')
-    return [OrderFeature(name) for name in declared]
 
 
 def _entry_field_layers(scenario_data: Dict[str, Any]) -> ValueLayers:
@@ -149,7 +90,7 @@ def _entry_field_layers(scenario_data: Dict[str, Any]) -> ValueLayers:
         The layer of each field the entry sets
     """
     layers: ValueLayers = {}
-    for key in _SCENARIO_ENTRY_FIELDS:
+    for key in SCENARIO_ENTRY_FIELDS:
         if key in scenario_data:
             record_layer(layers, (key,), scenario_data[key], ConfigLayer.SCENARIO)
     return layers
@@ -225,8 +166,7 @@ class ScenarioConfigLoader:
         create_directory(self.config_path, holds='the scenario sets')
         self._user_config_path = Path(app_config.get_user_scenario_sets_path())
         create_directory(self._user_config_path, holds="the user's scenario sets")
-        self._roots = [self._user_config_path,
-                       *(Path(d) for d in app_config.get_user_algo_dirs()), self.config_path]
+        self._roots = scenario_set_roots(app_config)
 
     def _resolve_path(self, filename: str) -> Path:
         """
@@ -241,12 +181,14 @@ class ScenarioConfigLoader:
         """
         return find_configuration(filename, self._roots) or self.config_path / filename
 
-    def load_config(self, config_file: str) -> LoadedScenarioConfig:
+    def load_config(self, config_file: str, freeze_base: bool = True) -> LoadedScenarioConfig:
         """
         Load scenarios from JSON config file
 
         Args:
             config_file: Config filename (e.g., "eurusd_3_windows.json")
+            freeze_base: Whether a variant's base is frozen in the run-config store — False for a
+                caller that looks at the file and starts no run, so that looking writes nothing
 
         Returns:
             List of SingleScenario objects
@@ -263,10 +205,12 @@ class ScenarioConfigLoader:
 
         # A file that names a base scenario set is a variant of it (#674)
         if VARIANT_MARKER in config:
-            return self._load_variant(config_path, config)
+            return self._load_variant(config_path, config, freeze_base)
 
+        # Structural key validation — the set above its scenarios (pre-merge, full provenance)
+        refuse_unknown_keys(scenario_set_sections(config, config_path.name))
         run_purpose = _declared_purpose(config, config_path)
-        features_beyond_venue = _declared_features_beyond_venue(config, config_path)
+        features_beyond_venue = declared_features_beyond_venue(config, config_path.name)
 
         # Parse global defaults
         global_config = config.get('global', {})
@@ -282,13 +226,6 @@ class ScenarioConfigLoader:
 
         # Parse global order_guard config
         global_order_guard = global_config.get('order_guard', {})
-
-        # Structural key validation — global level (pre-merge, full provenance)
-        check_unknown_keys('global',                         global_config,         _KNOWN_GLOBAL_KEYS)
-        check_unknown_keys('global.execution_config',        global_execution,      _KNOWN_EXECUTION_KEYS)
-        check_unknown_keys('global.trade_simulator_config',  global_trade_simulator, _KNOWN_TRADE_SIM_KEYS)
-        check_unknown_keys('global.order_guard',             global_order_guard,    _KNOWN_ORDER_GUARD_KEYS)
-        check_unknown_keys('global.stress_test_config',      global_stress_test,    _KNOWN_STRESS_TEST_KEYS)
 
         # Set-wide robustness mode (#367) — top-level block, Pydantic-validated (extra='forbid').
         robustness = RobustnessConfig(**config.get('robustness', {}))
@@ -316,10 +253,7 @@ class ScenarioConfigLoader:
 
             # Structural key validation — scenario level (pre-merge, full provenance)
             _scenario_name = scenario_name or '<unnamed>'
-            check_unknown_keys(f'scenario[{_scenario_name}].execution_config',       scenario_data.get('execution_config', {}),       _KNOWN_EXECUTION_KEYS)
-            check_unknown_keys(f'scenario[{_scenario_name}].trade_simulator_config', scenario_data.get('trade_simulator_config', {}), _KNOWN_TRADE_SIM_KEYS)
-            check_unknown_keys(f'scenario[{_scenario_name}].order_guard',            scenario_data.get('order_guard', {}),            _KNOWN_ORDER_GUARD_KEYS)
-            check_unknown_keys(f'scenario[{_scenario_name}].stress_test_config',     scenario_data.get('stress_test_config', {}),     _KNOWN_STRESS_TEST_KEYS)
+            refuse_unknown_keys(scenario_entry_sections(scenario_data))
 
             # Get app-level execution defaults (3-level cascade base)
             app_execution_defaults = app_config.get_scenario_execution_defaults_layered(MERGE_RULES)
@@ -469,7 +403,8 @@ class ScenarioConfigLoader:
         """
         return resolve_variant_base(file_name, base_name, self._resolve_path)
 
-    def _load_variant(self, config_path: Path, document: Dict[str, Any]) -> LoadedScenarioConfig:
+    def _load_variant(self, config_path: Path, document: Dict[str, Any],
+                      freeze_base: bool) -> LoadedScenarioConfig:
         """
         Load a variant file: its base as the scenario set it is, with the variant laid over it (#674).
 
@@ -481,28 +416,17 @@ class ScenarioConfigLoader:
         Args:
             config_path: The variant file
             document: Its JSON
+            freeze_base: Whether the base is written to the run-config store
 
         Returns:
             The base's scenarios with the variant applied, naming the variant file and its base
         """
         file_name = config_path.name
-        kind = declared_variant_kind(document, file_name)
-        if kind is VariantKind.SWEEP:
-            # A file naming a base without a kind reads as a sweep spec, as it always has — so a
-            # stress variant whose kind key is missing or misspelt lands here, and is told so
-            raise ValueError(
-                f'{file_name} names a base scenario set and declares no {VARIANT_KIND_KEY}, so it is '
-                f'a sweep spec: a sweep runs with optimization_cli.py run, which expands its grid into '
-                f'one run per combination. A stress variant declares '
-                f'"{VARIANT_KIND_KEY}": "{VariantKind.STRESS_VARIANT.value}"')
-        refuse_disallowed_blocks(file_name, kind, document)
-        check_unknown_keys(f'{file_name} (top level)', document, _KNOWN_STRESS_VARIANT_KEYS)
-        spec = StressVariantSpec(**document)
-        check_unknown_keys(f'{file_name}.stress_test_config', spec.stress_test_config,
-                           _KNOWN_STRESS_TEST_KEYS)
+        spec = read_stress_variant(document, file_name)
+        kind = spec.variant_kind
         base_path = self.find_variant_base(file_name, spec.base_scenario_set)
         loaded = self.load_config(str(base_path))
-        frozen = freeze_named_set(loaded)
+        frozen = freeze_named_set(loaded, write=freeze_base)
         for scenario in loaded.scenarios:
             stress_test = BacktestCascade.apply_variant(
                 LayeredValues(values=scenario.stress_test_config or {},
@@ -556,8 +480,10 @@ class ScenarioConfigLoader:
                 f'{config_path.name} is a variant: a Profile Run reads its global configuration from '
                 f'a scenario set — name the set it derives from, {config[VARIANT_MARKER]}')
 
+        # Structural key validation — the set above its scenarios (pre-merge, full provenance)
+        refuse_unknown_keys(scenario_set_sections(config, config_path.name))
         run_purpose = _declared_purpose(config, config_path)
-        features_beyond_venue = _declared_features_beyond_venue(config, config_path)
+        features_beyond_venue = declared_features_beyond_venue(config, config_path.name)
 
         # Parse global defaults from scenario set
         global_config = config.get('global', {})
@@ -566,13 +492,6 @@ class ScenarioConfigLoader:
         global_trade_simulator = global_config.get('trade_simulator_config', {})
         global_stress_test = global_config.get('stress_test_config', {})
         global_order_guard = global_config.get('order_guard', {})
-
-        # Structural key validation — global level (pre-merge, full provenance)
-        check_unknown_keys('global',                         global_config,         _KNOWN_GLOBAL_KEYS)
-        check_unknown_keys('global.execution_config',        global_execution,      _KNOWN_EXECUTION_KEYS)
-        check_unknown_keys('global.trade_simulator_config',  global_trade_simulator, _KNOWN_TRADE_SIM_KEYS)
-        check_unknown_keys('global.order_guard',             global_order_guard,    _KNOWN_ORDER_GUARD_KEYS)
-        check_unknown_keys('global.stress_test_config',      global_stress_test,    _KNOWN_STRESS_TEST_KEYS)
 
         # Set-wide robustness mode (#367) — from the template's top-level block.
         robustness = RobustnessConfig(**config.get('robustness', {}))
