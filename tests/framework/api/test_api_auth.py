@@ -434,6 +434,8 @@ class TestTheAppLevelRoutesAreADecision:
       nothing about market data.
     - `/validation-checks` is OPEN for the same reason: what a check id means is the app's own
       declaration, not data.
+    - `/fields` is OPEN for the same reason: what a served field is called and means is the app's
+      own declaration, not data (#582).
     - `/drawing-types` is OPEN for the same reason: what a served drawing's fields mean is the
       app's own declaration, not data (#379).
     - `/pictures` and `/pictures/file` are OPEN for the same reason: the pictures are the app's
@@ -455,6 +457,11 @@ class TestTheAppLevelRoutesAreADecision:
         """What a `check` id means is the app's own declaration, like the timeframes."""
         client = _client(_token(token='t-any', grants=['bars:*'], note='c'))
         assert client.get('/api/v1/validation-checks').status_code == 200
+
+    def test_the_field_catalog_is_open(self):
+        """What a served field is called and means is the app's own declaration, like the timeframes."""
+        client = _client(_token(token='t-any', grants=['bars:*'], note='c'))
+        assert client.get('/api/v1/fields').status_code == 200
 
     def test_the_drawing_vocabulary_is_open(self):
         """What a served drawing's fields mean is the app's own declaration, like the timeframes."""

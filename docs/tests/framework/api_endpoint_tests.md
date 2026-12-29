@@ -53,7 +53,7 @@ is the one that gets forgotten.
 | `TestTheTokenFileIsRefusedWhenItIsTheTrackedOne` | Against real files at their real paths in a throwaway tree: a live token answering from the committed `inbound/` file refuses the boot, and that refusal comes BEFORE the missing-account one, the parse and the account binding — each of those would tell the operator to edit a file whose only right edit is moving the key out; the consumer is named and its token never is. An entry not declared off counts as live, a value the token model cannot read included; one declared off in any spelling the model reads passes. The workspace file is not mistaken for the tracked one, an inactive entry there is fine, which is what lets the placeholder carry examples, and the path the loader REALLY answers from under isolation is recognised. The earlier version passed a path string of the flat layout, so it stayed green while the check never fired on the real path |
 | `TestTheSurfaceVocabularyIsClosed` | An unknown surface fails when the token is parsed, not at request time; and the vocabulary is held to the same set as `api_app.ROUTER_SURFACES`, so a router mounted under a surface no token can name — or a surface no router serves — fails here rather than becoming a denial nobody can explain |
 | `TestACollectionRouteIsGatedToo` | The hole the walk cannot see: a route with no path parameter had nothing for a grant to be about, so `/reports/runs`, `/sweeps` and `/deployments` would answer any authenticated token. Refusal and admission are both named by hand — a new collection route needs its own pair or nothing looks at it |
-| `TestTheAppLevelRoutesAreADecision` | Without a grant the application only describes itself: `/timeframes`, `/validation-checks`, `/drawing-types` and the two picture routes open beside `/health`; `/brokers` refused without a `brokers` grant and reached with any; `/machine-resources` and `/activities` needing a token, refused without a `machine` grant and reached with one — pinned so none drifts back to being accidental |
+| `TestTheAppLevelRoutesAreADecision` | Without a grant the application only describes itself: `/timeframes`, `/validation-checks`, `/fields`, `/drawing-types` and the two picture routes open beside `/health`; `/brokers` refused without a `brokers` grant and reached with any; `/machine-resources` and `/activities` needing a token, refused without a `machine` grant and reached with one — pinned so none drifts back to being accidental |
 | `TestTheCallerRouteSaysWhoIsCalling` | `/caller` (#551): a valid token is answered with its client, account, account kind, display name, profile picture, grants as a list and note; a wrong token is a 401 with `WWW-Authenticate: Bearer`, and so is no header; a token holding NOTHING still reaches it, because it is about the caller and token-only; with gating off it names nobody even for a valid token (`enforced: false`), and the real scaffold boot answers the same; the real boot from files on disk reaches the route; a verified consumer with no account is a 500 `identity_unbound`, not an anonymous caller; the route is on no grant surface; and it answers under contract 4 or later, which catches a forgotten bump |
 | `TestTheSchemaSurfaceIsOffWhereItCannotBeGuarded` | `/openapi.json`, `/docs` and `/redoc` are FastAPI's own routes at the APP ROOT — outside `/api/v1`, uncoverable by a router dependency, and outside the walk by construction (it filters on a path parameter). They are tied to the auth posture instead: present while nobody is configured, gone once somebody is, and a token does not bring them back |
 | `TestTheCorsPreflightIsNeverGated` | An `OPTIONS` without `Authorization` is not refused, and `WWW-Authenticate` / `Retry-After` are exposed — invisible from every seat but a browser's |
@@ -290,9 +290,23 @@ included, and is held against the schema so it cannot come back short.
 
 | Test | What it holds |
 |---|---|
-| `TestEveryServedModelReadsItsDocstrings` | every served model and every base it takes fields from inherits `ServedModel`. The module of the configuration directory is the declared exception, and the test fails once it is no longer needed |
+| `TestEveryServedModelReadsItsDocstrings` | every served model and every base that declares fields for it inherits `ServedModel`. The module of the configuration directory is the declared exception, and the test fails once it is no longer needed |
 | `TestADocstringReachesTheSchema` | over a real route: the description arrives on a field of the class itself, on an inherited one and inside a nested model, and a comment does not |
 | `test_how_many_served_fields_carry_a_description` | a measurement without a threshold. It prints how many schema properties are described, per module, and how many more only in the text of their class; read it with `-s`, because the suite runner shows no output of a passing test |
+
+## The field catalog (`test_field_catalog.py`)
+
+`GET /api/v1/fields` serves the label, the tooltip and the value labels of the described keys. The
+entries are held to the covered models, and what an entry names is held against the thing itself. The
+walk over the served models is shared with the suite above (`tests/shared/served_model_walk.py`).
+
+| Test | What it holds |
+|---|---|
+| `TestTheCatalogIsComplete` | every field of a covered model has an entry and every entry a field; every covered model is served; every value of a fixed set has a label of its own, and the set is an enum of words. `test_how_many_served_models_are_covered` prints what is left, without a threshold |
+| `TestOneKeyHasOneMeaning` | the covered models say the same first sentence about a key; every served model, covered or not, gives it one type; no two keys share a label; a label table in a served document gives a key the catalog's label |
+| `TestWhatAnEntryNames` | the hint is one sentence without a path, an issue or a code name; the heading stands in the document; the glossary term is an article; null is explained exactly where some served model can hold it; the example is a value of the field's type |
+| `TestTheHint` | the first sentence, on one line, not cut at an abbreviation or a version number |
+| `TestTheRoute` | the served rows, keyed on `field_key` |
 
 ## Row keys (`test_row_keys.py`)
 

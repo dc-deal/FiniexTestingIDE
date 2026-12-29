@@ -33,6 +33,19 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 80 — 2026-12-29 (#582)
+
+The words for a field are served, so a screen no longer coins its own.
+
+- [Fields](/api/v1/docs/fields): **`GET /api/v1/fields`** (new, open) — one row per key: `label`,
+  `hint`, `document` and `heading`, `example`, `value_labels`, `null_text` and `glossary_term`. It
+  starts with the small blocks of a run — its origin, its data windows, the settings that differ in a
+  twin pairing, its figures per currency — and grows block by block, without a raise for new rows.
+- [Run header](/api/v1/docs/run-header): the three keys of a strategy change have labels in its tables
+  too.
+
+One route added; no field that was served before moved.
+
 ## Version 79 — 2026-12-28 (#582)
 
 The word `origin` stood for four things. Alone it now says who started a run; every other meaning has
@@ -126,28 +139,13 @@ The latest-frame route, and `stream_files` and `recording` on the run list, stay
 
 No field or route added or removed; two meanings broadened.
 
-## Version 75 — 2026-12-24 (#674)
-
-A run records, beside the configuration it ran with, which configuration layer set each value of
-it — a model's default, a shipped file, the operator's own copy of it, a scenario set, a scenario,
-a profile, or what the start worked out itself.
-
-- [Run header](/api/v1/docs/run-header): **`rendered_config_layers_id`** (new) — the identity of a
-  frozen document with the shape of the run's rendered configuration and a layer at each of its
-  values; the document names the `rendered_config_id` it describes. Its content is not served yet.
-
-**A run recorded before this contract** carries it as null; so does a run whose configuration could
-not be rendered or frozen, and one whose layers could not be traced or frozen — the run's log then
-says why. The rendered configuration itself and its id do not move.
-
-One field added; nothing changed or removed.
-
-## Versions 74 and earlier
+## Versions 75 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 75** — 2026-12-24 (#674): A run records which configuration layer set each value it ran with — a model's default, a shipped file, the operator's own copy, a scenario set, a scenario, a profile, or what the start worked out itself — in a frozen document named by `rendered_config_layers_id` (new, nullable) on the [run header](/api/v1/docs/run-header); its content is not served yet.
 - **Version 74** — 2026-12-20 (#678): The server carries the Finiex marks, and an account can name one of them as its profile picture — `GET /api/v1/pictures` and `GET /api/v1/pictures/file?picture_id=<id>` (new, open; `404 picture_not_found`) and `profile_picture` on `/caller` (new, nullable), all on [server](/api/v1/docs/server).
 - **Version 73** — 2026-12-14 (#674): A backtest can be given a stress variant, a small file that names a scenario set as its base and lays a stress test over every scenario of it, and such a run's configuration is the variant and its base together — `config` (a broadened meaning: the base stands under `base_scenario_set_content`) on [config](/api/v1/docs/config), `config_id` (a broadened meaning) there, on the [run header](/api/v1/docs/run-header) and on [runs](/api/v1/docs/runs).
 - **Version 72** — 2026-12-06 (#652): A session whose start found a market buy of its own still working at the venue follows that order, and the hold over it ends by itself once the order has ended — `rejection_reason: entries_held` (a changed meaning of its third cause) on [order history](/api/v1/docs/order-history), `adopted` on [order events](/api/v1/docs/order-events) and `orders_adopted` on [execution stats](/api/v1/docs/execution-stats) (a broadened meaning: such an order counts too).

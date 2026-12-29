@@ -23,7 +23,8 @@ GET /api/v1/machine-resources
 
 **What is not here:** which contract this server serves and what moved into it. That is
 `/api/v1/contract`, and [the contract log](/api/v1/docs/contract-log) explains how to use it. What
-a refusal means is in [errors](/api/v1/docs/errors).
+a refusal means is in [errors](/api/v1/docs/errors), and what a field is called and means in
+[fields](/api/v1/docs/fields).
 
 ## Without a grant, the server only describes itself
 
@@ -32,9 +33,10 @@ what this server IS: whether it answers, which contract it serves, the names its
 who you are to it. Everything about what this installation holds or does — market data, runs,
 configurations, the machine and what runs on it — needs a grant.
 
-`/health`, `/timeframes` and `/validation-checks` are open, and so is `/drawing-types`, the schema
-of what a drawn series holds ([indicator series](/api/v1/docs/indicator-series)). A timeframe list,
-a check vocabulary and a drawing vocabulary are this server's own static declaration — what a name
+`/health`, `/timeframes` and `/validation-checks` are open, and so are `/drawing-types`, the schema
+of what a drawn series holds ([indicator series](/api/v1/docs/indicator-series)), and `/fields`, the
+labels of the served fields ([fields](/api/v1/docs/fields)). A timeframe list, a check vocabulary, a
+drawing vocabulary and a field catalog are this server's own static declaration — what a name
 *means* — and say nothing about a venue, a run or an account. Gating the timeframe list would make
 a market-data grant the precondition for a list that reveals nothing about market data.
 
@@ -273,8 +275,8 @@ cover them. A client of this server may show them unchanged; anything else needs
 
 ## What to cache, and what tells you to drop it
 
-`/timeframes`, `/validation-checks`, `/drawing-types` and `/pictures` change only when the server does. Fetch each once and keep
-it; re-fetch when `/health` answers with a `version` or a `started_at` you have not seen before. A
-`host_id` you have not seen is another installation: nothing you cached from the last one holds.
+`/timeframes`, `/validation-checks`, `/fields`, `/drawing-types` and `/pictures` change only when the
+server does. Fetch each once and keep it; re-fetch when `/health` answers with a `version` or a
+`started_at` you have not seen before. A `host_id` you have not seen is another installation: nothing you cached from the last one holds.
 `/caller` changes when your token or its account changes, which is also a restart. `/health`,
 `/machine-resources` and `/activities` are the ones meant to be asked repeatedly.

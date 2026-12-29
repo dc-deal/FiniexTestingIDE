@@ -11,17 +11,16 @@ from python.framework.types.served_model import ServedModel
 
 
 class StrategyChange(ServedModel):
-    """
-    One strategy setting the named set and the session hold differently.
+    """One strategy setting the named set and the session hold differently."""
 
-    Args:
-        setting: The setting's path in the rendered documents
-        set_value: The named set's value; null where the set does not hold the setting
-        session_value: The session's value; null where the session does not hold it
-    """
     setting: str
+    """The strategy setting the two sides hold differently, by its path in the configuration."""
+
     set_value: Optional[Any] = None
+    """What the setting holds in the scenario set the profile names."""
+
     session_value: Optional[Any] = None
+    """What the setting holds in the session."""
 
 
 class TwinPairingRecord(ServedModel):

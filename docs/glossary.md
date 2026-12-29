@@ -635,6 +635,12 @@ fees* are the fees of the trades it CLOSED — the population every trade row, b
 trade analytic sums. *Fees charged* are everything the run charged, entry and exit fees and swap on
 every position, open ones included. They differ by the fees of what is still open.
 
+**field catalog** (`GET /api/v1/fields`) — What the API says about its own fields, one row per
+served key: the label a screen shows, the sentence for a tooltip, the words for each value and what
+null means. A key has one label in every response that serves it, and the label is the display term,
+never a suggestion. Not the fixture catalog, which lists the runs a test client reads. See
+[API Server](architecture/api_server_architecture.md).
+
 **field study** — The real-money acceptance test of the live execution stack, whose record becomes a
 release certificate. See [Field Study](tests/live_field_study/field_study_guide.md).
 

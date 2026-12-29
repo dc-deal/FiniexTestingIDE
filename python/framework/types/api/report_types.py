@@ -1304,16 +1304,23 @@ class DataWindow(ServedModel):
     scenario actually processed is on `scenario-details` (`first_tick_time` / `last_tick_time`).
     One window per unit and never one span over all of them — a span over several scenarios would
     cover the gaps between them and claim a run touched a week none of its scenarios read.
-
-    Args:
-        unit_name: The unit the window belongs to (scenario name, or the session's unit name)
-        start_date: Where the window starts, ISO-8601 UTC
-        end_date: Where it ends, ISO-8601 UTC; None when it is open — a tick-limited scenario, or
-            a venue session, whose window is recorded at its start and stays open on the record
     """
+
     unit_name: str
+    """
+    The unit this entry belongs to. A scenario's name in a backtest; a session is one unit, named
+    after its profile, or after its symbol where the profile has no name.
+    """
+
     start_date: str
+    """When the declared window starts, in UTC."""
+
     end_date: Optional[str] = None
+    """
+    When the declared window ends, in UTC. Null while it is open: a scenario limited by a tick count
+    has no declared end, and a session on a live feed records its window at its start and never
+    closes it on the record.
+    """
 
 
 class RunHeader(ServedModel):
@@ -1474,9 +1481,21 @@ class RunConfigSnapshot(ServedModel):
 
 class RunResultFigures(ServedModel):
     """What one run earned and did in ONE account currency, folded from its booking periods."""
+
     currency: str
+    """The account currency the amounts are in. Amounts in two currencies are never added."""
+
     net_pnl: float
+    """
+    The realised profit or loss after fees. What is still open is not in it; here it covers the
+    trading days the run has booked so far.
+    """
+
     total_trades: int
+    """
+    How many trades closed. A position that is still open is not counted; here it covers the
+    trading days the run has booked so far.
+    """
 
 
 def succeeded_units(total_units: int, failed_count: int) -> int:

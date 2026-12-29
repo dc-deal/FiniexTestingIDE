@@ -8,10 +8,10 @@ gate, on every model a route hands out. How many fields carry a sentence is a ME
 never judged: a threshold on a set that starts almost empty would only be switched off.
 """
 
-import dataclasses
+import inspect
 import re
 from collections import Counter
-from typing import Dict, Iterator, List, Set, get_args, get_type_hints
+from typing import Dict, List
 
 import pytest
 from fastapi import FastAPI
@@ -20,79 +20,15 @@ from pydantic import BaseModel
 
 from python.api.api_app import create_app
 from python.framework.types.served_model import ServedModel
+from tests.shared.served_model_walk import served_models
 
 # The one module served without the base, by decision and not by oversight: the configuration
 # directory's rows take it together with the spelling of their absent values (#582). Once they do,
 # the exception fails below and goes.
 _WITHOUT_THE_BASE = 'python.framework.types.api.directory_types'
 
-
-def _response_models(app: FastAPI) -> Iterator[object]:
-    """
-    What the mounted routes declare as their answers, refusals included.
-
-    Args:
-        app: The application
-
-    Returns:
-        The declared response annotations
-    """
-    pending = list(app.routes)
-    while pending:
-        route = pending.pop()
-        # An included router stands in `app.routes` as one wrapper that keeps the real one on
-        # `original_router`; its routes are not in the flat list.
-        nested = getattr(route, 'routes', None) or getattr(
-            getattr(route, 'original_router', None), 'routes', None)
-        if nested:
-            pending.extend(nested)
-            continue
-        yield getattr(route, 'response_model', None)
-        for answer in getattr(route, 'responses', {}).values():
-            yield answer.get('model')
-
-
-def _models_reached_from(annotation: object, reached: Set[type]) -> None:
-    """
-    Collect every model an annotation holds, nested ones included.
-
-    Args:
-        annotation: A response annotation or a field's
-        reached: The models found so far, extended in place
-    """
-    for argument in get_args(annotation):
-        _models_reached_from(argument, reached)
-    if not isinstance(annotation, type) or annotation in reached:
-        return
-    if issubclass(annotation, BaseModel):
-        reached.add(annotation)
-        for field in annotation.model_fields.values():
-            _models_reached_from(field.annotation, reached)
-        for computed in annotation.model_computed_fields.values():
-            _models_reached_from(computed.return_type, reached)
-    elif dataclasses.is_dataclass(annotation):
-        for held in get_type_hints(annotation).values():
-            _models_reached_from(held, reached)
-
-
-def _served_models(app: FastAPI) -> List[type]:
-    """
-    Every Pydantic model the application serves, directly or inside another.
-
-    Args:
-        app: The application
-
-    Returns:
-        The models, by name
-    """
-    reached: Set[type] = set()
-    for annotation in _response_models(app):
-        _models_reached_from(annotation, reached)
-    return sorted(reached, key=lambda model: model.__name__)
-
-
 APP = create_app()
-SERVED_MODELS = _served_models(APP)
+SERVED_MODELS = served_models(APP)
 HELD_MODELS = [model for model in SERVED_MODELS if model.__module__ != _WITHOUT_THE_BASE]
 SCHEMAS: Dict[str, dict] = APP.openapi()['components']['schemas']
 
@@ -115,9 +51,13 @@ class TestEveryServedModelReadsItsDocstrings:
 
     @pytest.mark.parametrize('model', HELD_MODELS, ids=lambda model: model.__name__)
     def test_its_bases_read_theirs(self, model):
-        """A field inherited from a base without the setting stays undescribed in every subclass."""
+        """
+        A field inherited from a base without the setting stays undescribed in every subclass. A
+        base that declares no field of its own has nothing to describe.
+        """
         silent = [base.__name__ for base in model.__mro__
                   if issubclass(base, BaseModel) and base is not BaseModel
+                  and set(inspect.get_annotations(base)) & set(base.model_fields)
                   and not issubclass(base, ServedModel)]
         assert not silent
 

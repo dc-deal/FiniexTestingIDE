@@ -40,6 +40,7 @@ from python.api.endpoints import (
     reports_router,
     sweeps_router,
 )
+from python.api.field_catalog.field_catalog import build_field_catalog
 from python.api.head_request_middleware import HeadRequestMiddleware
 from python.api.link_header_middleware import LinkHeaderMiddleware
 from python.api.polled_route_access_filter import PolledRouteAccessFilter
@@ -65,6 +66,7 @@ from python.framework.types.api.api_types import (
     ValidationCheckListResponse,
     ValidationCheckRow,
 )
+from python.framework.types.api.field_catalog_types import FieldCatalogResponse
 from python.framework.types.api.mascot_picture_types import PictureListResponse
 from python.framework.types.chart_types.indicator_series_entry_types import IndicatorSeriesEntry
 from python.framework.utils.machine_resources_reader import MachineResourcesReader
@@ -354,6 +356,15 @@ def create_app() -> FastAPI:
             ValidationCheckRow(check=info.check, title=info.title, description=info.description)
             for info in VALIDATION_CHECKS
         ])
+
+    # Open beside /timeframes for the same reason: what a field is called and means is the app's own
+    # static declaration. Built once, because nothing in it can change while the server runs (#582)
+    field_catalog = build_field_catalog()
+
+    @app.get('/api/v1/fields', response_model=FieldCatalogResponse,
+             openapi_extra=describes('fields'))
+    def list_fields() -> FieldCatalogResponse:
+        return field_catalog
 
     # Open beside /timeframes for the same reason: the drawing vocabulary is the app's own static
     # declaration — what a served drawing's fields MEAN — and says nothing about a venue, a run or

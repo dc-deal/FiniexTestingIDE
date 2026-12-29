@@ -1,0 +1,241 @@
+"""
+The field catalog: every covered field has its words, and one key keeps one meaning (#582).
+
+A catalog that misses a field sends its reader back to coining a label, and one that describes a
+field nobody serves describes nothing. So the entries and the covered models are held to each other
+in both directions, and what an entry says — its document, its heading, its example, its null — is
+held against the thing it names.
+"""
+
+import json
+import re
+from enum import Enum, StrEnum
+from pathlib import Path
+from typing import Dict, List, Literal, Set, Tuple, get_args, get_origin
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
+
+from python.api.api_app import create_app
+from python.api.field_catalog.field_catalog import (
+    COVERED_MODELS,
+    FIELD_ENTRIES,
+    build_field_catalog,
+    covered_fields,
+    hint_of,
+    value_enum_of,
+)
+from python.framework.docs_articles.doc_article_index import doc_article_index
+from python.framework.docs_search.docs_corpus import DOCS_ROOT, read_corpus
+from python.framework.types.run_origin_types import RUN_CHANNEL_LABELS, RunChannel
+from python.framework.types.served_model import ServedModel
+from tests.shared.served_model_walk import served_models
+
+APP = create_app()
+SERVED_MODELS = served_models(APP)
+ENTRIES = {entry.field_key: entry for entry in FIELD_ENTRIES}
+COVERED_FIELDS = covered_fields()
+ROWS = {row.field_key: row for row in build_field_catalog().fields}
+
+_CODE = re.compile(r'`([^`]+)`')
+
+
+def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
+    """
+    What every served model declares for a key.
+
+    Args:
+        field_key: The key
+
+    Returns:
+        Model name → the declared type without its None, and whether it can be null
+    """
+    types: Dict[str, Tuple[str, bool]] = {}
+    for model in SERVED_MODELS:
+        if field_key in model.model_fields:
+            annotation = model.model_fields[field_key].annotation
+            nullable = type(None) in get_args(annotation)
+            held = [argument for argument in get_args(annotation) if argument is not type(None)]
+            types[model.__name__] = (str(held[0]) if nullable and len(held) == 1 else str(annotation),
+                                     nullable)
+    return types
+
+
+def _other_fixed_sets(annotation: object) -> List[object]:
+    """
+    The fixed sets of values a type holds that are no enum of words.
+
+    Args:
+        annotation: The type
+
+    Returns:
+        Each `Literal` and each enum that is no `StrEnum`, nested ones included
+    """
+    if get_origin(annotation) is Literal:
+        return [annotation]
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        return [] if issubclass(annotation, StrEnum) else [annotation]
+    return [found for argument in get_args(annotation) for found in _other_fixed_sets(argument)]
+
+
+def _label_table_rows(path: Path) -> List[Tuple[str, str]]:
+    """
+    Every key a document gives a label, from its tables that have both columns.
+
+    Args:
+        path: The document
+
+    Returns:
+        (key without its block, label) pairs; a row naming several keys gives several
+    """
+    found: List[Tuple[str, str]] = []
+    in_label_table = False
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if not line.startswith('|'):
+            in_label_table = False
+            continue
+        cells = [cell.strip() for cell in line.strip('|').split('|')]
+        if cells[:2] == ['key', 'label']:
+            in_label_table = True
+        elif in_label_table and (keys := _CODE.findall(cells[0])):
+            labels = cells[1].split(' · ')
+            assert len(keys) == len(labels), f'{path.name}: {line}'
+            found.extend((key.rsplit('.', 1)[-1], label)
+                         for key, label in zip(keys, labels, strict=True))
+    return found
+
+
+class TestTheCatalogIsComplete:
+
+    def test_every_covered_field_has_an_entry_and_every_entry_a_field(self):
+        assert set(ENTRIES) == set(COVERED_FIELDS)
+
+    def test_no_key_is_declared_twice(self):
+        assert len(FIELD_ENTRIES) == len(ENTRIES)
+
+    def test_every_covered_model_is_served(self):
+        """A model no route hands out would put keys into the catalog that no reader ever meets."""
+        assert COVERED_MODELS
+        assert set(COVERED_MODELS) <= set(SERVED_MODELS)
+
+    @pytest.mark.parametrize('field_key', ENTRIES)
+    def test_every_value_of_a_fixed_set_has_a_label(self, field_key):
+        """`label()` raises for a member without one; two values under one label read as one."""
+        values = value_enum_of(COVERED_FIELDS[field_key][0].annotation)
+        labels = [member.label() for member in values or ()]
+        assert all(labels) and len(set(labels)) == len(labels)
+
+    @pytest.mark.parametrize('field_key', ENTRIES)
+    def test_a_fixed_set_is_an_enum_of_words(self, field_key):
+        """A `Literal` or an enum of another kind has no labels and would be served as no set."""
+        for field in COVERED_FIELDS[field_key]:
+            assert not _other_fixed_sets(field.annotation)
+
+    def test_no_channel_label_stands_for_a_channel_that_is_gone(self):
+        assert set(RUN_CHANNEL_LABELS) == set(RunChannel)
+
+    def test_how_many_served_models_are_covered(self):
+        """A measurement without a threshold: read it with `pytest <this file> -s -k how_many`."""
+        left = sorted(model.__name__ for model in set(SERVED_MODELS) - set(COVERED_MODELS))
+        print(f'\nfield catalog: {len(COVERED_MODELS)} of {len(SERVED_MODELS)} served models '
+              f'covered, {len(ENTRIES)} keys\n  not covered: {", ".join(left)}')
+
+
+class TestOneKeyHasOneMeaning:
+
+    @pytest.mark.parametrize('field_key', ENTRIES)
+    def test_every_covered_model_says_the_same_first_sentence(self, field_key):
+        """What is particular to one model stands in its second sentence."""
+        assert len({hint_of(field) for field in COVERED_FIELDS[field_key]}) == 1
+
+    @pytest.mark.parametrize('field_key', ENTRIES)
+    def test_every_served_model_gives_it_the_same_type(self, field_key):
+        """
+        Over every served model, covered or not: a consumer looks a key up, not a model. The type is
+        what an uncovered model can be held to; its sentence is compared once it is covered.
+        """
+        types = _served_types(field_key)
+        assert len({held for held, _ in types.values()}) == 1, types
+
+    def test_no_two_keys_share_a_label(self):
+        labels = [entry.label for entry in FIELD_ENTRIES]
+        assert len(set(labels)) == len(labels)
+
+    def test_a_document_gives_a_key_the_label_of_the_catalog(self):
+        """The label tables are written by hand, beside columns the catalog does not have."""
+        met: Set[str] = set()
+        for path in sorted(DOCS_ROOT.glob('*.md')):
+            for field_key, label in _label_table_rows(path):
+                if field_key in ENTRIES:
+                    met.add(field_key)
+                    assert label == ENTRIES[field_key].label, f'{path.name}: {field_key}'
+        assert set(ENTRIES) >= met >= {'channel', 'principal', 'setting'}
+
+
+@pytest.mark.parametrize('field_key', ENTRIES)
+class TestWhatAnEntryNames:
+
+    def test_the_hint_is_one_sentence_a_consumer_can_read(self, field_key):
+        """No path, no issue and no code name: the reader has no repository to look them up in."""
+        hint = ROWS[field_key].hint
+        assert hint.endswith('.') and len(hint) <= 120
+        assert not re.search(r'#\d|\.py\b|\w/\w|[a-z][A-Z]', hint), hint
+
+    def test_its_heading_stands_in_its_document(self, field_key):
+        entry = ENTRIES[field_key]
+        headings = {passage.heading for passage in read_corpus(DOCS_ROOT)[0]
+                    if passage.document == entry.document}
+        assert entry.heading in headings
+
+    def test_its_glossary_term_is_an_article(self, field_key):
+        term = ENTRIES[field_key].glossary_term
+        terms = {article.header.id for article in doc_article_index().find_terms()}
+        assert term is None or term in terms
+
+    def test_null_is_explained_exactly_where_it_is_served(self, field_key):
+        """Over every served model: a row that calls a key never null is read for all of them."""
+        nullable = [model for model, (_, null) in _served_types(field_key).items() if null]
+        assert (ENTRIES[field_key].null_text is not None) == bool(nullable), nullable
+
+    def test_its_example_is_a_value_of_the_field(self, field_key):
+        for field in COVERED_FIELDS[field_key]:
+            TypeAdapter(field.annotation).validate_json(
+                json.dumps(ENTRIES[field_key].example), strict=True)
+
+
+class TestTheHint:
+
+    @pytest.mark.parametrize(('text', 'hint'), [
+        ('One line. A second.', 'One line.'),
+        ('Two\nlines of one sentence. `code` starts the next.', 'Two lines of one sentence.'),
+        ('An abbreviation, e.g. This, ends nothing. The next.',
+         'An abbreviation, e.g. This, ends nothing.'),
+        ('A version such as 1.5 ends nothing.', 'A version such as 1.5 ends nothing.'),
+    ])
+    def test_it_is_the_first_sentence_on_one_line(self, text, hint):
+        class Probe(ServedModel):
+            probe: int = 0
+
+        Probe.model_fields['probe'].description = text
+        assert hint_of(Probe.model_fields['probe']) == hint
+
+
+class TestTheRoute:
+
+    def test_it_serves_the_catalog_keyed_on_the_field(self):
+        body = TestClient(APP).get('/api/v1/fields').json()
+        assert body['key'] == ['field_key']
+        assert [row['field_key'] for row in body['fields']] == list(ENTRIES)
+
+    def test_a_row_carries_the_declaration_and_what_the_field_says(self):
+        rows = {row['field_key']: row for row in TestClient(APP).get('/api/v1/fields').json()['fields']}
+        assert rows['channel'] == {
+            'field_key': 'channel', 'label': 'Started via', 'hint': 'How the run was started.',
+            'document': 'run-header', 'heading': 'Origin — who started the run', 'example': 'cli',
+            'value_labels': [
+                {'value': 'cli', 'label': 'Command line'}, {'value': 'sweep', 'label': 'Sweep'},
+                {'value': 'direct', 'label': 'Direct call'}, {'value': 'api', 'label': 'API'}],
+            'null_text': None, 'glossary_term': 'origin'}
+        assert rows['end_date']['null_text'].startswith('the window is open')
+        assert rows['allow_dirty']['value_labels'] == []

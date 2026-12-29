@@ -50,6 +50,10 @@ Every key below carries the label to show it under. Use it as written — transl
 translate, but do not coin another: the label is how a reader finds the term in these documents,
 and a word invented beside it already means something else somewhere.
 
+[Fields](/api/v1/docs/fields) serves the labels as data, with a sentence for a tooltip and the words
+for each value — so far for the origin block, the data windows and the settings of a twin pairing. The
+tables here give the same labels.
+
 ## What the header holds
 
 | key | label | what it says | values | null or empty | on the run list |
@@ -116,7 +120,15 @@ the set changes later. It informs and never refuses a start.
 | `set_composite_strategy` · `session_composite_strategy` | Set strategy · Session strategy | the strategy part of each side's composite key | | the set's: null unless the comparison was made; the session's: null where its configuration was not rendered or no backtest is named |
 | `reason` | Why not checked | why the comparison could not be made, as a sentence — never an error's text or a path, which only the session's log carries: the file is missing or unreadable, it names a sweep, the set allows order features beyond its venue, runs more than one strategy, runs only on another market model or under stress, the session itself runs under a stress test, or the comparison itself failed | | null: the comparison was made |
 | `left_out` | Left out | the set's scenarios that can be no twin, each with why — one under a stress test, one of another market model | | empty: none left out; null: the set was not read |
-| `strategy_changes` | Strategy changes | for `different`: each differing setting with `setting`, `set_value` and `session_value` | | empty otherwise |
+| `strategy_changes` | Strategy changes | for `different`: one entry per differing setting, as below | | empty otherwise |
+
+Each entry of `strategy_changes`:
+
+| key | label | what it says | values | null or empty |
+|---|---|---|---|---|
+| `strategy_changes[].setting` | Setting | which strategy setting differs, by its path in the configuration | | never |
+| `strategy_changes[].set_value` | Set value | what it holds in the scenario set the profile names | any JSON value | null: the set does not hold the setting, or holds it without a value |
+| `strategy_changes[].session_value` | Session value | what it holds in the session | any JSON value | null: the session does not hold the setting, or holds it without a value |
 
 A pairing that is not `same`, and a missing one on a profile whose `run_purpose` is `regular` — a
 dry run included — is also a finding in the run's validation result: `twin_pairing_different`, `twin_pairing_not_checked`,

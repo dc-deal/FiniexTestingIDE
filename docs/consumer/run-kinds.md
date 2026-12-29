@@ -108,7 +108,8 @@ A unit is named the same thing everywhere, under four different field names; see
 ## Data windows are declared, not measured
 
 `data_windows` carries one window per unit, recorded when the run **started** — before a tick was
-read. It is what the run was asked to cover. What a backtest unit actually processed is on
+read. It is what the run was asked to cover: from `start_date` to `end_date`, both in UTC, for the
+unit `unit_name` names. What a backtest unit actually processed is on
 [scenario details](/api/v1/docs/scenario-details).
 
 A session has no scenario details. It serves the length of what it processed,

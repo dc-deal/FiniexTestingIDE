@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 79
+API_CONTRACT_VERSION = 80
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,16 +36,8 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'In what this API serves, `origin` alone says who started a run; its other meanings have names of '
-    'their own, and no value changed',
-    'origin_classes is data_origin_classes on coverage, scenario details and sweep combinations, and '
-    'origin_evidence_grades is data_origin_evidence_grades on the last two',
-    'GET …/gaps: origin_class and origin_class_after are data_origin_class and '
-    'data_origin_class_after on a gap, a yearly row, the declared key of gaps_by_year and in the '
-    'query, which is ?data_origin_class= now',
-    'Feed stability: origin is disturbance_origin on an episode, and origins is disturbance_origins '
-    'on a source',
-    'Signal: data_origin (live, synthetic or mixed) is data_nature on a source',
-    'Run header: two repositories outside this one with the same directory name are served apart, '
-    '`a/algos` and `b/algos`; both read `algos` before',
+    'GET /api/v1/fields (new, open): one row per served key with its label, a sentence for a tooltip, '
+    'the document and heading that explain it, an example, the labels of its values, what null '
+    'means and its glossary term. It starts with a run\'s origin, its data windows, the settings of '
+    'a twin pairing and its figures per currency; no field that was served before moved',
 ]

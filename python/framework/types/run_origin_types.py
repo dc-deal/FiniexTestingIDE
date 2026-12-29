@@ -37,6 +37,22 @@ class RunChannel(StrEnum):
     DIRECT = 'direct'
     API = 'api'
 
+    def label(self) -> str:
+        """
+        What a screen shows for this channel.
+
+        Returns:
+            A few words
+        """
+        return RUN_CHANNEL_LABELS[self]
+
+
+RUN_CHANNEL_LABELS: Dict[RunChannel, str] = {
+    RunChannel.CLI: 'Command line',
+    RunChannel.SWEEP: 'Sweep',
+    RunChannel.DIRECT: 'Direct call',
+    RunChannel.API: 'API',
+}
 
 # The console operator — a principal of its own, and never an account the API can bind a token to.
 OPERATOR_PRINCIPAL = 'operator'
@@ -45,34 +61,52 @@ CONSOLE_CLIENT = 'console'
 
 
 class RunOrigin(ServedModel):
-    """
-    Who or what started a run, for whom, and where (#551).
+    """Who or what started a run, for whom, and where (#551)."""
 
-    Args:
-        channel: How it was started — declared by the entry point
-        client: The caller: `console` at a terminal, the API consumer name for a token
-        principal: On whose behalf the run was started — `operator`, the console's own
-            principal, or the account a token acts for, which may be a person or a service
-        host: The installation's minted identity (`user_configs/host_identity.json`)
-        allow_dirty: Whether the operator explicitly allowed real orders from uncommitted code
-            (`--allow-dirty`); recorded because an override nobody can see afterwards is not one
-        first_start: Whether the operator declared this the bot's first start (`--first-start`) —
-            the one way a session trading real money starts without a carry-over (#598)
-        accept_composite_change: The composite the operator let this one start continue what the
-            venue still held under (`--accept-composite-change <key>`, #626) — recorded as typed,
-            None when not given; the session's own record says whether it let anything through
-        book_closed_externally: The position notes this one start declared closed outside the bot
-            (`--book-closed-externally <id>`, #627) — recorded as typed, empty when not given; the
-            session's trade records say which of them it booked
-    """
     channel: RunChannel
+    """How the run was started. The entry point declares it; it is never worked out afterwards."""
+
     client: str
+    """
+    The caller's name. Here the one who started the run: `console` at a terminal, otherwise the API
+    consumer a token belongs to.
+    """
+
     principal: str
+    """
+    On whose behalf the run was started. `operator` is the console's own principal; otherwise it is
+    the account a token acts for, which may be a person or a service.
+    """
+
     host: str
+    """
+    The installation the run was started on. It is an identity minted once per installation, `h_`
+    and six characters, and neither a machine's name nor its address.
+    """
+
     allow_dirty: bool = False
+    """
+    Whether real orders were explicitly allowed from code that was not committed. Recorded because
+    an override nobody can see afterwards is not one.
+    """
+
     first_start: bool = False
+    """
+    Whether the session was declared the bot's first start. It is the one way a session trading real
+    money starts without a carry-over to continue.
+    """
+
     accept_composite_change: Optional[str] = None
+    """
+    The composite whose holdings the start was allowed to continue under a changed configuration.
+    The key as it was typed; the session's own record says whether it let anything through.
+    """
+
     book_closed_externally: List[str] = []
+    """
+    The position notes the start was told were closed outside the bot. The ids as they were typed,
+    empty when none was given; the session's trades say which of them it booked.
+    """
 
 
 class RepositoryState(ServedModel):

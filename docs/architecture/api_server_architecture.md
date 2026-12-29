@@ -446,6 +446,29 @@ class TradeHistoryRow(ServedModel):
 How many served fields carry one is measured, not enforced:
 `pytest tests/framework/api/test_served_field_descriptions.py -s -k how_many`.
 
+### Naming a field for a screen
+
+A description says what a field holds; a screen also needs a label, words for an enum's values and a
+text for null. Those are declared once per KEY in `python/api/field_catalog/`, and `GET /api/v1/fields`
+serves them ([`consumer/fields.md`](../consumer/fields.md)). To bring a model in:
+
+1. Give each of its fields a docstring. The first sentence becomes the tooltip, so it holds in every
+   model that serves the key; what is particular to one model follows in the second sentence. At
+   most 120 characters, with no path, issue number or code name in it.
+2. Declare one `FieldEntry` per new key in the module of its block, and add the model to
+   `COVERED_MODELS`. A key that already has an entry needs none.
+3. An enum among its fields labels its own members, in a `label()` beside them, as `RunChannel` does.
+   It is a `StrEnum`; a `Literal` has no place for a label, so a covered field does not use one.
+
+New rows are content, not shape, and do not raise the contract.
+
+`tests/framework/api/test_field_catalog.py` holds the rest: one key has one type, one first sentence
+and one label, no two keys share a label, and null is explained exactly where any served model can
+hold it. **There is no label per context**, though tools such as Looker or SAP CDS allow one: where
+two figures need telling apart, they are two keys, and the difference stands in their two labels. The
+label is not a `title` on the field either, because several models serve one key and each would repeat
+it.
+
 ### Raising the contract
 
 In the same change that moves a route, moves a response model, or changes what a field MEANS — a
@@ -466,7 +489,7 @@ line each — so it stops growing. Compressing the sixth-newest is part of addin
 Project convention is `@dataclass` for runtime data structures. The `api/` types use Pydantic
 `BaseModel` instead because FastAPI's OpenAPI schema generation and response validation depend on
 it. The exception covers what the API serves: `python/framework/types/api/`, and the few records
-served from below it, such as a run's origin and the drawn series. Those live outside so that code
+served from below it, such as a run's origin, its twin pairing and the drawn series. Those live outside so that code
 under the API never imports it.
 
 ## Open Decisions
