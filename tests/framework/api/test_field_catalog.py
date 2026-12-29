@@ -49,32 +49,25 @@ _CODE = re.compile(r'`([^`]+)`')
 _OTHER_TYPE: Dict[Tuple[str, str], str] = {
     ('DeploymentSummary', 'orders_to'): 'a deployment stands for its sessions and lists their values',
     ('DeploymentComparabilityAdvisory', 'orders_to'): 'it lists the values of the sessions it names',
-    ('RunHeader', 'start_time'): 'a timestamp there, the same text in the answer; the run list is '
-                                 'typed alike with the next contract that moves a shape',
     ('RunResultRow', 'features_beyond_venue'): 'the ledger keeps the names in one text, comma-joined',
     ('SweepSummary', 'features_beyond_venue'): 'read from the ledger, comma-joined',
     ('CodeStand', 'repositories'): "the ledger's short form of each repository",
-    ('TradeHistoryRow', 'direction'): 'the same words as plain text; typed like the others with the '
-                                      'next contract that moves a shape',
-    ('OpenPositionRow', 'direction'): 'as on a closed trade',
     ('LogEntryRow', 'event_time'): 'a timestamp there, the same text in the answer',
+    ('WorkerDecisionUnitRow', 'workers'): "the unit's workers, a row each with its timings",
+    ('SymbolListResponse', 'symbols'): 'the symbols of the archive, a row each',
+    ('BrokerInfoRow', 'symbols'): 'the symbols of the broker, a row each',
 }
 # Where a model means something else by a key: (model, key) → what. Exempt from every comparison of
 # the key, its type and its null included, because the row does not describe it. One key with one
 # meaning stays the target: a pair says where a rename is planned, the others wait for one
 _OTHER_MEANING: Dict[Tuple[str, str], str] = {
-    ('SweepSummary', 'error_count'): 'how many combinations gave no usable data; renamed '
-                                     'with the next contract that moves a shape',
-    ('DirectoryRow', 'origin'): 'where a configuration file lives; renamed with the '
-                                "directory's own rows",
+    ('Plot', 'kind'): 'how a drawn series is drawn',
     ('RepositoryStand', 'dirty'): 'also true where nobody could read the state, or no repository '
                                   'holds the code',
     ('ApiContractResponse', 'changes'): 'what a contract moved',
     ('PriceFormat', 'type'): 'how a price is written on an axis',
     ('DrawingStyle', 'role'): 'what a drawn series is for',
     ('VenueOrderRow', 'direction'): "the order's side at the venue: one that closes a long is short",
-    ('BookingPeriodRow', 'max_drawdown'): "the period's own drawdown, not the account's so far",
-    ('DeploymentBookingPeriodRow', 'max_drawdown'): 'as on the booking period of a run',
 }
 
 
@@ -95,8 +88,9 @@ def _served_types(field_key: str) -> Dict[str, Tuple[str, bool]]:
             annotation = field.annotation
             nullable = type(None) in get_args(annotation)
             held = [argument for argument in get_args(annotation) if argument is not type(None)]
-            types[model.__name__] = (str(held[0]) if nullable and len(held) == 1 else str(annotation),
-                                     nullable)
+            named = str(held[0]) if nullable and len(held) == 1 else str(annotation)
+            # `List[str]` and `list[str]` are one type under two spellings
+            types[model.__name__] = (named.replace('typing.List[', 'list['), nullable)
     return types
 
 
@@ -338,7 +332,6 @@ class TestTheRoute:
         assert 'same_as' not in rows['origin_channel']
 
     def test_a_key_one_model_serves_as_plain_text_keeps_the_words_of_its_values(self):
-        """A trade serves `direction` as text and stands first; the order rows declare the enum."""
-        assert value_enum_of(COVERED_FIELDS['direction'][0].annotation) is None
-        assert [(row.value, row.label) for row in ROWS['direction'].value_labels] == [
-            ('long', 'Long'), ('short', 'Short')]
+        fields = [ServedField(annotation=str, description='Text.'),
+                  ServedField(annotation=RunChannel, description='The enum.')]
+        assert value_enum_among(fields) is RunChannel

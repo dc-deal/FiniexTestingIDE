@@ -19,7 +19,6 @@ from python.framework.types.config_directory_types import (
     ConfigReadStatus,
     ConfigValidationResult,
 )
-from python.framework.utils.time_utils import format_iso_to_the_minute
 
 _RULE = '─' * 118
 _KIND_TITLES = {ConfigKind.SCENARIO_SET: '📙 SCENARIO SETS',
@@ -58,7 +57,7 @@ def render_config_directory(listing: DirectoryListResponse, kind: Optional[Confi
         for row in refused:
             for conflict in row.config_conflicts:
                 print(f'{indent}{row.configuration_name:<{name_width}} {conflict.message}')
-    unreadable = [row for row in listing.rows if row.status == ConfigReadStatus.UNREADABLE]
+    unreadable = [row for row in listing.rows if row.read_status == ConfigReadStatus.UNREADABLE]
     if unreadable:
         print(f'\n{indent}⚠️  UNREADABLE — {len(unreadable)} file(s), shown so an edit in progress '
               f'is not mistaken for a file that is gone')
@@ -79,16 +78,16 @@ def render_config_directory_entry(detail: DirectoryDetailResponse, indent: str =
     row = detail.row
     print(f'\n{indent}📄 {row.configuration_name}  ({row.kind or "unreadable"})')
     print(f'{indent}{_RULE}')
-    if row.status == ConfigReadStatus.UNREADABLE:
+    if row.read_status == ConfigReadStatus.UNREADABLE:
         print(f'{indent}  unreadable: {row.reason}')
         return
     for conflict in row.config_conflicts:
         print(f'{indent}  ⛔ refused:  {conflict.message}')
-    print(f'{indent}  name:        {row.name}')
+    print(f'{indent}  name:        {row.name or "—"}')
     if row.variant_kind is not None:
         print(f'{indent}  variant:     {row.variant_kind.spoken_name()} of '
               f'{row.base_configuration_name or "a base that cannot be used"}')
-    print(f'{indent}  changed:     {row.modified_at[:19]}')
+    print(f'{indent}  changed:     {row.modified_at:%Y-%m-%dT%H:%M:%S}')
     print(f'{indent}  logic:       {", ".join(row.decision_logics) or "—"}')
     print(f'{indent}  workers:     {", ".join(row.workers) or "—"}')
     print(f'{indent}  markets:     {", ".join(row.market_types) or "—"}  '
@@ -103,8 +102,8 @@ def render_config_directory_entry(detail: DirectoryDetailResponse, indent: str =
         for scenario in detail.scenarios:
             window = scenario.end or (f'{scenario.max_ticks:,} ticks'
                                       if scenario.max_ticks else '—')
-            print(f'{indent}  {scenario.name[:34]:<34} {scenario.symbol:<9} '
-                  f'{scenario.market_type:<8} {scenario.start[:26]:<26} {window[:26]:<26} '
+            print(f'{indent}  {(scenario.name or "—")[:34]:<34} {scenario.symbol or "—":<9} '
+                  f'{scenario.market_type or "—":<8} {(scenario.start or "—")[:26]:<26} {window[:26]:<26} '
                   f'{"✓" if scenario.enabled else "–":<3}')
     print(f'\n{indent}  runs on record: {row.run_count}'
           + (f' — newest {row.last_run_id}' if row.last_run_id else ''))
@@ -153,7 +152,7 @@ def _render_row(row: DirectoryRow, name_width: int, indent: str) -> None:
                  if row.kind == ConfigKind.SCENARIO_SET else '1')
     symbols = ', '.join(row.symbols)
     symbols = symbols if len(symbols) <= 22 else symbols[:21] + '…'
-    last_run = format_iso_to_the_minute(row.last_run_at)
+    last_run = f'{row.last_run_at:%Y-%m-%d %H:%M}' if row.last_run_at is not None else '—'
     net, trades, outcome = _last_run_cells(row.last_run_figures)
     print(f'{indent}{row.configuration_name:<{name_width}} {scenarios:>7}  {symbols:<22} '
           f'{row.run_count:>5}  {last_run:<16}  {net:>16}  {trades:>6}  {outcome}')

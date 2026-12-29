@@ -6,6 +6,8 @@ operator READS: a name cut short that `show` then cannot find, a broken file tha
 from the list, a real-money profile that does not say so, a validation that reads as a promise.
 """
 
+from datetime import datetime, timezone
+
 from python.framework.reporting.console.config_directory_summary import (
     render_config_directory,
     render_config_directory_entry,
@@ -26,6 +28,8 @@ from python.framework.types.config_directory_types import (
 )
 from python.framework.types.config_types.config_variant_types import VariantKind
 
+
+_CHANGED = datetime(2026, 11, 1, 8, tzinfo=timezone.utc)
 _LONG_NAME = 'user_configs/scenario_sets/a_scenario_set_whose_name_is_far_longer_than_any_column_default.json'
 
 
@@ -43,8 +47,9 @@ def _row(configuration_name: str, kind=ConfigKind.SCENARIO_SET, status=ConfigRea
     Returns:
         The row
     """
-    return DirectoryRow(kind=kind, configuration_name=configuration_name, origin=ConfigOrigin.CONFIGS,
-                        status=status, **fields)
+    return DirectoryRow(kind=kind, configuration_name=configuration_name,
+                        config_origin=ConfigOrigin.CONFIGS, read_status=status,
+                        **{'modified_at': _CHANGED, **fields})
 
 
 def _listing(*rows: DirectoryRow) -> DirectoryListResponse:

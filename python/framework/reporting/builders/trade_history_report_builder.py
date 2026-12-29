@@ -189,7 +189,7 @@ def _to_row(trade: TradeRecord, scenario_name: str = '',
     return TradeHistoryRow(
         position_id=trade.position_id,
         symbol=trade.symbol,
-        direction=trade.direction.value,
+        direction=trade.direction,
         lots=trade.lots,
         entry_price=trade.entry_price,
         entry_time=trade.entry_time.isoformat(),

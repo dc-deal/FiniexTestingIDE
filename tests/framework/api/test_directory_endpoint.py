@@ -7,6 +7,7 @@ unknown one is `config_file_not_found` from the error catalog rather than a bare
 one configuration reaches is pinned in `test_api_auth.py`.
 """
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -29,8 +30,9 @@ from python.framework.types.config_types.config_variant_types import VariantKind
 
 _NAME = 'configs/scenario_sets/my_set.json'
 _ROW = DirectoryRow(kind=ConfigKind.SCENARIO_SET, configuration_name=_NAME,
-                    origin=ConfigOrigin.CONFIGS,
-                    status=ConfigReadStatus.READABLE, scenarios_declared=3, scenarios_enabled=2,
+                    config_origin=ConfigOrigin.CONFIGS,
+                    modified_at=datetime(2026, 11, 1, 8, tzinfo=timezone.utc),
+                    read_status=ConfigReadStatus.READABLE, scenarios_declared=3, scenarios_enabled=2,
                     run_count=0)
 
 

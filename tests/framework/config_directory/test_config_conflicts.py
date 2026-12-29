@@ -113,7 +113,7 @@ class TestEveryKindOfConflict:
         _write(tree / _SETS / 'file.json', content)
 
         assert _conflicts(tree, f'{_SETS}/file.json') == [conflict_id]
-        assert _row(tree, f'{_SETS}/file.json').status is ConfigReadStatus.READABLE
+        assert _row(tree, f'{_SETS}/file.json').read_status is ConfigReadStatus.READABLE
 
     @pytest.mark.parametrize('conflict_id', list(_CASES), ids=lambda conflict_id: conflict_id.value)
     def test_the_loader_refuses_the_same_file(self, tree, conflict_id, monkeypatch):
@@ -194,8 +194,8 @@ class TestWhatAFileShowsByItself:
         """It used to fail the whole list."""
         _write(tree / _SETS / 'file.json', _set(description=5))
 
-        assert _row(tree, f'{_SETS}/file.json').status is ConfigReadStatus.UNREADABLE
-        assert _row(tree, f'{_SETS}/base.json').status is ConfigReadStatus.READABLE
+        assert _row(tree, f'{_SETS}/file.json').read_status is ConfigReadStatus.UNREADABLE
+        assert _row(tree, f'{_SETS}/base.json').read_status is ConfigReadStatus.READABLE
 
 
 class TestOneFileNeverFailsTheList:
@@ -205,7 +205,7 @@ class TestOneFileNeverFailsTheList:
         path = _write(tree / _SETS / 'file.json', _variant(base))
 
         assert len(_conflicts(tree, f'{_SETS}/file.json')) >= 1
-        assert _row(tree, f'{_SETS}/base.json').status is ConfigReadStatus.READABLE
+        assert _row(tree, f'{_SETS}/base.json').read_status is ConfigReadStatus.READABLE
         with pytest.raises(ValueError):
             ScenarioConfigLoader().load_config(str(path), freeze_base=False)
 
@@ -214,12 +214,12 @@ class TestOneFileNeverFailsTheList:
     def test_a_text_no_parser_takes(self, tree, text):
         (tree / _SETS / 'file.json').write_bytes(text.encode('utf-8', 'surrogateescape'))
 
-        assert _row(tree, f'{_SETS}/file.json').status is ConfigReadStatus.UNREADABLE
+        assert _row(tree, f'{_SETS}/file.json').read_status is ConfigReadStatus.UNREADABLE
 
     def test_a_character_written_as_its_pair_is_a_text(self, tree):
         (tree / _SETS / 'file.json').write_text(json.dumps(_set(description='\U0001f4c8')))
 
-        assert _row(tree, f'{_SETS}/file.json').status is ConfigReadStatus.READABLE
+        assert _row(tree, f'{_SETS}/file.json').read_status is ConfigReadStatus.READABLE
 
     def test_scenarios_written_as_null(self, tree):
         _write(tree / _SETS / 'file.json', _set(scenarios=None))

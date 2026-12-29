@@ -81,10 +81,10 @@ class ConfigVariantRows:
         joined = row.model_copy(update={
             'base_configuration_name': base.configuration_name,
             **{field: getattr(base, field) for field in _FIELDS_OF_THE_BASE}})
-        reason = base.reason if base.status == ConfigReadStatus.UNREADABLE else ''
-        if not reason and base.config_conflicts:
+        reason = base.reason if base.read_status == ConfigReadStatus.UNREADABLE else None
+        if reason is None and base.config_conflicts:
             reason = base.config_conflicts[0].message
-        if reason:
+        if reason is not None:
             joined = self._refused(
                 joined, ConfigConflictId.BASE_REFUSED,
                 f'{file_name} derives from {base.configuration_name}, and a run of that is refused: '

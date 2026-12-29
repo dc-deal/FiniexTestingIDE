@@ -83,7 +83,7 @@ def runs_without_error(combined: Dict[str, Any], rows: Sequence[Any]) -> int:
     Returns:
         The distinct runs less the distinct errored ones
     """
-    return combined['run_count'] - combined['error_count']
+    return combined['run_count'] - combined['errored_run_count']
 
 
 SWEEP_SUMMARY_TABLE = FoldTable(
@@ -93,8 +93,8 @@ SWEEP_SUMMARY_TABLE = FoldTable(
         'started': FigureDeclaration(Reduction.SPAN_START, source=run_start),
         'duration_s': FigureDeclaration(Reduction.DERIVE),
         'run_count': FigureDeclaration(Reduction.COUNT_DISTINCT, source='run_id'),
-        'ok_count': FigureDeclaration(Reduction.DERIVE),
-        'error_count': FigureDeclaration(Reduction.COUNT_DISTINCT, source=errored_run),
+        'ok_run_count': FigureDeclaration(Reduction.DERIVE),
+        'errored_run_count': FigureDeclaration(Reduction.COUNT_DISTINCT, source=errored_run),
         'decision_logic_type': FigureDeclaration(Reduction.FIRST_ROW),
         'decision_version': FigureDeclaration(Reduction.FIRST_ROW),
         'base_config': FigureDeclaration(Reduction.FIRST_ROW, source=base_config),
@@ -108,7 +108,7 @@ SWEEP_SUMMARY_TABLE = FoldTable(
         # a space the union's strip could remove
         'features_beyond_venue': FigureDeclaration(Reduction.UNION),
     },
-    derivations={'duration_s': sweep_duration, 'ok_count': runs_without_error},
+    derivations={'duration_s': sweep_duration, 'ok_run_count': runs_without_error},
     order=GroupOrder.SORTED,
     grain=('sweep_id',),
     row_model=RunResultRow,

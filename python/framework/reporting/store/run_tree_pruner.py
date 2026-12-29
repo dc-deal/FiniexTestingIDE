@@ -45,7 +45,7 @@ from python.framework.types.run_prune_types import (
 )
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.store_member_types import RunEntryMemberId
-from python.framework.utils.time_utils import ensure_utc_aware, parse_datetime
+from python.framework.utils.time_utils import ensure_utc_aware
 
 
 def _declared_purpose(run_dir: Path) -> Optional[str]:
@@ -292,11 +292,7 @@ class RunTreePruner:
             if keepers is not None:
                 verdicts.append(run.run_id not in keepers)
             if selectors.older_than is not None:
-                released = self._is_older_than(run, now, selectors.older_than)
-                if released is None:
-                    report.kept_undated.append(candidate)
-                    continue
-                if not released:
+                if not self._is_older_than(run, now, selectors.older_than):
                     report.kept_recent.append(candidate)
                     continue
                 verdicts.append(True)
@@ -310,10 +306,9 @@ class RunTreePruner:
         return deletable
 
     @staticmethod
-    def _is_older_than(run: RunInfo, now: datetime,
-                       older_than: timedelta) -> Optional[bool]:
+    def _is_older_than(run: RunInfo, now: datetime, older_than: timedelta) -> bool:
         """
-        Whether a run started longer ago than the window — or whether that is unknowable.
+        Whether a run started longer ago than the window.
 
         The age comes from the header's own `start_time`, never from the run id. The id is
         timestamp-SHAPED and sorting by it is fine for "which is newer"; reading a date out
@@ -326,17 +321,9 @@ class RunTreePruner:
             older_than: The window an operator asked to keep
 
         Returns:
-            True when it is older, False when it is not, None when it carries no start time
+            True when it is older
         """
-        if not run.start_time:
-            return None
-        try:
-            started = ensure_utc_aware(parse_datetime(run.start_time))
-        except (ValueError, TypeError, OverflowError):
-            # An unparseable stamp is the same answer as a missing one: not measurable. It
-            # must never read as "old", which is the direction that deletes.
-            return None
-        return now - started > older_than
+        return now - ensure_utc_aware(run.start_time) > older_than
 
     @staticmethod
     def _keep_last_survivors(runs: List[RunInfo], keep_last: Optional[int]) -> Optional[set]:

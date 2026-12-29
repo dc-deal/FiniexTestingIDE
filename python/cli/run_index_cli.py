@@ -253,8 +253,6 @@ class RunIndexCli:
                           'runs the index does not list — rebuild it; a run is never an orphan')
         self._print_group('KEEP', report.kept_recent,
                           'started inside the window --older-than named', names=False)
-        self._print_group('KEEP', report.kept_undated,
-                          'no start time recorded — their age cannot be measured', names=False)
         self._print_group('KEEP', report.kept_complete, 'complete', names=False)
         self._print_group('SKIP', report.skipped_sweep_dirs,
                           'sweep directories — not runs, deliberately header-less', names=False)

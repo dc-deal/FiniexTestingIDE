@@ -978,9 +978,9 @@ money. See [Introduction](introduction_to_the_ide.md#the-kinds-of-run).
 which client, for which account and on which installation — the block every run header records at
 its start, served on the run list and the activity list as `origin_channel`, `origin_client`,
 `origin_principal` and `origin_host`. The word alone keeps this one meaning. Whose recording a run's
-data is, is its *data origin*; whether an outage was real or injected is its *disturbance origin*.
-The configuration directory row's `origin` (where a file lives) is still to be renamed (#581, #582).
-See [Run Origin & Code Identity](architecture/run_origin_and_code_identity.md).
+data is, is its *data origin*; whether an outage was real or injected is its *disturbance origin*;
+in which place a configuration file lives is its `config_origin`. See
+[Run Origin & Code Identity](architecture/run_origin_and_code_identity.md).
 
 **own exit · own level** (`OwnExitLevels`, `close_position(..., exit=OwnExit(...))`) — A stop or a
 target a decision logic keeps itself and checks on every tick, closing through its own

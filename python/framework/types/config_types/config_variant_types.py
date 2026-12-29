@@ -31,6 +31,15 @@ class VariantKind(StrEnum):
         """
         return _ALLOWED_BLOCKS[self]
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return VARIANT_KIND_LABELS[self]
+
     def spoken_name(self) -> str:
         """
         The kind as a refusal names it.
@@ -40,6 +49,11 @@ class VariantKind(StrEnum):
         """
         return self.value.replace('_', ' ')
 
+
+VARIANT_KIND_LABELS: Dict[VariantKind, str] = {
+    VariantKind.SWEEP: 'Sweep',
+    VariantKind.STRESS_VARIANT: 'Stress variant',
+}
 
 # Beside the members they describe, held complete in both directions — every kind declares its
 # sections, and the code that applies a kind writes into those sections only — by

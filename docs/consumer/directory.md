@@ -26,7 +26,7 @@ Newest-changed first, and only the configurations your token holds a grant on: `
 every one, `directory:configs/scenario_sets/my_set.json` that one. `count` counts the rows you were
 served. See [row keys](/api/v1/docs/row-keys).
 
-`status` is `readable` or `unreadable`, with `reason` saying why. It is never a validation verdict
+`read_status` is `readable` or `unreadable`, with `reason` saying why, null on a file that was read. It is never a validation verdict
 — validation happens when a run starts; this list only reads. **A file being edited is
 `unreadable` for minutes at a time, and that is a state to show rather than an error to raise.**
 
@@ -39,7 +39,7 @@ shape. `config_conflicts` lists what the files show of that without being loaded
 section:
 
 ```json
-{ "status": "readable",
+{ "read_status": "readable",
   "config_conflicts": [
     { "conflict_id": "unknown_key",
       "message": "Unknown keys in scenario[monday]: stress_test_confg — …" } ] }
@@ -100,14 +100,14 @@ on the scenario set it was made from.
 the last segment being the file name:
 
 ```json
-{ "configuration_name": "configs/autotrader_profiles/mock/my_bot.json", "origin": "configs" }
+{ "configuration_name": "configs/autotrader_profiles/mock/my_bot.json", "config_origin": "configs" }
 ```
 
 The folder belongs to the name because **file names repeat**: a profile and its rehearsal may both
 be called `my_bot.json`, and they are two rows, each with its own runs. Take the whole name as the
 key and as the address, and cut it to its last segment only for display.
 
-`origin` is which of the three places it lives in: `configs`, shipped with the application, or
+`config_origin` is which of the three places it lives in: `configs`, shipped with the application, or
 `user_configs` and `user_algos`, the operator's own. A folder name the operator chose is served as
 part of the name; **where on disk the project lies never is.**
 
@@ -123,7 +123,7 @@ strategy settings:
 | Field | Meaning |
 |---|---|
 | `name` | the scenario set's or the profile's own declared name; a variant's file name without its ending |
-| `modified_at` | when the file last changed |
+| `modified_at` | when the file last changed, an ISO timestamp in UTC |
 | `scenarios_declared` · `scenarios_enabled` | every scenario the file names, and the ones that would actually run |
 | `symbols` | the distinct symbols of the enabled scenarios |
 | `data_broker_types` · `market_types` | the brokers whose archives those scenarios read, and what those brokers are |
@@ -135,7 +135,7 @@ A profile is one unit: both of its scenario counts read 1.
 
 `run_purpose` is `regular` when the file declares nothing, and null when the file could not be
 read. A file that misspells it is `unreadable`, with the allowed values in `reason` — the same
-refusal a run started from it would meet — and so is a file whose `origin` is not `configs` that
+refusal a run started from it would meet — and so is a file whose `config_origin` is not `configs` that
 declares one at all: the user's own files always run as `regular`. What each value means is in
 [run kinds](/api/v1/docs/run-kinds). `config_description` is null when the file has none; it is
 written by whoever maintains the file, so render it as Markdown and treat it as prose, not as a
@@ -148,7 +148,7 @@ contract 16, so that one word means one thing across this API.
 `market_types` is `crypto`, `forex`, or `unknown` for a broker this server has no market type
 configured for.
 
-Three fields describe a profile only and are empty or null for a scenario set, a variant included:
+Three fields describe a profile only and are null for a scenario set, a variant included:
 
 - `bot_id` — the bot's declared identity
 - `adapter_type` — `mock` or `live`
@@ -162,7 +162,7 @@ Three fields describe a profile only and are empty or null for a scenario set, a
 | Field | Meaning |
 |---|---|
 | `run_count` | runs on record that were started from this file |
-| `last_run_at` · `last_run_id` | the newest of them |
+| `last_run_at` · `last_run_id` | when the newest of them started, and its id; null where there is none |
 | `last_run_figures` | what that newest run did |
 
 The figures are matched out of the run index on the `configuration_name` a run recorded and on the
@@ -189,18 +189,18 @@ configuration roots now instead. Reading changes nothing but that cache.
 
 `GET /api/v1/directory/entry` takes the `configuration_name` exactly as the list spells it, as a
 query parameter because it holds slashes — `?configuration_name=configs/scenario_sets/my_set.json`,
-percent-encoded or not. A file name alone finds nothing. It answers with three things: the file's row,
-its scenarios read **fresh** from the file — a variant's from its base's — and the ids of the runs
-started from it, newest first.
+percent-encoded or not. A file name alone finds nothing. It answers with three things: `row`, the file's
+row as the list serves it; `scenarios`, read **fresh** from the file — a variant's from its base's; and
+`runs`, the ids of the runs started from it, newest first.
 
 `scenarios` is keyed by `name` and is empty both for a profile and for an unreadable file. One
 scenario says:
 
 | Field | Meaning |
 |---|---|
-| `name` · `symbol` | the scenario, and what it trades |
+| `name` · `symbol` | the scenario, and what it trades; a scenario the file gives no name has a null one, and nothing tells two of them apart |
 | `data_broker_type` · `market_type` | whose archive it reads, and what that venue is |
-| `start` · `end` | its window as written; `end` is empty where the window is open |
+| `start` · `end` | its window as written; `end` is null where the window is open |
 | `max_ticks` | its tick cap, null where it runs by time instead |
 | `enabled` | false where the set switches it off |
 | `decision_logic` | its strategy after the cascade |
@@ -210,12 +210,10 @@ A name no file goes by is `404 config_file_not_found`. A name your token holds n
 
 ## How absence reads here
 
-On these rows an absent **string** is empty rather than null: `name`, `reason`,
-`bot_id`, `adapter_type`, `last_run_at` and `last_run_id` all read `""` when there is nothing to
-say, and a scenario's `end` reads `""` where its window is open. Treat those the way
-[nulls](/api/v1/docs/nulls) says to treat a null — as absence, not as a value. The newer
-`config_description`, `variant_kind` and `base_configuration_name` are the exception: they are null,
-the spelling of absence every field moves to.
+What a row has nothing to say about is null, never an empty string: the `bot_id` of a scenario set, the
+`last_run_id` of a file nothing was run from, the `end` of an open window. A text the file declares as
+empty is null too. A list with nothing in it is `[]`.
 
-The two fields that are genuinely three-state, and must not be collapsed into two, are
-`dry_run_declared` and `last_run_figures`.
+Two of these nulls are easily read as something else. A null `dry_run_declared` is not `false`, and a null
+`last_run_figures` beside a `last_run_id` means that the newest run left no figures, not that nothing
+ran.

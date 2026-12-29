@@ -32,6 +32,7 @@ real one reads (`ConfigTreeRoots` in `tests/shared/`), so nothing here reads the
 | `test_a_file_says_what_its_runs_are_for_and_why_it_exists` | #576: a set and a profile serve their `run_purpose` and `config_description`; a file that declares nothing is `regular` |
 | `test_a_purpose_declared_in_a_users_own_file_is_an_unreadable_row` | a file in a user algo directory always runs as `regular`: declaring any purpose there makes its row `unreadable`, and the reason says so |
 | `test_an_unknown_purpose_is_an_unreadable_row` | a misspelt `run_purpose` makes the row unreadable, with the allowed values in `reason` — the refusal a run would meet |
+| `test_what_a_file_does_not_say_is_null_and_never_an_empty_text` | #582: a set, a profile and a broken file that declare as little as they can serve no empty text, their scenarios included |
 | `test_the_declared_purposes_hold_an_unreadable_file_without_one` | what a run-index rebuild hands its older headers: a file that cannot be read is there with no purpose, so no other file of its name answers for it |
 
 ### `TestAFileBeingEditedIsARowNotAnError`

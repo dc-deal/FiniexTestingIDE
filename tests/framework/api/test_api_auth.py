@@ -14,6 +14,7 @@ walk and this suite calls it.
 
 import json
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import List
 from unittest.mock import patch
 
@@ -362,8 +363,9 @@ class TestAGrantOnOneConfiguration:
     @pytest.fixture
     def directory(self):
         """A directory of two configurations behind the router."""
-        rows = {name: DirectoryRow(configuration_name=name, origin=ConfigOrigin.CONFIGS,
-                                   status=ConfigReadStatus.READABLE)
+        rows = {name: DirectoryRow(configuration_name=name, config_origin=ConfigOrigin.CONFIGS,
+                                   modified_at=datetime(2026, 11, 1, tzinfo=timezone.utc),
+                                   read_status=ConfigReadStatus.READABLE)
                 for name in (self._MINE, self._OTHER)}
         with patch('python.api.endpoints.directory_router._directory') as directory:
             directory.return_value.list_configs.return_value = DirectoryListResponse(

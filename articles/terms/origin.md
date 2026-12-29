@@ -17,6 +17,6 @@ served_heading: 'Origin — who started the run'
 ---
 
 The word alone keeps this one meaning. Whose recording a run's data is, is its *data origin*; whether
-an outage was real or injected is its *disturbance origin*. The configuration directory row's `origin`
-(where a file lives) is still to be renamed (#581, #582). See
+an outage was real or injected is its *disturbance origin*; in which place a configuration file lives is
+its `config_origin`. See
 [Run Origin & Code Identity](../../docs/architecture/run_origin_and_code_identity.md).

@@ -76,7 +76,7 @@ every currency it booked; a backtest's other currencies are not served yet.
 | `modelled_spread_cost` | crossed against quotes a backtest modelled for data without one — beside `spread_cost`, the two adding up |
 | `opening_equity` | what the account stood at when the period opened |
 | `final_equity` | what it stood at when the period closed |
-| `min_equity` · `max_equity` · `max_drawdown` | the period's **own** band and decline, in the account's currency — the decline is an amount, and no share of it is served per period |
+| `min_equity` · `max_equity` · `period_max_drawdown` | the period's **own** band and decline, in the account's currency — the decline is an amount, and no share of it is served per period |
 | `account_max_drawdown` · `account_max_dd_pct` | what the period **carries**: the account's decline so far, as an amount and as its share, since the account's equity curve began — a backtest's start, or for an AutoTrader session the curve it continues from the session before wherever its profile carries the risk history over, whatever its deployment |
 | `unrealized_pnl` · `open_position_count` | what was still open when the period was sealed |
 
@@ -84,12 +84,12 @@ every currency it booked; a backtest's other currencies are not served yet.
 `final_equity − net_pnl`: that subtraction drops whatever was still open.
 
 **A period has two kinds of figure: what it did and what it carries.** The band and the decline in
-`min_equity`, `max_equity` and `max_drawdown` are the period's own. `account_max_drawdown` is the
+`min_equity`, `max_equity` and `period_max_drawdown` are the period's own. `account_max_drawdown` is the
 account's decline up to the period's seal, so it repeats down the column until a deeper fall moves
 it — on a day that fell 40.00 at most, the account can stand 6.8 % below its peak:
 
 ```
-period 3 · net_pnl +4.10 · max_drawdown 40.00     — what the day did
+period 3 · net_pnl +4.10 · period_max_drawdown 40.00     — what the day did
            account_max_dd_pct 6.8 % · 1 open, unrealized_pnl −2.30   — what it carried
 ```
 
@@ -101,7 +101,7 @@ deployment's route, which reads the ledger, serves what the ledger recorded for 
 before contract 17, `modelled_spread_cost` on one recorded before contract 33, and `tick_count` on
 one recorded before contract 40 — see [nulls](/api/v1/docs/nulls).
 
-`final_equity`, `min_equity`, `max_equity` and `max_drawdown` are null on a period that could value
+`final_equity`, `min_equity`, `max_equity` and `period_max_drawdown` are null on a period that could value
 the account at no point: a spot session whose first period was sealed before its first tick priced
 its holdings. The band otherwise starts at the value the period opened with, so a fall between the
 boundary and the first tick of the day is that day's decline.

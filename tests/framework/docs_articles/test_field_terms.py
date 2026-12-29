@@ -16,6 +16,8 @@ TERMS = {article.header.id: article.header for article in doc_article_index().fi
 
 # Terms that carry a described field's key and still say their own first sentence, each with why
 _OWN_SENTENCE: Dict[str, str] = {
+    'configuration-conflict': 'the term is one conflict, the field the list of them',
+    'data-broker': 'the term covers a mock session and the bar routes, the field only a scenario',
     'origin': 'the term covers every activity on the machine, the field only the run',
     'rendered-configuration': 'the term is the document, the field its id',
     'rendered-configuration-layers': 'the term is the document, the field its id',

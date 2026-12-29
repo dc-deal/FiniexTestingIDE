@@ -88,9 +88,8 @@ for each value, for every key of this header. The tables here give the same labe
 
 In these documents the word *origin* on its own means only this: who started a run, for whom, and
 where. Everything else has a qualified name: a `data_origin_class` says whose recording a run's data
-is, a `disturbance_origin` whether an outage was real or injected. One served field still carries the
-bare word for something else and is being renamed: the configuration directory row's `origin` (where
-a file lives).
+is, a `disturbance_origin` whether an outage was real or injected, a `config_origin` in which place a
+configuration file lives.
 
 | key | label | what it says | values | on the run list |
 |---|---|---|---|---|

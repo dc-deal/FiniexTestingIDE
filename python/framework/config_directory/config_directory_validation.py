@@ -45,7 +45,7 @@ def validate_scenario_sets(files: Optional[List[str]] = None) -> List[ConfigVali
             and (names is None or row.configuration_name in names)]
     loader = ScenarioConfigLoader()
     for row in rows:
-        if row.status == ConfigReadStatus.UNREADABLE:
+        if row.read_status == ConfigReadStatus.UNREADABLE:
             results.append(ConfigValidationResult(
                 configuration_name=row.configuration_name, ok=False, reason=row.reason))
             continue

@@ -36,7 +36,8 @@ class ConfigDirectoryIndex(AbstractStoreIndex):
     # 5 → 6: a row names its file by its path in the project instead of by file name and folder (#674).
     # 6 → 7: a row says what in its file no run accepts, and a stress variant is a row (#674); an older
     # cache holds variants as no configuration.
-    LOGIC_VERSION = 7
+    # 7 → 8: a row says `config_origin` and `read_status`, and null where it said an empty text (#582).
+    LOGIC_VERSION = 8
 
     def __init__(self, root: Path):
         super().__init__(Path(root) / CONFIG_DIRECTORY_INDEX_FILE)

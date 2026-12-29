@@ -536,7 +536,8 @@ class RunResultsLedger:
             'deployment_id': p.deployment_id,
             'bot_id': p.bot_id,
             'profile_hash': p.profile_hash,
-            'run_type': p.run_type,
+            # An empty cell reads back as unknown, which an empty text is not
+            'run_type': p.run_type or None,
             # A parquet column holds the enum's VALUE; reading it back restores the enum.
             'orders_to': p.orders_to.value if p.orders_to else None,
             'exclusivity_violated_at': p.exclusivity_violated_at,

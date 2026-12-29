@@ -30,11 +30,11 @@ from python.framework.types.live_types.reconciliation_types import ReconcileStat
 # row type would be a hand-maintained copy of it, and a copy is what silently drops a field.
 from python.framework.types.persistence_types import RiskBaseline
 from python.framework.types.rendering_types import BatchStatus
-from python.framework.types.run_kind_types import OrdersTo, TicksFrom
+from python.framework.types.run_kind_types import OrdersTo, RunType, TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, CodeStand, RunChannel, RunOrigin
 from python.framework.types.served_model import ServedModel
 from python.framework.types.twin_pairing_types import TwinPairingRecord
-from python.framework.types.run_outcome_types import RunOutcome
+from python.framework.types.run_outcome_types import RunOutcome, ShutdownMode
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.trading_env_types.broker_types import FeeSource
 from python.framework.types.trading_env_types.entry_hold_types import EntryHoldLift, EntryHoldReason
@@ -109,7 +109,7 @@ class TradeHistoryRow(ServedModel):
     """The id of the position the row belongs to. It is unique within its run unit."""
 
     symbol: str
-    direction: str
+    direction: OrderDirection
     """The direction of the position, `long` or `short`."""
 
     lots: float
@@ -745,7 +745,7 @@ class OpenPositionRow(ServedModel):
     restored from the carry-over.
     """
     position_id: str
-    direction: str          # 'long' | 'short'
+    direction: OrderDirection
     lots: float
     entry_price: float
     entry_time: str         # ISO-8601 UTC
@@ -1460,7 +1460,7 @@ class RunHeader(ServedModel):
     start_time: datetime
     """When the run started, in UTC."""
 
-    run_type: str
+    run_type: RunType
     """
     Which pipeline ran the run. `simulation` is a backtest, `autotrader` an AutoTrader session. The run
     list serves the same value as `group`.
@@ -1680,22 +1680,43 @@ class RunListFigures(ServedModel):
     Each figure is folded from the run's booking periods by the ledger's own declared reductions
     (`COLUMN_REDUCTION`), never summed here, and never across currencies.
     """
-    # One entry per account currency. EMPTY when the run closed without figures — every scenario
-    # refused before it ran leaves only the ledger's one figureless error row.
     results: list[RunResultFigures] = Field(default_factory=list)
-    # How the run ended and what its channels held; None on a row recorded before contract 15 —
-    # not recorded, never a clean run.
+    """
+    What the run earned, one entry per account currency. Empty where it closed without figures, such as
+    a backtest whose every scenario was refused before it ran.
+    """
+
     run_outcome: Optional[RunOutcome] = None
+    """How the run ended. Null where it was not recorded, which is never a clean run."""
+
     error_count: Optional[int] = None
+    """How many errors the run logged. Null where it was not recorded, which is not the same as none."""
+
     warning_count: Optional[int] = None
+    """
+    How many warnings the validators raised about the run. Null where it was not recorded, which is
+    not the same as none.
+    """
+
     log_warning_count: Optional[int] = None
-    # The market time the run processed, overlap counted once (contract 17); None where not
-    # recorded.
+    """
+    How many warnings the run logged. Null where it was not recorded, which is not the same as none.
+    """
+
     tick_timespan_seconds: Optional[float] = None
-    # How many units the run had and how many of them failed (#666) — None on a row recorded
-    # before contract 56, and while a session still runs.
+    """
+    The market time the processed ticks cover, in seconds. A stretch two scenarios share counts once.
+    Null where it was not recorded.
+    """
+
     total_units: Optional[int] = None
+    """
+    How many units the run had. Null where it is not known: a run recorded before contract 56, and one
+    that still goes on.
+    """
+
     failed_count: Optional[int] = None
+    """How many of the units failed. Null where it is not known, as for `total_units`."""
 
 
 class RunInfo(ServedModel):
@@ -1703,7 +1724,7 @@ class RunInfo(ServedModel):
     run_id: str
     """A run's identity, made of a timestamp and a hash."""
 
-    group: str
+    group: RunType
     """
     Which pipeline ran the run. `simulation` is a backtest, standalone or one combination of a sweep;
     `autotrader` is an AutoTrader session: mock, dry run or real orders. It never says whether the run
@@ -1737,7 +1758,7 @@ class RunInfo(ServedModel):
     frames or has written none yet, replays recorded data before its end, or its stream cannot be read.
     """
 
-    start_time: str = ''
+    start_time: datetime
     """When the run started, in UTC."""
 
     parent_id: Optional[str] = None
@@ -2052,7 +2073,9 @@ class BookingPeriodRow(ServedModel):
     # did not record them.
     min_equity: float | None = None
     max_equity: float | None = None
-    max_drawdown: float | None = None
+    period_max_drawdown: float | None = None
+    """The deepest decline within one booking period, in the account's currency. Here this row's own."""
+
     # What the period CARRIES rather than what it did (contract 35): the account's decline since
     # its equity curve began — a backtest's scenario start; for an AutoTrader session the curve it
     # continues wherever its profile carries risk history over (`cold_start.enabled` and
@@ -2351,9 +2374,8 @@ class RunResultRow(ServedModel):
     # deployment; only this answers "is this the same bot as the row above" across both.
     bot_id: str = ''
     profile_hash: str = ''
-    # 'simulation' | 'autotrader'; '' on a fragment written before the column existed, which means
-    # UNKNOWN and never a guess.
-    run_type: str = ''
+    # None on a fragment written before the column existed, which means UNKNOWN and never a guess.
+    run_type: Optional[RunType] = None
     # Where the run's orders went — `venue` is real money and nothing else (#362). None on a
     # fragment written before the column existed: not recorded.
     orders_to: OrdersTo | None = None
@@ -2419,6 +2441,11 @@ class RunResultRow(ServedModel):
     period_max_equity: float | None = None
     period_min_equity: float | None = None
     period_max_drawdown: float | None = None
+    """
+    The deepest decline within one booking period, in the account's currency. On a row that stands for a
+    whole run, the deepest of its periods.
+    """
+
     # How many ticks the period applied (#476) — 0 a trading day the run never heard from
     period_tick_count: int | None = None
     period_opening_equity: float | None = None
@@ -2506,7 +2533,7 @@ class RunResultRow(ServedModel):
         Returns:
             'sweep' | 'continuous' | 'single_run', or '' when the pipeline itself is unknown
         """
-        if not self.run_type:
+        if self.run_type is None:
             return ''
         if self.sweep_id:
             return 'sweep'
@@ -2566,8 +2593,8 @@ class SweepSummary(ServedModel):
     started: Optional[datetime] = None   # earliest run start in the sweep (UTC)
     duration_s: float = 0.0              # last - first run start (no per-run end in the ledger)
     run_count: int = 0                   # distinct combinations (run_ids)
-    ok_count: int = 0
-    error_count: int = 0
+    ok_run_count: int = 0
+    errored_run_count: int = 0
     decision_logic_type: str = ''
     decision_version: str = ''
     base_config: str = ''                # the swept scenario set (sweep tag stripped)
@@ -4409,17 +4436,17 @@ class WarningsErrorsOutcome(ServedModel):
     failed_count: int = 0
     total_units: int = 0
     failed_unit_names: list[str] = []
-    first_failure_name: str = ''
-    first_failure_error: str = ''
-    emergency_reason: str = ''      # live villain
-    shutdown_mode: str = ''
+    first_failure_name: Optional[str] = None    # None where no unit failed
+    first_failure_error: Optional[str] = None   # None also where the failed unit left no message
+    emergency_reason: Optional[str] = None      # live villain; None on a backtest and where none was given
+    shutdown_mode: Optional[ShutdownMode] = None
     """
-    How a live session ended, `normal` or `emergency`; empty on a backtest. Empty means not
+    How a live session ended, `normal` or `emergency`; null on a backtest. Null means not
     applicable, never unknown. An operator's stop also reads `emergency`, and `operator_interrupted`
     tells it from a crash.
     """
 
-    # An operator Ctrl+C also arrives as shutdown_mode='emergency', so the mode alone cannot
+    # An operator Ctrl+C also arrives as `emergency`, so the mode alone cannot
     # separate a deliberate stop from a crash — this flag is the discriminator get_outcome() uses.
     operator_interrupted: bool = False
     # A live session that could not complete its warmup history at its first tick also ends as
@@ -4482,7 +4509,7 @@ class WarningsErrorsOutcome(ServedModel):
         Returns:
             The message lines; empty without a first failure
         """
-        lines = [line.strip() for line in self.first_failure_error.split('\n') if line.strip()]
+        lines = [line.strip() for line in (self.first_failure_error or '').split('\n') if line.strip()]
         return [line for line in lines
                 if not (line.startswith("Scenario '") and 'failed validation:' in line)]
 

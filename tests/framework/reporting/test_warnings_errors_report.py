@@ -278,7 +278,7 @@ class TestBuildFromSession:
         assert interrupted.outcome.shutdown_mode == 'emergency'
         assert interrupted.outcome.operator_interrupted is True
         assert interrupted.outcome.run_outcome == RunOutcome.SUCCESS
-        assert interrupted.outcome.emergency_reason == ''
+        assert interrupted.outcome.emergency_reason is None
 
         crashed = build_warnings_errors_report_from_session(_RUN_ID, 
             AutoTraderResult(shutdown_mode='emergency', emergency_reason='event loop died'),
@@ -301,9 +301,9 @@ class TestBuildFromSession:
         assert crashed.outcome.refused_at_first_tick is False
 
     def test_sim_outcome_leaves_the_live_only_fields_empty(self):
-        """shutdown_mode '' on a sim run means 'not applicable', not 'unknown'."""
+        """A null `shutdown_mode` on a sim run means 'not applicable', not 'unknown'."""
         report = build_warnings_errors_report_from_batch(_RUN_ID, _batch([], []))
-        assert report.outcome.shutdown_mode == ''
+        assert report.outcome.shutdown_mode is None
         assert report.outcome.operator_interrupted is False
         assert report.outcome.refused_at_first_tick is False
 

@@ -36,7 +36,7 @@ Newest first, one row per sweep:
 | `started` | the earliest run start in the sweep |
 | `duration_s` | the last run's start minus the first run's start |
 | `run_count` | how many distinct combinations it holds |
-| `ok_count` · `error_count` | how many produced usable data, and how many did not |
+| `ok_run_count` · `errored_run_count` | how many produced usable data, and how many did not |
 | `features_beyond_venue` | the order features its scenario set allowed beyond what the venue's API holds, comma-joined; empty for every other sweep |
 | `decision_logic_type` · `decision_version` | the strategy that was swept |
 | `base_config` | the scenario set that was swept, with the sweep's own tag stripped off |
@@ -131,7 +131,7 @@ null on a combination recorded before that, when a period carried none.
 
 A row's `status` is `ok` or `error`, and `error` means the run produced no usable data, with
 `error` carrying the reason. Those rows are recorded in the ledger but never rank — so the detail
-list leaves them out while the sweep's own `error_count` still counts them. Which is why the
+list leaves them out while the sweep's own `errored_run_count` still counts them. Which is why the
 figures a run that measured nothing leaves empty — `net_pnl`, `win_rate`, `total_fees` and the
 trade counts — are nullable in the schema and still never null in this list.
 
@@ -210,6 +210,10 @@ trade and the ratio is therefore undefined, and `gross_profit`, `gross_loss`, `m
 `account_max_drawdown_pct` are null on rows written before those columns existed.
 `account_max_drawdown` is null where no drawdown was measured. A fabricated zero would assert a
 measurement nobody took.
+
+`period_max_drawdown` is the deepest decline within one booking period, as on
+[booking periods](/api/v1/docs/booking-periods). A row here stands for a whole run, so it holds the deepest
+of the run's periods, the figure that report calls `deepest_period_drawdown`.
 
 `signal_fresh_ratio` is the weakest signal channel of the run, and null where no signal worker was
 involved at all — deliberately not `1.0`, which would claim a perfect feed. See

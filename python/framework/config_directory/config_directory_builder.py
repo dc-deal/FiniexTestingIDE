@@ -98,34 +98,34 @@ def read_config_file(candidate: DiscoveredConfigFile, market_type_of: MarketType
         row holds what its own file says, its base as the file names it — `config_variant_rows` reads
         the base
     """
-    base = dict(configuration_name=configuration_name(candidate.path), origin=candidate.origin,
-                modified_at=_iso(candidate.mtime))
+    base = dict(configuration_name=configuration_name(candidate.path), config_origin=candidate.origin,
+                modified_at=_changed_at(candidate.mtime))
     try:
         data = _load(candidate.path)
         if not isinstance(data, dict):
-            return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
+            return DirectoryRow(read_status=ConfigReadStatus.NOT_A_CONFIG, **base)
         user_owned = candidate.origin is not ConfigOrigin.CONFIGS
         # Asked first, as the loader does: a file naming a base is a variant whatever else it holds
         if VARIANT_MARKER in data:
             # A sweep's runs are runs of its base: its row would count none, ever
             if is_sweep_spec(data):
-                return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
-            return DirectoryRow(status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
+                return DirectoryRow(read_status=ConfigReadStatus.NOT_A_CONFIG, **base)
+            return DirectoryRow(read_status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
                                 **base, **_variant_fields(data, candidate.path))
         if SCENARIO_SET_MARKER in data:
-            return DirectoryRow(status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
+            return DirectoryRow(read_status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
                                 **base, **_scenario_set_fields(data, market_type_of),
                                 config_conflicts=scenario_set_conflicts(data, candidate.path.name),
                                 **_declared_fields(data, candidate.path.name, user_owned))
         if PROFILE_MARKERS <= data.keys():
-            return DirectoryRow(status=ConfigReadStatus.READABLE,
+            return DirectoryRow(read_status=ConfigReadStatus.READABLE,
                                 kind=ConfigKind.AUTOTRADER_PROFILE,
                                 **base, **_profile_fields(data, market_type_of),
                                 config_conflicts=profile_conflicts(data),
                                 **_declared_fields(data, candidate.path.name, user_owned))
-        return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
+        return DirectoryRow(read_status=ConfigReadStatus.NOT_A_CONFIG, **base)
     except ConfigFileUnreadable as error:
-        return DirectoryRow(status=ConfigReadStatus.UNREADABLE, reason=str(error), **base)
+        return DirectoryRow(read_status=ConfigReadStatus.UNREADABLE, reason=str(error), **base)
 
 
 def config_kind_of(path: Path) -> Optional[ConfigKind]:
@@ -224,7 +224,7 @@ def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectorySc
             name=_text(scenario.get('scenario_name')),
             symbol=_text(scenario.get('symbol')),
             data_broker_type=data_broker_type,
-            market_type=market_type_of(data_broker_type) if data_broker_type else '',
+            market_type=market_type_of(data_broker_type) if data_broker_type else None,
             start=_text(scenario.get('start_date')),
             end=_text(scenario.get('end_date')),
             max_ticks=max_ticks if isinstance(max_ticks, int) else None,
@@ -277,7 +277,7 @@ def _scenario_set_fields(data: Dict[str, Any], market_type_of: MarketTypeOf) -> 
     strategies = [_merged_strategy(global_strategy, scenario) for scenario in enabled]
     data_broker_types = _distinct(scenario.get('data_broker_type') for scenario in enabled)
     return dict(
-        name=name,
+        name=_text(name),
         scenarios_declared=len(scenarios),
         scenarios_enabled=len(enabled),
         symbols=_distinct(scenario.get('symbol') for scenario in enabled),
@@ -460,27 +460,27 @@ def _distinct(values) -> List[str]:
     return sorted({value for value in values if isinstance(value, str) and value})
 
 
-def _text(value: Optional[Any]) -> str:
+def _text(value: Optional[Any]) -> Optional[str]:
     """
-    A declared value as text, '' when absent.
+    A declared value as text.
 
     Args:
         value: The value
 
     Returns:
-        Its string form
+        Its string form; None when it is absent or an empty text
     """
-    return '' if value is None else str(value)
+    return None if value is None or value == '' else str(value)
 
 
-def _iso(mtime: float) -> str:
+def _changed_at(mtime: float) -> datetime:
     """
-    A modification time as ISO-8601 UTC.
+    When a file last changed.
 
     Args:
         mtime: Seconds since the epoch
 
     Returns:
-        The timestamp
+        The instant, in UTC
     """
-    return datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(mtime, tz=timezone.utc)

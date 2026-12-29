@@ -261,12 +261,12 @@ class LiveSideCollector:
         broker_config_id = identity['broker_config_id'] or ''
         lot_step, base_currency, broker_document = self._symbol_facts(
             broker_config_id, identity['data_broker_type'] or '', symbol, unreadable)
-        start = run.start_time if run is not None and run.start_time else (
-            rows[0].run_timestamp if rows else '')
+        start = run.start_time if run is not None else _instant(
+            rows[0].run_timestamp if rows else '', 'start_time', unreadable)
         pruned = next((row.records_pruned_at for row in rows if row.records_pruned_at), '')
         first_tick, warmup_reach = self._warmup(run_id, unreadable)
         return LiveSessionCapture(
-            run_id=run_id, start_time=_instant(start, 'start_time', unreadable), rows=rows,
+            run_id=run_id, start_time=start, rows=rows,
             booking_state=booking_state, code_stand=identity['code_stand'],
             broker_type=identity['data_broker_type'] or '', symbol=symbol,
             rendered_config_id=identity['rendered_config_id'] or '',

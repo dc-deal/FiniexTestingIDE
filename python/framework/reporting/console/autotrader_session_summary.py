@@ -31,7 +31,7 @@ from python.framework.types.autotrader_types.safety_session_types import Flatten
 from python.framework.types.live_types.broker_truth_types import BrokerTruthPart
 from python.framework.types.live_types.reconciliation_types import ReconcileState
 from python.framework.types.log_level import LogLevel
-from python.framework.types.run_outcome_types import RunOutcome
+from python.framework.types.run_outcome_types import RunOutcome, ShutdownMode
 from python.framework.utils.console_renderer import ConsoleRenderer
 
 
@@ -311,7 +311,7 @@ class AutotraderSessionSummary:
             and self._warnings_errors_report.outcome.refused_at_first_tick)
         refused = ' (refused at the first tick)' if refused_at_first_tick else ''
         print(f'  Shutdown:       {result.shutdown_mode}{operator_stop}{refused}')
-        if result.shutdown_mode == 'emergency' and result.emergency_reason:
+        if result.shutdown_mode == ShutdownMode.EMERGENCY and result.emergency_reason:
             if refused_at_first_tick:
                 print(renderer.yellow(
                     f'  ⛔ REFUSED AT THE FIRST TICK: {result.emergency_reason}'))

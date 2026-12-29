@@ -139,7 +139,7 @@ def _render_period_rows(rows, indent: str) -> None:
         print(f'{indent}{row.period_no:>3}{mark} {_stamp(row.opened_at):<17} '
               f'{_stamp(row.closed_at):<17} {row.trade_count:>6} {row.net_pnl:>11.2f} '
               f'{row.total_fees:>8.2f} {row.win_rate * 100:>5.0f}% {equity:>12} '
-              f'{_decline(row.max_drawdown):>11}')
+              f'{_decline(row.period_max_drawdown):>11}')
 
 
 def _decline(amount: Optional[float]) -> str:

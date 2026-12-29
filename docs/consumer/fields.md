@@ -55,38 +55,38 @@ In these responses the key is another figure or another thing, so do not use the
 
 | key | the row describes | not in |
 |---|---|---|
-| `error_count` | the logged errors of a run | a [sweep](/api/v1/docs/sweeps): how many of its combinations gave no usable data |
-| `origin` | who started a run | a row of the [directory](/api/v1/docs/directory): where a configuration file lives |
 | `dirty` | whether a repository's files differed from its commit | the `code_stand` of a session or a [sweep](/api/v1/docs/sweeps)'s combination: also true where nobody could read the state, or no repository holds the code |
 | `role` · `type` | a component of the strategy | the drawing of an indicator series: what a drawn series is for, and how a price is written on the axis |
+| `kind` | which kind of configuration a file holds | the drawing of an indicator series: how the series is drawn |
 | `changes` | the uncommitted changes of a repository | [the contract](/api/v1/docs/server): what a contract moved |
 | `direction` | the direction of the position, `long` or `short` | an order in [`venue_orders`](/api/v1/docs/order-events): the order's own side at the venue, so an order that closes a long reads `short` |
-| `max_drawdown` | the account's deepest drawdown so far | a [booking period](/api/v1/docs/booking-periods): the period's own, not the account's so far |
 
 In these the row fits, and the form differs:
 
 - **A row that stands for several runs serves a list.** `orders_to` holds one value on a run and a list
   on a deployment, the values of its sessions. The label and the words for each value are the same.
-- **`run_type`, `group` and `shutdown_mode` have no `value_labels` yet.** They are served as plain
-  text: the first two hold `simulation` or `autotrader`, the third `normal` or `emergency`, and an
-  empty text on a backtest, where it means *not applicable*.
-- **`direction` on a trade and on an open position is plain text**, with the same two words the order
-  rows declare. `event_time` on a log entry is declared as a timestamp, elsewhere as text; the value
-  reads the same.
+- **`event_time` on a log entry is declared as a timestamp**, elsewhere as text; the value reads the same.
+- **`symbols` and `workers` hold names on a configuration.** Where a list is about the symbols of an archive
+  or a broker, or about the workers of a unit, it holds one object each.
 - **`repository` in a `code_stand`** calls the application's own repository `framework`; the run header
   calls it `.`.
 - **`features_beyond_venue` on a sweep or a result row is one text**, the names joined by commas.
-- **`name`, `version`, `reason`, `message` and `lots` are general words.** Their label and hint fit
-  every response; the document and the example are those of one.
+- **`name`, `version`, `reason`, `message` and `lots` are general words**, and so are `symbol`, `start`,
+  `end`, `enabled`, `data_broker_type` and `market_type`. Their label and hint fit every response; the
+  document, the example and what null means are those of one.
+- **A value can be listed that no answer holds**, because the same set also serves the inside of the
+  application: `not_a_config` as a `read_status`, `sweep` as a `variant_kind`.
 
 ## A field without a row
 
 Not every field is described yet: the catalog grows block by block. It holds every field of a row of
-the [run list](/api/v1/docs/runs) and of a [run header](/api/v1/docs/run-header), its blocks included,
+the [run list](/api/v1/docs/runs), of a [run header](/api/v1/docs/run-header), its blocks included, and of the
+[configuration directory](/api/v1/docs/directory),
 and single fields of other responses, whose key says least about them: of orders, trades, booking
 periods, deployments, scenarios, broker symbols, the run summary and the warnings and errors, such
 as `in_flight_ms` or `gap_between_starts`.
 The keys around a list — `key`, `runs`, `count` — get no row: they are the answer's frame, and the
-document of the list explains them. New rows do not raise the contract, so fetch the list again when
+document of the list explains them. The same holds for the three keys around one file of the
+[directory](/api/v1/docs/directory). New rows do not raise the contract, so fetch the list again when
 the server was updated. For a key that is not in the list, use the label its document gives. Where no
 document gives one, show the key itself rather than a label of your own.

@@ -22,14 +22,8 @@ from python.api.api_app import create_app
 from python.framework.types.served_model import ServedModel
 from tests.shared.served_model_walk import served_models
 
-# The one module served without the base, by decision and not by oversight: the configuration
-# directory's rows take it together with the spelling of their absent values (#582). Once they do,
-# the exception fails below and goes.
-_WITHOUT_THE_BASE = 'python.framework.types.api.directory_types'
-
 APP = create_app()
 SERVED_MODELS = served_models(APP)
-HELD_MODELS = [model for model in SERVED_MODELS if model.__module__ != _WITHOUT_THE_BASE]
 SCHEMAS: Dict[str, dict] = APP.openapi()['components']['schemas']
 
 
@@ -42,14 +36,14 @@ class TestEveryServedModelReadsItsDocstrings:
         assert with_fields
         assert with_fields <= {model.__name__ for model in SERVED_MODELS}
 
-    @pytest.mark.parametrize('model', HELD_MODELS, ids=lambda model: model.__name__)
+    @pytest.mark.parametrize('model', SERVED_MODELS, ids=lambda model: model.__name__)
     def test_it_inherits_the_base(self, model):
         assert issubclass(model, ServedModel), (
             f'{model.__name__} ({model.__module__}) is served and inherits no ServedModel, so a '
             f'docstring under one of its fields never reaches a consumer')
         assert model.model_config.get('use_attribute_docstrings') is True
 
-    @pytest.mark.parametrize('model', HELD_MODELS, ids=lambda model: model.__name__)
+    @pytest.mark.parametrize('model', SERVED_MODELS, ids=lambda model: model.__name__)
     def test_its_bases_read_theirs(self, model):
         """
         A field inherited from a base without the setting stays undescribed in every subclass. A
@@ -61,10 +55,6 @@ class TestEveryServedModelReadsItsDocstrings:
                   and not issubclass(base, ServedModel)]
         assert not silent
 
-    def test_the_exception_is_still_needed(self):
-        left = [model.__name__ for model in SERVED_MODELS
-                if model.__module__ == _WITHOUT_THE_BASE and not issubclass(model, ServedModel)]
-        assert left, f'every model of {_WITHOUT_THE_BASE} inherits ServedModel — remove the exception'
 
 
 class _Inner(ServedModel):

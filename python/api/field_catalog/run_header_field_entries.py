@@ -21,7 +21,7 @@ _NO_HISTORY = ('not read: only a session of a deployment reads the history, or i
 RUN_HEADER_FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     # --- What the run was given and ran with --------------------------------------------------
     FieldEntry('run_type', 'Pipeline', 'run-header', _WHAT_IT_HOLDS, 'simulation',
-               glossary_term='run-type'),
+               glossary_term='run-type', null_text='the row was written before it stated one'),
     FieldEntry('run_name', 'Run name', 'run-header', _WHAT_IT_HOLDS, 'my_scenario_set'),
     FieldEntry('rendered_config_id', 'Rendered configuration id', 'run-header', _WHAT_IT_HOLDS,
                '0d4e6f1a9b27c35880f2ab6d7e91c4f35a68b0d2e7c94f1386ab5d20c7f9e143',
@@ -74,7 +74,8 @@ RUN_HEADER_FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
                          'not be made'),
     FieldEntry('reason', 'Reason', 'run-header', _TWIN_PAIRING,
                'the named set runs 2 strategies — a twin runs one',
-               null_text='the comparison was made, or the profile names no backtest'),
+               null_text='nothing needs one: the comparison was made, the profile names no '
+                         'backtest, or the file could be read'),
     FieldEntry('left_out', 'Left out', 'run-header', _TWIN_PAIRING,
                ['my_stress_scenario (under a stress test)'], null_text=_NO_SET),
     FieldEntry('strategy_changes', 'Strategy changes', 'run-header', _TWIN_PAIRING,

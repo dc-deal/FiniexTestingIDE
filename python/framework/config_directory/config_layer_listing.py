@@ -63,7 +63,7 @@ def config_layer_listing(directory: ConfigDirectory, file: str, scenario: Option
         close = [called[match] for match in difflib.get_close_matches(file, called, n=3)]
         hint = f" — did you mean {', '.join(close)}?" if close else ' — `list` names them'
         raise ConfigLayerListingRefusedError(f"No configuration file '{file}' in the directory{hint}")
-    if row.status != ConfigReadStatus.READABLE:
+    if row.read_status != ConfigReadStatus.READABLE:
         raise ConfigLayerListingRefusedError(f"'{name}' cannot be read: {row.reason}")
     path = directory.path_of(name)
     if row.kind == ConfigKind.SCENARIO_SET:

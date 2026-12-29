@@ -80,7 +80,7 @@ BOOKING_RUN_TOTALS_TABLE = FoldTable(
         # run's drawdown: a fall that runs across a period boundary is deeper than any one
         # period's own, and the run summary is where that figure lives. A plain maximum, where the
         # ledger takes the largest magnitude — #657
-        'deepest_period_drawdown': FigureDeclaration(Reduction.MAX, source='max_drawdown'),
+        'deepest_period_drawdown': FigureDeclaration(Reduction.MAX, source='period_max_drawdown'),
     },
     row_model=BookingPeriodRow,
     served_as=BookingPeriodsReport,

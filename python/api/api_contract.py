@@ -23,7 +23,7 @@ from typing import List
 
 # One monotonic integer. Not a date and not the app version: a consumer compares it for
 # equality, and equality is the only question they have.
-API_CONTRACT_VERSION = 82
+API_CONTRACT_VERSION = 83
 
 # Every response carries it, so a saved fixture carries it too.
 CONTRACT_HEADER = 'X-Api-Contract'
@@ -36,9 +36,11 @@ API_PREFIX = '/api/v1'
 # What moved INTO the current version. One line per change, written for someone who cannot
 # read this repository.
 CHANGES: List[str] = [
-    'GET /directory: config_conflicts (new, a list) on a row — what in the file no run accepts, each a '
-    'conflict_id and a message; status stays readable, and an empty list is no promise that a run starts',
-    'GET /directory: stress variants are listed as rows of kind scenario_set, with variant_kind and '
-    'base_configuration_name (new, nullable); the scenarios, symbols and strategy of such a row are its '
-    'base\'s',
+    'GET /directory: config_origin (renamed from origin) and read_status (renamed from status) on a row',
+    'GET /directory and /directory/entry: an absent text is null, no longer the empty string',
+    'GET /directory and /runs: modified_at, last_run_at and start_time are timestamps ending in Z',
+    'booking periods, on a run and on a deployment: period_max_drawdown (renamed from max_drawdown)',
+    'GET /sweeps: errored_run_count and ok_run_count (renamed from error_count and ok_count)',
+    'warnings and errors: an absent text of the outcome, such as shutdown_mode on a backtest, is null',
+    'run_type, group, shutdown_mode and direction declare their values',
 ]

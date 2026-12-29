@@ -63,5 +63,6 @@ RUN_BLOCK_FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     FieldEntry('execution_time_ms', 'Execution time', 'scenario-details', 'What the scenario did',
                8412.5, glossary_term='execution-time'),
     FieldEntry('shutdown_mode', 'Shutdown', 'warnings-errors',
-               'An emergency is not always a failure', 'normal'),
+               'An emergency is not always a failure', 'normal',
+               null_text='not applicable: the run is a backtest'),
 )

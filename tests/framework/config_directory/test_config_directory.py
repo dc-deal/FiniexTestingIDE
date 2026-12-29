@@ -109,7 +109,7 @@ class TestWhatAFileDeclares:
 
         row = _rows(tree)['my_set.json']
 
-        assert row.kind == ConfigKind.SCENARIO_SET and row.status == ConfigReadStatus.READABLE
+        assert row.kind == ConfigKind.SCENARIO_SET and row.read_status == ConfigReadStatus.READABLE
         assert (row.scenarios_declared, row.scenarios_enabled) == (3, 2)
         assert row.symbols == ['BTCUSD', 'ETHUSD'], 'a disabled scenario does not run'
         assert (row.data_broker_types, row.market_types) == (['kraken_spot'], ['crypto'])
@@ -187,7 +187,7 @@ class TestWhatAFileDeclares:
 
         rows = _rows(tree)
 
-        assert rows['declared.json'].status == ConfigReadStatus.UNREADABLE
+        assert rows['declared.json'].read_status == ConfigReadStatus.UNREADABLE
         assert rows['declared.json'].run_purpose is None
         assert 'does not belong in a user algo directory' in rows['declared.json'].reason
         assert rows['silent.json'].run_purpose is RunPurpose.REGULAR
@@ -199,7 +199,7 @@ class TestWhatAFileDeclares:
 
         row = _rows(tree)['typo.json']
 
-        assert row.status == ConfigReadStatus.UNREADABLE and row.run_purpose is None
+        assert row.read_status == ConfigReadStatus.UNREADABLE and row.run_purpose is None
         assert 'regular, fixture, certificate' in row.reason
 
     def test_the_declared_purposes_hold_an_unreadable_file_without_one(self, tree):
@@ -216,6 +216,21 @@ class TestWhatAFileDeclares:
             'configs/scenario_sets/declared.json': RunPurpose.FIXTURE,
             'configs/scenario_sets/typo.json': None}
 
+    def test_what_a_file_does_not_say_is_null_and_never_an_empty_text(self, tree):
+        """An empty text reads as a name; a bare set, a bare profile and a broken file have the most gaps."""
+        _write(tree / 'configs/scenario_sets/bare.json', {'scenario_set_name': '', 'scenarios': [
+            {'scenario_name': 'a', 'symbol': '', 'end_date': ''}]})
+        _write(tree / 'configs/autotrader_profiles/mock/bare_bot.json', _profile(profile_name='', bot_id=''))
+        _write(tree / 'configs/scenario_sets/broken.json', '{')
+
+        directory = _directory(tree)
+        rows = directory.list_configs(refresh=True).rows
+        details = [directory.detail(row.configuration_name) for row in rows]
+
+        assert len(rows) == 3
+        for served in [*rows, *(scenario for detail in details for scenario in detail.scenarios)]:
+            assert '' not in served.model_dump().values(), served
+
 
 class TestAFileBeingEditedIsARowNotAnError:
 
@@ -225,9 +240,9 @@ class TestAFileBeingEditedIsARowNotAnError:
 
         row = _rows(tree)['my_wip.json']
 
-        assert row.status == ConfigReadStatus.UNREADABLE and row.kind is None
+        assert row.read_status == ConfigReadStatus.UNREADABLE and row.kind is None
         assert row.reason.startswith('line 2')
-        assert row.origin == ConfigOrigin.USER_CONFIGS
+        assert row.config_origin == ConfigOrigin.USER_CONFIGS
 
     def test_a_marker_with_the_wrong_shape_is_unreadable(self, tree):
         _write(tree / 'configs/scenario_sets/bad.json',
@@ -235,7 +250,7 @@ class TestAFileBeingEditedIsARowNotAnError:
 
         row = _rows(tree)['bad.json']
 
-        assert row.status == ConfigReadStatus.UNREADABLE
+        assert row.read_status == ConfigReadStatus.UNREADABLE
         assert '`scenarios`' in row.reason
 
     def test_json_that_is_no_configuration_is_not_served(self, tree):
@@ -258,7 +273,7 @@ class TestEveryFileIsItsOwnRow:
 
         rows = _rows_by_name(tree)
 
-        assert {name: (row.origin, row.name) for name, row in rows.items()} == {
+        assert {name: (row.config_origin, row.name) for name, row in rows.items()} == {
             'configs/scenario_sets/my_set.json': (ConfigOrigin.CONFIGS, 'shipped'),
             'user_algos/my_algo/my_set.json': (ConfigOrigin.USER_ALGOS, 'algo'),
             'user_configs/scenario_sets/my_set.json': (ConfigOrigin.USER_CONFIGS, 'mine')}
@@ -271,7 +286,7 @@ class TestEveryFileIsItsOwnRow:
         rows = _rows_by_name(tree)
 
         assert {row.kind for row in rows.values()} == set(ConfigKind)
-        assert all(row.status == ConfigReadStatus.READABLE for row in rows.values())
+        assert all(row.read_status == ConfigReadStatus.READABLE for row in rows.values())
 
     def test_files_outside_the_project_sharing_a_name_are_one_unreadable_row(
             self, tree, tmp_path_factory, monkeypatch):
@@ -286,10 +301,10 @@ class TestEveryFileIsItsOwnRow:
 
         assert set(rows) == {'my_set.json', 'alone.json'}
         shared = rows['my_set.json']
-        assert (shared.status, shared.kind) == (ConfigReadStatus.UNREADABLE, None)
+        assert (shared.read_status, shared.kind) == (ConfigReadStatus.UNREADABLE, None)
         assert "2 files go by the name 'my_set.json'" in shared.reason
         assert str(outside) not in shared.model_dump_json()
-        assert rows['alone.json'].status == ConfigReadStatus.READABLE
+        assert rows['alone.json'].read_status == ConfigReadStatus.READABLE
 
     def test_no_row_carries_an_absolute_path(self, tree):
         _write(tree / 'user_algos/my_algo/my_set.json', _set('algo', [_scenario('a')]))
@@ -467,7 +482,7 @@ class TestTheRunsAreJoinedFromTheRunIndex:
         assert (rows['my_set.json'].run_count, rows['my_set.json'].last_run_id) == (
             2, '20260925_090000_bbbbbbbb')
         assert rows['my_bot.json'].run_count == 1
-        assert (rows['never_ran.json'].run_count, rows['never_ran.json'].last_run_at) == (0, '')
+        assert (rows['never_ran.json'].run_count, rows['never_ran.json'].last_run_at) == (0, None)
 
     def test_the_detail_lists_its_scenarios_and_its_runs_newest_first(self, tree):
         _write(tree / 'configs/scenario_sets/my_set.json', _set('my_set', [

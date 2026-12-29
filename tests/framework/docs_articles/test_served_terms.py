@@ -27,6 +27,7 @@ _TERM_ROUTE = re.compile(r'/api/v1/docs/terms/([a-z0-9-]+)')
 
 # Terms a label or a value's label of the field catalog names and that are not served, each with why
 _NOT_SERVED: Dict[str, str] = {
+    'adapter': 'the term is the code that speaks to a broker; the label stands for a mock or a live one',
     'balance': 'one entry over four words that tells them apart; `position` alone has none',
     'fixture': 'says the word is never used alone; the label stands for a run purpose',
     'resolved': 'keeps two meanings apart, and no first sentence holds for both',

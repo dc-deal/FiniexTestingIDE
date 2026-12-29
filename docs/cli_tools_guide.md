@@ -353,7 +353,7 @@ always on):
 | Flag | Removes |
 |---|---|
 | `--keep-last N` | per scenario set / AutoTrader profile, all but the N newest complete runs. **A sweep is the unit, not the combination** — the N newest sweeps survive WHOLE, the rest go WHOLE, because a half-pruned sweep leaves a `ranked.csv` ranking runs that no longer exist |
-| `--older-than AGE` | runs that started longer ago than `AGE`, written as whole days or hours (`30d`, `12h`). The age comes from the run header's own start time; a run that records none is KEPT and reported separately, because an age nobody can measure is not a reason to delete |
+| `--older-than AGE` | runs that started longer ago than `AGE`, written as whole days or hours (`30d`, `12h`). The age comes from the run header's own start time, never from the run id |
 | `--orphans` | directories that are not runs: no header, not in the index, and no run anywhere below them — a set's directory holding a stray file beside its runs is never one. Never sweep directories (correctly header-less) and never a run's own `io/`, `scenario_logs/`, … |
 | `--release-fixtures` | the runs of the fixture catalog's superseded productions, and only those — given alone, it leaves every other run of their families in place; a current production is never released |
 | `--keep RUN_ID` | nothing — it keeps the named run whatever the selectors say, for a run a consumer still reads outside the catalog; repeat it for several |

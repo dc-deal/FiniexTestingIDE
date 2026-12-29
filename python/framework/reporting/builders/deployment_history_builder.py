@@ -539,7 +539,7 @@ def add_unbooked_sessions(
             sessions.append(DeploymentSessionRow(
                 index=position,
                 run_id=run.run_id,
-                started=_parse(run.start_time),
+                started=run.start_time,
                 net_pnl=None,
                 max_drawdown=None,
                 max_drawdown_pct=None,

@@ -1,6 +1,6 @@
 """
 FiniexTestingIDE - Run Outcome Types
-Outcome classification shared by both pipelines (#372, §35).
+Outcome classification shared by both pipelines (#372, §35), and how a session was ended.
 
 One finished run answers one question: did it complete cleanly, did it complete but log
 errors, did units fail, or did the process never complete at all. Each pipeline classifies
@@ -51,6 +51,35 @@ RUN_OUTCOME_LABELS: Dict[RunOutcome, str] = {
     RunOutcome.FINISHED_WITH_ERRORS: 'Finished with errors',
     RunOutcome.FAILED: 'Failed',
     RunOutcome.CRASHED: 'Crashed',
+}
+
+
+class ShutdownMode(StrEnum):
+    """
+    How an AutoTrader session was brought to its end. It says what happened to the session, never whether
+    that was a failure: an operator's stop is an emergency too, and `RunOutcome` is the verdict. Not
+    `SessionEndSeverity`, which has the same two values: that one is how an end was asked for, and a
+    Ctrl+C asks for a `normal` one while the session's mode is `emergency`.
+
+    NORMAL: it ran to its declared end, or was asked to stop in time
+    EMERGENCY: it was broken off, by a fault, a refused start or an operator's interrupt
+    """
+    NORMAL = 'normal'
+    EMERGENCY = 'emergency'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return SHUTDOWN_MODE_LABELS[self]
+
+
+SHUTDOWN_MODE_LABELS: Dict[ShutdownMode, str] = {
+    ShutdownMode.NORMAL: 'Normal',
+    ShutdownMode.EMERGENCY: 'Emergency',
 }
 
 # Kept beside the enum rather than inside it: an Enum member value must not be a mapping.

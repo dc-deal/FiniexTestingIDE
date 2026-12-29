@@ -46,8 +46,8 @@ def render_sweep_list() -> None:
     for s in summaries:
         started = f'{s.started:%Y-%m-%d %H:%M}' if s.started else '—'
         duration = '~' + _fmt_duration(s.duration_s)
-        runs = f'{s.run_count} runs ({s.ok_count} ok' \
-               + (f', {s.error_count} err' if s.error_count else '') + ')'
+        runs = f'{s.run_count} runs ({s.ok_run_count} ok' \
+               + (f', {s.errored_run_count} err' if s.errored_run_count else '') + ')'
         objective = f"{s.objective}{'↑' if s.maximize else '↓'}" if s.objective else '—'
         symbols = ','.join(s.symbols) if s.symbols else '—'
         print(f'{s.sweep_id}  {started} UTC  {duration:>8}  {runs:<18}  '

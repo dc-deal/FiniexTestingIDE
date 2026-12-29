@@ -29,7 +29,11 @@ from python.framework.types.performance_types.performance_stats_types import (
 from python.framework.types.portfolio_types.portfolio_aggregation_types import PortfolioStats
 from python.framework.types.portfolio_types.portfolio_trade_record_types import TradeRecord
 from python.framework.types.portfolio_types.portfolio_types import Position
-from python.framework.types.run_outcome_types import TRANSIENT_START_EXIT_CODE, RunOutcome
+from python.framework.types.run_outcome_types import (
+    TRANSIENT_START_EXIT_CODE,
+    RunOutcome,
+    ShutdownMode,
+)
 from python.framework.types.run_results_types import BookingPeriod
 from python.framework.types.signal_data_types import SignalResolutionStats
 from python.framework.types.store_member_types import RunEntryMemberId
@@ -108,12 +112,12 @@ class AutoTraderResult:
         signal_statistics: Per-SIGNAL-worker resolution counters (#433)
         disturbance_episodes: Observed outage spans of both staleness domains (#451)
         market_data_tick_stats: Market-data resolution counters (#451 Part 4)
-        shutdown_mode: How the session ended ('normal' or 'emergency')
+        shutdown_mode: How the session ended
         operator_interrupted: Whether the operator requested the stop (SIGINT)
         session_logger_buffer: The session logger's records (level, times, scope, message).
             Mirrors ProcessResult.scenario_logger_buffer, so both pipelines hand the reporting
             stage the same shape and the level filter lives at DERIVE, not here
-        emergency_reason: Fatal cause when shutdown_mode == 'emergency' (None otherwise)
+        emergency_reason: Fatal cause of an emergency shutdown (None otherwise)
         emergency_error_type: The class of the exception that caused it, None when no
             exception did — the cause as a code, beside the sentence
         refused_at_first_tick: The session stopped at its first tick, before that tick's workers
@@ -178,7 +182,7 @@ class AutoTraderResult:
     signal_statistics: List[SignalResolutionStats] = field(default_factory=list)
     disturbance_episodes: List[DisturbanceEpisode] = field(default_factory=list)
     market_data_tick_stats: Optional[MarketDataTickStats] = None
-    shutdown_mode: str = 'normal'
+    shutdown_mode: ShutdownMode = ShutdownMode.NORMAL
     operator_interrupted: bool = False
     emergency_reason: Optional[str] = None
     emergency_error_type: Optional[str] = None
@@ -225,7 +229,7 @@ class AutoTraderResult:
         Returns:
             The classified session outcome
         """
-        if self.shutdown_mode == 'emergency' and not self.operator_interrupted:
+        if self.shutdown_mode == ShutdownMode.EMERGENCY and not self.operator_interrupted:
             return RunOutcome.FAILED
 
         if self.count_logged(LogLevel.ERROR):

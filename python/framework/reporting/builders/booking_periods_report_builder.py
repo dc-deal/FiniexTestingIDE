@@ -233,7 +233,7 @@ def _row(period) -> BookingPeriodRow:
         final_equity=f.final_equity,
         min_equity=period.period_min_equity,
         max_equity=period.period_max_equity,
-        max_drawdown=period.period_max_drawdown,
+        period_max_drawdown=period.period_max_drawdown,
         account_max_drawdown=f.account_max_drawdown,
         account_max_dd_pct=f.account_max_dd_pct,
         unrealized_pnl=f.unrealized_pnl,
@@ -293,7 +293,7 @@ def booking_periods_from_ledger_rows(
             # would repeat the same number down the column.
             min_equity=row.period_min_equity,
             max_equity=row.period_max_equity,
-            max_drawdown=row.period_max_drawdown,
+            period_max_drawdown=row.period_max_drawdown,
             # What it carries: the running decline and what was open at the seal
             account_max_drawdown=row.account_max_drawdown,
             account_max_dd_pct=row.account_max_drawdown_pct,

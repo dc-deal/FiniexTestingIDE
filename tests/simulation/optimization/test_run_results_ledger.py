@@ -627,7 +627,7 @@ def test_an_untyped_row_claims_no_kind_either(tmp_ledger, make_run_summary, make
     """
     tmp_ledger.append(make_run_summary(), make_provenance(run_id='r_old'))
     row = tmp_ledger.read_rows()[0]
-    assert row.run_type == ''
+    assert row.run_type is None
     assert row.run_kind == ''
 
 

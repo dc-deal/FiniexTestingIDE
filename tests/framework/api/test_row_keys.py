@@ -361,4 +361,4 @@ def _period(run_id: str, period_no: int) -> DeploymentBookingPeriodRow:
         opened_at='2026-01-24T14:19:46+00:00', closed_at='2026-01-25T00:00:00+00:00',
         reason='anchor', currency='USD', trade_count=0, net_pnl=0.0, total_fees=0.0,
         win_rate=0.0, profit_factor=None, final_equity=10_000.0, min_equity=10_000.0,
-        max_equity=10_000.0, max_drawdown=0.0)
+        max_equity=10_000.0, period_max_drawdown=0.0)

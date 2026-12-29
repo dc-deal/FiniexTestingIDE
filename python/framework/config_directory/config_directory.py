@@ -21,6 +21,7 @@ and the file did not change because it ran.
 import time
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -123,8 +124,8 @@ def _with_shared_name(row: DirectoryRow, files: int) -> DirectoryRow:
     if files == 1:
         return row
     return DirectoryRow(
-        configuration_name=row.configuration_name, origin=row.origin, modified_at=row.modified_at,
-        status=ConfigReadStatus.UNREADABLE,
+        configuration_name=row.configuration_name, config_origin=row.config_origin,
+        modified_at=row.modified_at, read_status=ConfigReadStatus.UNREADABLE,
         reason=f"{files} files go by the name '{row.configuration_name}', and a run of one could not "
                f'be told from a run of another — rename one, or move one that lies outside the '
                f'project below it.')
@@ -286,14 +287,14 @@ class ConfigDirectory:
         if changed:
             self._index.write(pd.DataFrame(
                 [{'path': candidate.path.as_posix(), 'source_mtime': candidate.mtime,
-                  'source_size': candidate.size, 'status': row.status.value,
+                  'source_size': candidate.size, 'status': row.read_status.value,
                   'row_json': row.model_dump_json()} for candidate, row in entries],
                 columns=ConfigDirectoryIndex.COLUMNS))
 
         # After the cache is written: what a variant takes from its base is never in it
         variants = ConfigVariantRows(self._app_config, entries, market_type_of)
         configurations = [(candidate, *variants.with_base(candidate, row)) for candidate, row in entries
-                          if row.status != ConfigReadStatus.NOT_A_CONFIG]
+                          if row.read_status != ConfigReadStatus.NOT_A_CONFIG]
         files = Counter(row.configuration_name for _, row, _ in configurations)
         served = {}
         for candidate, row, scenario_file in configurations:
@@ -352,6 +353,6 @@ class ConfigDirectory:
             return row
         newest = matching.iloc[0]
         return row.model_copy(update={'run_count': len(matching),
-                                      'last_run_at': str(newest['start_time']),
+                                      'last_run_at': datetime.fromisoformat(newest['start_time']),
                                       'last_run_id': str(newest['run_id']),
                                       'last_run_figures': figures.get(str(newest['run_id']))})

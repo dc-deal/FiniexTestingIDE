@@ -127,7 +127,8 @@ def _state_frame_evidence(recording: Optional[RecordingState], outcome: bool = T
         first_frame=FirstFrameRow(written_at=now) if first_frame else None,
         outcome=WarningsErrorsOutcome() if outcome else None, frame=frame)
     return FixtureEvidence(
-        runs=[RunInfo(run_id='r1', group='autotrader', name='my_profile')],
+        runs=[RunInfo(run_id='r1', group='autotrader', name='my_profile',
+                      start_time=datetime(2026, 11, 1, tzinfo=timezone.utc))],
         latest_state_frames={'r1': LatestStateFramesResponse(served_at=now, units=[unit])})
 
 
@@ -146,7 +147,8 @@ def _timeline_evidence(series_bars: Dict[str, int]) -> FixtureEvidence:
                                     record_count=count)
                for worker, count in series_bars.items()]
     return FixtureEvidence(
-        runs=[RunInfo(run_id='r1', group='autotrader', name='my_profile')],
+        runs=[RunInfo(run_id='r1', group='autotrader', name='my_profile',
+                      start_time=datetime(2026, 11, 1, tzinfo=timezone.utc))],
         recorded_streams={'r1': UnitRecordedStreams(
             run_id='r1', unit_name='my_profile', served_at=datetime(2026, 11, 1, tzinfo=timezone.utc),
             streams=streams)})
@@ -384,7 +386,8 @@ class TestAPropertyReadsWhatIsServed:
         assert not check(_timeline_evidence({**{worker: 3 for worker in workers}, 'macd_main': 0})), (
             'a series without a bar')
         assert not check(FixtureEvidence(
-            runs=[RunInfo(run_id='r1', group='autotrader', name='my_profile')])), (
+            runs=[RunInfo(run_id='r1', group='autotrader', name='my_profile',
+                      start_time=datetime(2026, 11, 1, tzinfo=timezone.utc))])), (
             'no timeline served, nothing recorded')
 
     def test_an_order_sent(self):

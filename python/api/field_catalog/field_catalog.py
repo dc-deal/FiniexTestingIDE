@@ -19,10 +19,18 @@ from pydantic import BaseModel
 
 from python.api.field_catalog.broker_field_entries import BROKER_FIELD_ENTRIES
 from python.api.field_catalog.deployment_field_entries import DEPLOYMENT_FIELD_ENTRIES
+from python.api.field_catalog.directory_field_entries import DIRECTORY_FIELD_ENTRIES
 from python.api.field_catalog.order_field_entries import ORDER_FIELD_ENTRIES
 from python.api.field_catalog.run_block_field_entries import RUN_BLOCK_FIELD_ENTRIES
 from python.api.field_catalog.run_header_field_entries import RUN_HEADER_FIELD_ENTRIES
 from python.api.field_catalog.run_list_field_entries import RUN_LIST_FIELD_ENTRIES
+from python.framework.types.api.directory_types import (
+    ConfigConflict,
+    DirectoryDetailResponse,
+    DirectoryListResponse,
+    DirectoryRow,
+    DirectoryScenario,
+)
 from python.framework.types.api.field_catalog_types import (
     FieldCatalogResponse,
     FieldEntry,
@@ -40,6 +48,7 @@ from python.framework.types.api.report_types import (
     OrderHistoryRow,
     RunHeader,
     RunInfo,
+    RunListFigures,
     RunListResponse,
     RunResultFigures,
     RunSummary,
@@ -68,6 +77,10 @@ COVERED_MODELS: Tuple[Type[ServedModel], ...] = (
     CodeIdentity,
     RepositoryState,
     ComponentIdentity,
+    ConfigConflict,
+    DirectoryRow,
+    DirectoryScenario,
+    RunListFigures,
 )
 
 # The served models of which only single fields have an entry, each with their keys. A model whose
@@ -92,11 +105,16 @@ PARTLY_COVERED_MODELS: Dict[Type[ServedModel], Tuple[str, ...]] = {
 UNCOVERED_MODELS: Dict[Type[ServedModel], str] = {
     RunListResponse: 'the envelope of a list: its keys hold the rows and say how to tell them apart, '
                      'no screen shows them, and `docs/consumer/runs.md` explains them',
+    DirectoryListResponse: 'the envelope of a list, as on the run list; `docs/consumer/directory.md` '
+                           'explains its keys',
+    DirectoryDetailResponse: 'the frame around one file: `row` and `scenarios` hold models with rows of '
+                             'their own, each entry of `runs` is a `run_id`, and both list keys hold '
+                             'another type elsewhere; `docs/consumer/directory.md` explains them',
 }
 
 FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     RUN_BLOCK_FIELD_ENTRIES + RUN_HEADER_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES
-    + ORDER_FIELD_ENTRIES + DEPLOYMENT_FIELD_ENTRIES + BROKER_FIELD_ENTRIES)
+    + ORDER_FIELD_ENTRIES + DEPLOYMENT_FIELD_ENTRIES + BROKER_FIELD_ENTRIES + DIRECTORY_FIELD_ENTRIES)
 
 # Where a sentence ends: a full stop, a space and a new start — never after an abbreviation
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[`A-Z])')
@@ -182,8 +200,8 @@ def value_enum_of(annotation: object) -> Optional[Type[Enum]]:
 
 def value_enum_among(fields: List[ServedField]) -> Optional[Type[Enum]]:
     """
-    The enum a key takes its values from. One field that declares it is enough: another may serve the
-    same words as plain text, as `direction` on a trade does.
+    The enum a key takes its values from. One field that declares it is enough, should another serve the
+    same words as plain text.
 
     Args:
         fields: The fields that serve the key

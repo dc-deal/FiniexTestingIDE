@@ -463,7 +463,8 @@ serves them ([`consumer/fields.md`](../consumer/fields.md)). To bring a model in
    ([Documentation Articles](../documentation_articles_guide.md#a-term-the-api-serves)). A key that already has an entry needs none. A key that holds the same fact as
    another one, as `origin_channel` repeats `channel` and `group` repeats `run_type`, names it in
    `same_as` and takes its label. The envelope of a list gets no rows; it is named in
-   `UNCOVERED_MODELS` with the reason. Where only single fields of a model get a row, name the model
+   `UNCOVERED_MODELS` with the reason. So is the answer that frames one row and its lists, as the
+   directory's detail does, with a reason of its own. Where only single fields of a model get a row, name the model
    with their keys in `PARTLY_COVERED_MODELS`; it moves to `COVERED_MODELS` with its last field.
 3. An enum among its fields labels its own members, in a `label()` beside them, as `RunChannel` does.
    Any enum of text values will do, a `StrEnum` or a plain one; a `Literal` has no place for a

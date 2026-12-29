@@ -31,7 +31,7 @@
       "final_equity": 99862.00000000009,
       "min_equity": 99801.00000000007,
       "max_equity": 100087.00000000007,
-      "max_drawdown": 286.0,
+      "period_max_drawdown": 286.0,
       "account_max_drawdown": 286.0,
       "account_max_dd_pct": 0.28575139628523166,
       "unrealized_pnl": 0.0,

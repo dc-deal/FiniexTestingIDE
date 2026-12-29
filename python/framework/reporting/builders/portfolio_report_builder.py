@@ -79,7 +79,7 @@ def open_position_rows(positions: List[Position], last_price: float) -> List[Ope
     return [
         OpenPositionRow(
             position_id=position.position_id,
-            direction=position.direction.value,
+            direction=position.direction,
             lots=position.lots,
             entry_price=position.entry_price,
             entry_time=position.entry_time.isoformat(),

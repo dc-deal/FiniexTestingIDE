@@ -205,14 +205,14 @@ def test_summarize_sweeps(tmp_ledger, make_run_summary, make_provenance):
     assert set(summaries) == {'sweep_A', 'sweep_B'}
 
     a = summaries['sweep_A']
-    assert (a.run_count, a.ok_count, a.error_count) == (2, 2, 0)
+    assert (a.run_count, a.ok_run_count, a.errored_run_count) == (2, 2, 0)
     assert a.duration_s == 10.0
     assert a.base_config == 'base'                          # per-combo sweep tag stripped
     assert a.objective == 'net_pnl' and a.maximize is True
     assert a.decision_logic_type == 'CORE/aggressive_trend'
 
     b = summaries['sweep_B']
-    assert (b.run_count, b.ok_count, b.error_count) == (2, 1, 1)
+    assert (b.run_count, b.ok_run_count, b.errored_run_count) == (2, 1, 1)
     assert b.maximize is False
 
 

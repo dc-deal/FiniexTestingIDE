@@ -291,7 +291,7 @@ included, and is held against the schema so it cannot come back short.
 
 | Test | What it holds |
 |---|---|
-| `TestEveryServedModelReadsItsDocstrings` | every served model and every base that declares fields for it inherits `ServedModel`. The module of the configuration directory is the declared exception, and the test fails once it is no longer needed |
+| `TestEveryServedModelReadsItsDocstrings` | every served model and every base that declares fields for it inherits `ServedModel` |
 | `TestADocstringReachesTheSchema` | over a real route: the description arrives on a field of the class itself, on an inherited one and inside a nested model, and a comment does not |
 | `test_how_many_served_fields_carry_a_description` | a measurement without a threshold. It prints how many schema properties are described, per module, and how many more only in the text of their class; read it with `-s`, because the suite runner shows no output of a passing test |
 
@@ -307,7 +307,7 @@ walk over the served models is shared with the suite above (`tests/shared/served
 | `TestOneKeyHasOneMeaning` | the covered models say the same first sentence about a key; every served model, covered or not, gives it one type; no two keys share a label, except a key that repeats another one, which says the same as the original; a label table in a served document gives a key the catalog's label. The pairs of model and key with another type or another meaning are declared with their reason, and a pair that is gone fails. The table in the served `fields.md` names the keys of the pairs with another meaning and no others, because only that tells a consumer |
 | `TestWhatAnEntryNames` | the hint is one sentence of at most 120 characters; the whole description holds no path, issue or code name; the heading stands in the document; the glossary term is an article; null is explained exactly where some served model can hold it; the example is a value of the field's type |
 | `TestTheHint` | the first sentence, on one line, not cut at an abbreviation or a version number |
-| `TestTheRoute` | the served rows, keyed on `field_key`, with those of a computed field, of a repeated key and of a key that one model serves as plain text |
+| `TestTheRoute` | the served rows, keyed on `field_key`, with those of a computed field and of a repeated key; a key keeps the words of its values where one of its fields is plain text |
 
 ## Row keys (`test_row_keys.py`)
 

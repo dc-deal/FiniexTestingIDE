@@ -164,7 +164,7 @@ from python.framework.types.persistence_types import (
 from python.framework.types.process_data_types import ProcessDataPackage
 from python.framework.types.run_kind_types import OrdersTo
 from python.framework.types.run_origin_types import CodeIdentity, RunChannel
-from python.framework.types.run_outcome_types import RunOutcome
+from python.framework.types.run_outcome_types import RunOutcome, ShutdownMode
 from python.framework.types.scenario_types.scenario_set_types import SingleScenario
 from python.framework.types.signal_data_types import (
     SignalObservedSeries,
@@ -284,7 +284,7 @@ class AutotraderMain:
         # The startup guard's verdict: True once `--allow-dirty` has let real orders through from
         # uncommitted code. Read by the post-run validation, which reports it as a Tier-1 warning.
         self._uncommitted_code_allowed = False
-        self._shutdown_mode = 'normal'
+        self._shutdown_mode = ShutdownMode.NORMAL
         self._event_loop_started = False
         # #492: resolved at startup by the session-end validator, read by the shutdown.
         self._session_end: Optional[SessionEndDefaults] = None
@@ -916,7 +916,7 @@ class AutotraderMain:
             # #348: an EMERGENCY session-end request escalates the shutdown mode.
             if (self._executor.is_session_end_requested()
                     and self._executor.get_session_end_severity() == SessionEndSeverity.EMERGENCY):
-                self._shutdown_mode = 'emergency'
+                self._shutdown_mode = ShutdownMode.EMERGENCY
 
         except StartupRefusedError as refusal:
             self._report_refusal(refusal)
@@ -1000,7 +1000,7 @@ class AutotraderMain:
             self._global_logger.error(f'❌ AutoTrader startup error: {error}')
             self._print_startup_error(detail)
             self._alert_abort(OperatorAlertKind.STARTUP_FAILED, 'STARTUP FAILED', detail)
-        self._shutdown_mode = 'emergency'
+        self._shutdown_mode = ShutdownMode.EMERGENCY
 
     def _report_refusal(self, refusal: StartupRefusedError) -> None:
         """
@@ -2098,7 +2098,7 @@ class AutotraderMain:
             sys.exit(1)
 
         self._first_interrupt_time = now
-        self._shutdown_mode = 'emergency'
+        self._shutdown_mode = ShutdownMode.EMERGENCY
         self._signal_end_reason = self._signal_end_reason or 'operator interrupt (Ctrl+C)'
         self._request_signal_end()
         # No longer "closing positions": the session end finishes ORDERS per policy and
@@ -2116,8 +2116,8 @@ class AutotraderMain:
         self._note_stop_asked('SIGTERM', signalled=True)
         # A supervisor's stop during the shutdown of a crash or a hard stop must not turn the
         # emergency into an ordinary end — the grade, the closing alert and the fail ping read it
-        if self._shutdown_mode != 'emergency':
-            self._shutdown_mode = 'normal'
+        if self._shutdown_mode != ShutdownMode.EMERGENCY:
+            self._shutdown_mode = ShutdownMode.NORMAL
         self._signal_end_reason = self._signal_end_reason or 'termination signal (SIGTERM)'
         self._request_signal_end()
         # Stop event loop if running

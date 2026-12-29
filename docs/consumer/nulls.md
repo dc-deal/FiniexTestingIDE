@@ -16,11 +16,8 @@ empty string.** A zero read as a value and an empty string read as a name are th
 that cannot be undone further down, because by then they look like data.
 
 **A few fields do not hold to it yet, and they are worth knowing before you write a renderer.**
-The configuration directory (`/api/v1/directory` and its detail route) answers with the empty
-string where a value is absent — a scenario set has no bot id, a window that is open has no end, a
-file that never ran has no last run. Several fields on a directory row behave this way. Other
-sections have such fields too, and each document names its own — such as a fill's `timestamp` on
-[trade history](/api/v1/docs/trade-history), `window_end` and the provenance fields on
+They answer with the empty string where a value is absent, and each document names its own — such as a
+fill's `timestamp` on [trade history](/api/v1/docs/trade-history), `window_end` and the provenance fields on
 [signal](/api/v1/docs/signal), `first_tick_time` · `last_tick_time` and the two error fields on
 [scenario details](/api/v1/docs/scenario-details), `drawdown_carried_from` on
 [portfolio](/api/v1/docs/portfolio), and `stale_to` on [feed stability](/api/v1/docs/feed-stability),

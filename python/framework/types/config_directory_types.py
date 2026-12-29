@@ -9,12 +9,28 @@ where it came from, and whether it could be read. The served models are in
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Dict
 
 
 class ConfigKind(StrEnum):
     """Which pipeline a configuration file starts."""
     SCENARIO_SET = 'scenario_set'
     AUTOTRADER_PROFILE = 'autotrader_profile'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return CONFIG_KIND_LABELS[self]
+
+
+CONFIG_KIND_LABELS: Dict[ConfigKind, str] = {
+    ConfigKind.SCENARIO_SET: 'Scenario set',
+    ConfigKind.AUTOTRADER_PROFILE: 'AutoTrader profile',
+}
 
 
 class ConfigOrigin(StrEnum):
@@ -27,6 +43,22 @@ class ConfigOrigin(StrEnum):
     USER_CONFIGS = 'user_configs'
     USER_ALGOS = 'user_algos'
     CONFIGS = 'configs'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return CONFIG_ORIGIN_LABELS[self]
+
+
+CONFIG_ORIGIN_LABELS: Dict[ConfigOrigin, str] = {
+    ConfigOrigin.USER_CONFIGS: 'Operator configurations',
+    ConfigOrigin.USER_ALGOS: 'Operator strategies',
+    ConfigOrigin.CONFIGS: 'Shipped',
+}
 
 
 class ConfigReadStatus(StrEnum):
@@ -47,6 +79,22 @@ class ConfigReadStatus(StrEnum):
     # Parsed, but carries neither marker — a JSON file that is not a run configuration (an
     # analysis result beside a strategy, say). Cached so it is not read again, never served.
     NOT_A_CONFIG = 'not_a_config'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return CONFIG_READ_STATUS_LABELS[self]
+
+
+CONFIG_READ_STATUS_LABELS: Dict[ConfigReadStatus, str] = {
+    ConfigReadStatus.READABLE: 'Readable',
+    ConfigReadStatus.UNREADABLE: 'Unreadable',
+    ConfigReadStatus.NOT_A_CONFIG: 'Not a configuration',
+}
 
 
 class ConfigConflictId(StrEnum):
@@ -72,6 +120,28 @@ class ConfigConflictId(StrEnum):
     BASE_NAME_AMBIGUOUS = 'base_name_ambiguous'
     # A variant's base is found, and a run of the base would be refused itself
     BASE_REFUSED = 'base_refused'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return CONFIG_CONFLICT_LABELS[self]
+
+
+CONFIG_CONFLICT_LABELS: Dict[ConfigConflictId, str] = {
+    ConfigConflictId.UNKNOWN_KEY: 'Unknown key',
+    ConfigConflictId.MALFORMED_SECTION: 'Malformed section',
+    ConfigConflictId.VARIANT_KIND_UNKNOWN: 'Unknown kind of variant',
+    ConfigConflictId.SECTION_NOT_ALLOWED: 'Section not allowed',
+    ConfigConflictId.BASE_IS_A_VARIANT: 'Base is a variant',
+    ConfigConflictId.BASE_NOT_FOUND: 'Base not found',
+    ConfigConflictId.BASE_NOT_A_SCENARIO_SET: 'Base is no scenario set',
+    ConfigConflictId.BASE_NAME_AMBIGUOUS: 'Base name ambiguous',
+    ConfigConflictId.BASE_REFUSED: 'Base refused',
+}
 
 
 @dataclass

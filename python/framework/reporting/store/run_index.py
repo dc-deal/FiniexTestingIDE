@@ -464,7 +464,7 @@ class RunIndex(AbstractStoreIndex):
         row = pd.DataFrame([{
             'run_id': header.run_id,
             'start_time': header.start_time.isoformat(),
-            'run_type': header.run_type,
+            'run_type': str(header.run_type),
             'run_name': header.run_name,
             'parent_id': header.parent_id,
             'parent_kind': str(header.parent_kind) if header.parent_kind else None,
@@ -668,7 +668,7 @@ class RunIndex(AbstractStoreIndex):
                 rows.append({
                     'run_id': header.run_id,
                     'start_time': header.start_time.isoformat(),
-                    'run_type': header.run_type,
+                    'run_type': str(header.run_type),
                     'run_name': header.run_name,
                     'parent_id': header.parent_id,
                     'parent_kind': (str(header.parent_kind)

@@ -14,10 +14,9 @@ import pytest
 
 from python.api.api_app import create_app
 
-# The word's own meaning, and the one field still to be renamed
+# The word's own meaning
 _MAY_SAY_ORIGIN: Set[Tuple[str, str]] = {
     ('RunHeader', 'origin'),
-    ('DirectoryRow', 'origin'),
 }
 # Unqualified: the bare word, or the class and the evidence of a data origin without the `data_`
 _UNQUALIFIED = re.compile(r'^origins?$|^origin_(class|evidence)')

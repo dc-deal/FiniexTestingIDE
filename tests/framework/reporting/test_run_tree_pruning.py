@@ -544,22 +544,6 @@ class TestTheAgeSelector:
 
         assert _deleted_paths(report) == set()
 
-    def test_a_run_with_no_start_time_is_kept_and_reported(self, tmp_path):
-        """
-        An age nobody can measure is not a reason to delete. The row is reported in its own
-        group rather than silently joining the kept — 'not measurable' and 'recent' are two
-        different statements about a directory somebody may want back.
-        """
-        assert RunTreePruner._is_older_than(
-            RunInfo(run_id='x', group='simulation', name='my_set', start_time=''),
-            datetime.now(timezone.utc), timedelta(days=30)) is None
-
-    def test_an_unparseable_start_time_is_treated_the_same(self, tmp_path):
-        """Never 'old' — that is the direction that deletes."""
-        assert RunTreePruner._is_older_than(
-            RunInfo(run_id='x', group='simulation', name='my_set', start_time='not a date'),
-            datetime.now(timezone.utc), timedelta(days=30)) is None
-
     def test_the_guard_still_holds_against_an_ancient_run(self, tmp_path):
         """
         Age is a selector like any other, so it must not reach past the guard: a run that

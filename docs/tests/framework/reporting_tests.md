@@ -203,6 +203,13 @@ exactly that one test red and leaves the other thirteen green.
 
 `test_booking_periods_report.py` also pins the file/console split: `TestTheFileGetsEverythingAndOnlyTheConsoleIsTrimmed` shows the compact form keeping the heading and the reconciliation while every row goes — including the case that must never be compacted away, a report that does NOT reconcile. `TestTheSectionIsWiredIntoTheSharedRenderer` pins that it renders inside `render_all` rather than after a coordinator's capture, which is where it sat while the simulation's table reached the terminal and nothing else.
 
+## `test_contract_83_migration.py` — a key renamed in its own block and nowhere else
+
+The one-time migration of the stored reports (#582) renames `max_drawdown` on a booking period and
+`error_count` on a sweep, while a deployment and a run keep those names. The suite holds that both sides
+stay as they are, that only an empty `shutdown_mode` becomes null, that a preview writes nothing and that a
+second pass finds nothing. It goes with the migration.
+
 ## `test_booking_period_recorder.py` — when a period ends, and what the check costs
 
 The recorder holds a period's state while it is open, and `check_boundary` runs on EVERY tick from

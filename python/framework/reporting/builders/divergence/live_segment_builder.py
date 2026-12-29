@@ -43,6 +43,7 @@ from python.framework.types.divergence_capture_types import (
     LiveSessionCapture,
     RecordedWindow,
 )
+from python.framework.types.run_outcome_types import ShutdownMode
 from python.framework.types.run_results_types import PeriodCloseReason
 from python.framework.utils.trading_day_anchor import boundary_opening, trading_day_of
 
@@ -195,9 +196,9 @@ def session_end_of(session: LiveSessionCapture, has_successor: bool) -> SessionE
             kind = SessionEndKind.OPERATOR_INTERRUPTED
         elif outcome.refused_at_first_tick:
             kind = SessionEndKind.REFUSED_AT_FIRST_TICK
-        elif outcome.emergency_reason or outcome.shutdown_mode == 'emergency':
+        elif outcome.emergency_reason or outcome.shutdown_mode == ShutdownMode.EMERGENCY:
             kind = SessionEndKind.CRASHED
-            emergency_reason = outcome.emergency_reason
+            emergency_reason = outcome.emergency_reason or ''
     closed_at = closed_at_of(close_row)
     return SessionEnd(
         run_id=session.run_id, kind=kind,

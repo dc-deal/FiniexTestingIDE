@@ -40,6 +40,8 @@ from python.framework.types.run_kind_types import OrdersTo
 from python.framework.types.run_origin_types import CodeStand, RepositoryStand
 from python.framework.validators.validation_check_catalog import VALIDATION_CHECKS_BY_ID
 
+_STARTED = datetime(2026, 6, 15, 12, tzinfo=timezone.utc)
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -501,8 +503,8 @@ class TestReportRuns:
     def test_list_runs(self, client):
         store = MagicMock()
         store.list_runs_with_results.return_value = [
-            RunInfo(run_id='20260615_130000', group='autotrader', name='my_profile'),
-            RunInfo(run_id='20260615_120000', group='scenario_sets', name='my_set'),
+            RunInfo(run_id='20260615_130000', group='autotrader', name='my_profile', start_time=_STARTED),
+            RunInfo(run_id='20260615_120000', group='simulation', name='my_set', start_time=_STARTED),
         ]
         with patch('python.api.endpoints.reports_router.ReportStore', return_value=store):
             r = client.get('/api/v1/reports/runs')
@@ -519,8 +521,8 @@ class TestReportRuns:
         store = MagicMock()
         store.list_runs_with_results.return_value = [
             RunInfo(run_id='20260615_130000', group='simulation', name='my_set', total_units=3,
-                    failed_count=1),
-            RunInfo(run_id='20260615_120000', group='autotrader', name='my_profile'),
+                    failed_count=1, start_time=_STARTED),
+            RunInfo(run_id='20260615_120000', group='autotrader', name='my_profile', start_time=_STARTED),
         ]
         with patch('python.api.endpoints.reports_router.ReportStore', return_value=store):
             runs = client.get('/api/v1/reports/runs').json()['runs']
@@ -1137,7 +1139,7 @@ class TestDeployments:
         ledger.read_rows.return_value = self._period_rows()
         with patch('python.api.endpoints.deployments_router._ledger', return_value=ledger):
             first = client.get('/api/v1/deployments/deploy_1/booking-periods').json()['periods'][0]
-        assert first['max_drawdown'] == 5.0     # period_max_drawdown, not account_max_drawdown
+        assert first['period_max_drawdown'] == 5.0     # the day's own, not account_max_drawdown
         assert (first['min_equity'], first['max_equity']) == (90.0, 110.0)
 
     def test_there_is_no_reconciliation_and_that_is_deliberate(self, client):
@@ -1406,7 +1408,7 @@ class TestRunConfigSnapshot:
 
     def test_it_serves_the_snapshot_parsed(self, client):
         info = RunInfo(run_id='r1', group='autotrader', name='p', config_snapshot='autotrader_config.json',
-                       config_id='abc123')
+                       config_id='abc123', start_time=_STARTED)
         snapshot = RunConfigSnapshot(run_id='r1', config_snapshot='autotrader_config.json',
                                      config_id='abc123', config={'profile_name': 'p', 'symbol': 'BTCUSD'})
         with patch('python.api.endpoints.reports_router.ReportStore') as store:
@@ -1429,7 +1431,8 @@ class TestRunConfigSnapshot:
     def test_a_declared_but_unfiled_snapshot_says_so(self, client):
         # The run EXISTS — it died between the header write and the copy, or its file logging
         # was off. Reading that as "unknown run" sends a consumer after the wrong fault.
-        info = RunInfo(run_id='r1', group='autotrader', name='p', config_snapshot='autotrader_config.json')
+        info = RunInfo(run_id='r1', group='autotrader', name='p', config_snapshot='autotrader_config.json',
+                       start_time=_STARTED)
         with patch('python.api.endpoints.reports_router.ReportStore') as store:
             store.return_value.get_config_snapshot.return_value = None
             store.return_value.list_runs.return_value = [info]

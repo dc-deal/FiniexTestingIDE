@@ -91,10 +91,6 @@ class PruneReport:
     # group rather than folded into kept_complete: when an operator passes --older-than, this
     # count IS the answer to what they asked.
     kept_recent: List[PruneCandidate] = field(default_factory=list)
-    # Spared because their start time is not recorded, so their age cannot be measured. An
-    # age nobody can measure is not a reason to delete — and saying so is not the same
-    # statement as "this run is recent", which is why it is not the group above.
-    kept_undated: List[PruneCandidate] = field(default_factory=list)
     skipped_sweep_dirs: List[PruneCandidate] = field(default_factory=list)
     # Index rows whose directory is gone — the tree was cleared by hand, or a run was removed
     # outside this command. Nothing to delete, but the rebuild WILL drop them, so a preview that

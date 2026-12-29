@@ -33,6 +33,32 @@ reads downwards from the version their fixtures hold until they reach the one be
 A test holds the newest heading in this log to the number the server answers with, so a version
 cannot ship without its entry.
 
+## Version 83 — 2026-12-29 (#582)
+
+One key means one thing in every answer, and the configuration directory says what is absent the way every
+other answer does.
+
+- [Directory](/api/v1/docs/directory): **`config_origin`** (renamed from `origin`) and **`read_status`**
+  (renamed from `status`) on a row.
+- [Directory](/api/v1/docs/directory): an absent text is **null** (was the empty string) — `name`, `reason`,
+  `bot_id`, `adapter_type`, `last_run_at` and `last_run_id` on a row, every text of a scenario such as its
+  `end`.
+- [Directory](/api/v1/docs/directory) and [runs](/api/v1/docs/runs): `modified_at`, `last_run_at` and the run
+  list's `start_time` are timestamps ending in `Z`, as on the [run header](/api/v1/docs/run-header); they
+  ended in `+00:00`.
+- [Booking periods](/api/v1/docs/booking-periods): **`period_max_drawdown`** (renamed from `max_drawdown`) on a
+  period, in a run's report and on [deployments](/api/v1/docs/deployments). `max_drawdown` names an account's
+  drawdown only.
+- [Sweeps](/api/v1/docs/sweeps): **`errored_run_count`** (renamed from `error_count`) and
+  **`ok_run_count`** (renamed from `ok_count`) on a sweep. `error_count` counts logged errors only.
+- [Warnings & errors](/api/v1/docs/warnings-errors): `shutdown_mode` is **null** on a backtest, and
+  `emergency_reason`, `first_failure_name` and `first_failure_error` are **null** where nothing was
+  recorded (all four were the empty string).
+- [Fields](/api/v1/docs/fields): `run_type`, `group`, `shutdown_mode` and `direction` declare their values, so
+  their rows carry `value_labels`.
+
+Five fields renamed, nothing removed.
+
 ## Version 82 — 2026-12-29 (#674)
 
 The directory says where a file is listed what a run would refuse it for, and lists stress variants
@@ -100,34 +126,13 @@ a name of its own. The fields are renamed; their values are what they were.
 The configuration directory's `origin`, where a file lives, still carries the bare word; its name comes
 with a later version.
 
-## Version 78 — 2026-12-28 (#572)
-
-Every refusal has the one shape `{"error": …, "detail": …}`, whoever raised it, and a refusal over a
-stored record no longer says where the server keeps it.
-
-- [Errors](/api/v1/docs/errors): **`invalid_request`** (new, 422) — a parameter that is missing or of
-  the wrong kind. The status stays 422. The body was the web framework's own, `detail` a list of
-  objects and no `error`; now `detail` is one sentence naming each parameter, what it takes and what
-  was sent.
-- [Errors](/api/v1/docs/errors): **`route_not_found`** (new, 404) and **`method_not_allowed`** (new,
-  405, with its `Allow` header) — these carried a `detail` and no `error`.
-- [Errors](/api/v1/docs/errors): **`internal_error`** (new, 500) — a fault on this side that no other
-  cause names. It was plain text, without the contract header, and a browser on another origin could
-  not read it at all.
-- [Market data](/api/v1/docs/market-data): **`bar_file_missing`** (new, 404) on the bars and on the
-  average true range — the index lists the timeframe and its bar file is gone. It was a bare 500.
-- [Errors](/api/v1/docs/errors): **`artifact_unreadable`** (its `detail` changed) — it names the run,
-  the record inside the run and the fields that no longer match, on every route that reads a record.
-  It used to hold a path of the server and the stored text the parser had quoted.
-
-Five causes added, one sentence changed; no successful answer moved.
-
-## Versions 77 and earlier
+## Versions 78 and earlier
 
 One line each. Every one of these moved a shape or a meaning; what they moved is summarised here
 rather than spelled out, because a consumer this far behind needs the list of steps, not each step's
 reasoning. The full text of a compressed version is in this repository's history.
 
+- **Version 78** — 2026-12-28 (#572): Every refusal has the one shape `{"error": …, "detail": …}`, whoever raised it, and one over a stored record no longer says where the server keeps it — `invalid_request` (new, 422), `route_not_found` (new, 404), `method_not_allowed` (new, 405), `internal_error` (new, 500) and `artifact_unreadable` (its `detail` names the run, the record and the fields) on [errors](/api/v1/docs/errors), `bar_file_missing` (new, 404) on [market data](/api/v1/docs/market-data).
 - **Version 77** — 2026-12-28 (#674): A configuration is named by its path in the project, because file names repeat — `configuration_name` (new, nullable) on the [run header](/api/v1/docs/run-header), on [runs](/api/v1/docs/runs) and on [config](/api/v1/docs/config); on the [directory](/api/v1/docs/directory) it is a row's key in place of `file`, `folder` and `shadowed` (removed), `GET /directory/entry?configuration_name=<name>` replaces `GET /directory/{file}`, a grant on one configuration names its path, and `count` counts the rows a token may see (a changed meaning).
 - **Version 76** — 2026-12-28 (#579): A backtest's scenario is a unit with recorded streams of its own, so the timeline and the window of [recorded streams](/api/v1/docs/recorded-streams) take a scenario's name as `unit_name` (a broadened meaning), with `recording` and `streams_not_recorded` answering for it too; a worker that draws on two timeframes no longer loses a bar at a page's edge, in sessions as well.
 - **Version 75** — 2026-12-24 (#674): A run records which configuration layer set each value it ran with — a model's default, a shipped file, the operator's own copy, a scenario set, a scenario, a profile, or what the start worked out itself — in a frozen document named by `rendered_config_layers_id` (new, nullable) on the [run header](/api/v1/docs/run-header); its content is not served yet.
