@@ -57,6 +57,9 @@ Core principles in the meantime:
   naming the `ConfigLayer` it lays, never by calling `deep_merge` directly; a test reads the code
   and holds it to the declared layers — see
   [The layers, named in the code](docs/config_cascade_guide.md#the-layers-named-in-the-code)
+- **A variant names its base** — a configuration derived from another holds its base's path and the
+  sections its kind may change, never a copy of the rest — see
+  [Variants](docs/config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set)
 
 ---
 
