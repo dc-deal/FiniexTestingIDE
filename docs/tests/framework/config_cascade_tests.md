@@ -291,6 +291,21 @@ envelope carries neither a `broker_type` nor a `data_format_version`, so a claim
 covered one archive and matched nothing in the other — present, and unable to fire.
 
 
+## `test_config_comments.py` — a comment is no value of a run
+
+A file explains itself with `_comment`, and two runs with equal settings must not read as two
+configurations because one file says why. Each test loads one configuration twice, plain and with a comment
+in every object of it, and holds the two runs against each other.
+
+| Group | What it pins |
+|------|-------------|
+| `TestAScenarioSetWithComments` | a set with a comment in every object loads and names the same rendered document, the same layer per value and the same `param_hash`; its own `config_id` differs and its frozen copy keeps the comments; a misspelt key beside a comment is still refused, and so is a file that is no object; a Profile Run reads the set the same way |
+| `TestAStressVariantWithComments` | a variant and its base, both with comments, name the same rendered base and the same stress test |
+| `TestAProfileWithComments` | the same for an AutoTrader profile: the rendered document, its layers, the strategy and the operational hash |
+| `TestASweepSpecWithComments` | a sweep spec with a comment in every object loads, its grid included |
+| `TestTheCommentsAreDroppedAtEveryDepth` | only the comments go, below a dict and inside a list; the input stays as it was |
+
+
 ## `test_app_config_strictness.py` — a key the file declares and no model knows
 
 The mirror of the loader coverage suite above. That one asks whether every field a MODEL declares

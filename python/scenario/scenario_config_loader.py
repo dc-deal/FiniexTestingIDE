@@ -46,7 +46,7 @@ from python.framework.types.scenario_types.scenario_set_types import (
     SingleScenario,
 )
 from python.framework.types.scenario_types.window_set_types import WindowSet
-from python.framework.utils.config_check_utils import validate_merged_config
+from python.framework.utils.config_check_utils import validate_merged_config, without_meta_keys
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
 from python.framework.utils.file_utils import create_directory
 from python.framework.utils.time_utils import parse_datetime
@@ -201,7 +201,7 @@ class ScenarioConfigLoader:
         vLog.info(f'📂 Loading scenarios from: {config_path}')
 
         with open(config_path, 'r') as f:
-            config = json.load(f)
+            config = without_meta_keys(json.load(f))
 
         # A file that names a base scenario set is a variant of it (#674)
         if VARIANT_MARKER in config:
@@ -473,7 +473,7 @@ class ScenarioConfigLoader:
             raise FileNotFoundError(f'Config file not found: {config_path}')
 
         with open(config_path, 'r') as f:
-            config = json.load(f)
+            config = without_meta_keys(json.load(f))
 
         if VARIANT_MARKER in config:
             raise ValueError(

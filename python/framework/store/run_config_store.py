@@ -40,6 +40,7 @@ from python.framework.types.run_config_types import (
 )
 from python.framework.types.store_types import StoreId
 from python.framework.utils.atomic_file_utils import write_text_atomic
+from python.framework.utils.config_check_utils import without_meta_keys
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
 from python.framework.utils.file_utils import create_directory
 
@@ -312,7 +313,7 @@ def param_hash_of(raw: Dict[str, Any]) -> str:
     scenario that overrides one parameter is hashed as the strategy it runs — never as the
     fragment it declares (#615). Like the ledger, it covers the scenarios the loader keeps (a
     disabled one runs nothing) and folds their hashes in sorted order, so the order the set lists
-    them in moves nothing.
+    them in moves nothing. A comment is no parameter: the loaders drop it, and so does this.
 
     Args:
         raw: The parsed configuration
@@ -320,6 +321,7 @@ def param_hash_of(raw: Dict[str, Any]) -> str:
     Returns:
         SHA256 hex digest
     """
+    raw = without_meta_keys(raw)
     scenarios = raw.get('scenarios')
     if not isinstance(scenarios, list):
         return generate_config_fingerprint(raw.get('strategy_config') or {})

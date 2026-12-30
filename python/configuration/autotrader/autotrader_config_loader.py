@@ -51,12 +51,9 @@ def _block(raw: Dict[str, Any], **overrides: Any) -> Dict[str, Any]:
     """
     The keyword arguments for one config block, built from its raw section.
 
-    Two things happen here that every block needs and no block should repeat. The
-    documentation-only keys are dropped: `check_unknown_keys` deliberately ALLOWS `_comment`
-    (it is how a config file explains itself), and the two blocks that are still dataclasses
-    rather than Pydantic models would raise a bare TypeError naming an argument the operator
-    never thinks of as one. And the values resolved before construction — the mock
-    auto-disables — ride on top rather than forcing a second, denser call shape.
+    The values resolved before construction — the mock auto-disables — ride on top rather than
+    forcing a second, denser call shape. The file's comments are gone by now, dropped where it
+    was read.
 
     Args:
         raw: The block's raw section from the merged profile
@@ -65,7 +62,7 @@ def _block(raw: Dict[str, Any], **overrides: Any) -> Dict[str, Any]:
     Returns:
         The keyword arguments, ready to splat into the block's model
     """
-    return {**without_meta_keys(raw), **overrides}
+    return {**raw, **overrides}
 
 def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     """
@@ -82,7 +79,7 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
         raise FileNotFoundError(f'AutoTrader config not found: {config_path}')
 
     with open(path, 'r') as f:
-        raw_profile_only = json.load(f)
+        raw_profile_only = without_meta_keys(json.load(f))
 
     # Cascade: app_config.autotrader defaults → profile (profile wins), each value's layer kept
     merged = cascade_profile(raw_profile_only)

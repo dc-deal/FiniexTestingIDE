@@ -3,13 +3,12 @@ Composite definition config types — which configuration values define a compos
 """
 
 from enum import StrEnum
-from typing import Any, Dict
+from typing import Dict
 
 from pydantic import Field, field_validator
 
 from python.framework.constants.composite_constants import FLOOR_DOCUMENT_PATHS
 from python.framework.types.config_types.strict_config_model import StrictConfigModel
-from python.framework.utils.config_check_utils import is_meta_key
 
 
 class CompositeTier(StrEnum):
@@ -43,22 +42,6 @@ class CompositeDefinitionConfig(StrictConfigModel):
     """
     scenario: Dict[str, CompositeTier] = Field(default_factory=dict)
     session: Dict[str, CompositeTier] = Field(default_factory=dict)
-
-    @field_validator('scenario', 'session', mode='before')
-    @classmethod
-    def _drop_section_comments(cls, rules: Any) -> Any:
-        """
-        Remove the comment a section may carry before its rules are read as tiers.
-
-        Args:
-            rules: One pipeline's raw rules
-
-        Returns:
-            The rules without meta keys
-        """
-        if isinstance(rules, dict):
-            return {path: tier for path, tier in rules.items() if not is_meta_key(path)}
-        return rules
 
     @field_validator('scenario', 'session')
     @classmethod

@@ -14,6 +14,7 @@ from pathlib import Path
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.config_name_resolver import find_configuration
 from python.framework.types.config_types.optimization_config_types import SweepSpec
+from python.framework.utils.config_check_utils import without_meta_keys
 
 # Public convention directory for sweep specs (private specs live under user algo dirs).
 SWEEPS_DIR = Path('configs/sweeps')
@@ -41,7 +42,7 @@ class OptimizationConfigLoader:
             raise FileNotFoundError(f'Sweep spec not found: {path}')
 
         with open(path, 'r') as f:
-            data = json.load(f)
+            data = without_meta_keys(json.load(f))
 
         spec = SweepSpec(**data)
         if not spec.sweep_name:

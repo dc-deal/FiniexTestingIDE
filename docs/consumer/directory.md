@@ -63,8 +63,8 @@ A variant shows the first of its own only; a scenario set and a profile show eve
 switched off is not judged, because no run reads it.
 
 **An empty list is no promise that a run starts.** A missing field, a value of the wrong type, a
-parameter a strategy does not know, a comment in a section that takes none and a fault in the
-application's own settings show only when the file is loaded.
+parameter a strategy does not know and a fault in the application's own settings show only when the
+file is loaded.
 
 ## A stress variant
 

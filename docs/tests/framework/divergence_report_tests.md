@@ -158,7 +158,7 @@ The code path is judged over an empty tree here, so each check stands alone.
 |------|-------------|
 | `test_the_pair_as_built_is_comparable` | the starting pair passes every check |
 | `TestTheStrategy` | a component of different code, one on one side only, the strategy repository on another commit or uncommitted on either side are refused; a repository is compared by its label, never by its root |
-| `TestTheRenderedStrategy` | the strategy as both sides rendered it: a deep value and a default filled in on one side only are refused by their path; key order does not count; a session or a scenario whose rendered strategy cannot be read is refused |
+| `TestTheRenderedStrategy` | the strategy as both sides rendered it: a deep value and a default filled in on one side only are refused by their path; key order and a comment do not count; a session or a scenario whose rendered strategy cannot be read is refused |
 | `TestTheBrokerDocument` | another frozen configuration, and a session without one, are refused |
 | `TestTheWindow` | a first tick more than the gap bound after the window's start, a last tick more than it before the end, a tick limit, a scenario without ticks, a window without an end and a backtest without a scenario are refused; a first tick within the bound passes |
 | `TestWhatTheBacktestRecorded` | an order feature beyond the venue, a backtest without a ledger row and a scenario without state frames are refused |

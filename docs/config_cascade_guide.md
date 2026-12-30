@@ -399,6 +399,7 @@ no table: their mappings merge deep and their lists are replaced.
 |---|---|---|
 | A key nobody reads | refused, and shown where the file is listed; one in `strategy_config` at the start of a batch | both loaders, before the merge; [What a file shows before a run](#-what-a-file-shows-before-a-run) |
 | A value of the wrong type | refused | both loaders, after the merge |
+| A comment, `_comment` or `_comment_<what>` | allowed in every object of a file, and dropped before the merge | both loaders, where the file is read; [Explain a file with a comment](#8-explain-a-file-with-a-comment) |
 | A file name several files share | refused where a reference means it, with the list; a file's path always names one | the configuration name resolver |
 | A variant changes a section its kind does not allow, names a variant as its base, or a base that is missing or no scenario set | refused, and shown where the file is listed | [Variants](#-variants--a-file-derived-from-a-scenario-set) |
 | A mapping or a list no rule covers | a failing test, not a refusal at load | [How each key is merged](#how-each-key-is-merged); a strategy's own parameters all merge deep, one rule for all of them |
@@ -889,8 +890,7 @@ that a run accepts.
 | a key nobody reads, at any depth of the file's own sections — a scenario's entry and one event of a stress test included | a missing field |
 | a section that is no object | a value of the wrong type |
 | a stress variant's kind, its sections and its base | a typing error in `app_config.json` |
-| `features_beyond_venue` | a `_comment` in `execution_config`, `robustness` or `scenario_settings`, which take none |
-| | a strategy parameter — checked at the start of a batch |
+| `features_beyond_venue` | a strategy parameter — checked at the start of a batch |
 
 So a file without a conflict is not promised to start. `strategy_runner_cli.py validate` loads every
 scenario set the way a run does and names what is left; it writes no record, for a variant's base
@@ -1330,3 +1330,27 @@ The lines a run logs at its start name every value one file sets over another, a
 ```
 
 **Why?** DecisionLogic declares required workers via `get_required_workers()`. This contract is fixed and cannot change per scenario.
+
+---
+
+### 8. **Explain a File with a Comment**
+
+JSON has no comments, so a key that begins with `_comment` stands in for one. Every object of a scenario
+set, a profile or a sweep spec may carry it, at any depth:
+
+```json
+"execution_config": {
+  "_comment": "Two seconds, to see whether the strategy needs the finer cadence.",
+  "heartbeat_interval_ms": 2000
+}
+```
+
+A comment is no value. It is dropped where the file is read, so it is in no rendered configuration, names
+no layer and moves neither `rendered_config_id` nor `param_hash`. The file itself is recorded as it was
+written: the frozen copy keeps the comment, and editing one moves the file's own `config_id`.
+
+Runs recorded before this rule kept the comments their file carried. A file with one therefore names a new
+rendered document once, on its first run afterwards, although nothing it runs with has changed. Where the
+comment stands in `strategy_config`, `param_hash` moves once too, and a deployment's history marks a strategy
+change at that session. An old run keeps the values it recorded; the rows of the run-config index, which describe
+the files, are recomputed.

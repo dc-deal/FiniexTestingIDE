@@ -101,22 +101,26 @@ def check_unknown_keys(
             f"Unknown keys in {location}: {', '.join(unknown)} — check for typos or add to known keys")
 
 
-def without_meta_keys(config: Dict[str, Any]) -> Dict[str, Any]:
+def without_meta_keys(config: Any) -> Any:
     """
-    Drop the documentation-only keys a config section is allowed to carry.
+    Drop the documentation-only keys a configuration may carry, at every depth and inside lists.
 
-    `check_unknown_keys` deliberately lets `_comment` through — it is how a config file
-    explains itself. A loader that then hands the raw dict to a model must not pass it on:
-    a Pydantic model ignores the extra key, but a DATACLASS raises a bare TypeError naming
-    an argument the operator never thinks of as one.
+    `_comment` is how a config file explains itself, and it is no value: a strict model refuses
+    it, a dataclass raises a bare TypeError on it, and in a rendered configuration it would give
+    two runs with equal settings two ids. A loader drops the comments once, right after it read
+    the file; the frozen copy of the file keeps them.
 
     Args:
-        config: A raw config section
+        config: A raw configuration, one section of it, or one value below it
 
     Returns:
-        A copy without the meta keys
+        A copy of a dict or a list without the meta keys; any other value as it is
     """
-    return {k: v for k, v in config.items() if not is_meta_key(k)}
+    if isinstance(config, dict):
+        return {key: without_meta_keys(value) for key, value in config.items() if not is_meta_key(key)}
+    if isinstance(config, list):
+        return [without_meta_keys(item) for item in config]
+    return config
 
 
 def validate_merged_config(

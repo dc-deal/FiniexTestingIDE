@@ -1,9 +1,11 @@
 """
-Recompute the stored `param_hash` of every registered configuration from its frozen copy, once,
-after the run-config index began hashing a scenario's own strategy block merged over the global
-one (#615).
+Recompute the stored `param_hash` of every registered configuration from its frozen copy, once after
+each change to what the hash covers. It runs a second time for #674-L, since which a comment is no
+part of it: a row registered before would otherwise read as another decision beside a newer version
+of its file, and a version nobody runs again would keep the old value for good.
 
-Until then a scenario that declared only the parameters it overrides was hashed as that fragment,
+The first time was the run-config index hashing a scenario's own strategy block merged over the
+global one (#615). Until then a scenario that declared only the parameters it overrides was hashed as that fragment,
 while the ledger hashed the strategy the scenario actually ran — so a set with a partial
 per-scenario block carried a `param_hash` that matched no run row, and its first registration
 after the change would read as a change to what the algo decides. The frozen copy is the content
@@ -26,6 +28,7 @@ from pathlib import Path
 from typing import List, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.store.run_config_index import FROZEN_SUBDIR, RunConfigIndex
 from python.framework.store.run_config_store import param_hash_of
 from python.framework.types.run_config_types import RunConfigEntry
@@ -50,7 +53,9 @@ def _moved_entries(root: Path, index: RunConfigIndex) -> Tuple[List[Tuple[RunCon
         if not frozen.exists():
             missing += 1
             continue
-        recomputed = param_hash_of(json.loads(frozen.read_text(encoding='utf-8')))
+        content = json.loads(frozen.read_text(encoding='utf-8'))
+        # A variant decides what its base decides, and its frozen copy carries the base
+        recomputed = param_hash_of(content.get(VARIANT_BASE_CONTENT_KEY, content))
         if recomputed != entry.param_hash:
             moved.append((entry, recomputed))
     return moved, missing
@@ -60,7 +65,7 @@ def main() -> None:
     """
     Recompute, list what moves, and write it unless previewing.
     """
-    parser = argparse.ArgumentParser(description='Recompute the run-config index param_hash (#615)')
+    parser = argparse.ArgumentParser(description='Recompute the run-config index param_hash (#615, #674)')
     parser.add_argument('--preview', action='store_true', help='List what would move; write nothing')
     args = parser.parse_args()
 

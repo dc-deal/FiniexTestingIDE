@@ -271,7 +271,7 @@ the sessions on either side of it are compared with each other. Nothing is back-
 
 Each line compares one thing between neighbouring sessions, read from their ledger rows:
 
-- **strategy** — the strategy parameters as the profile wrote them (`param_hash`)
+- **strategy** — the strategy parameters as the profile wrote them, without its comments (`param_hash`)
 - **operation** — the profile's operational settings (`profile_hash`)
 - **orders to** — whether the orders went to a simulator or to the venue (`orders_to`)
 - **code** — per repository, the commit and any uncommitted changes on it (`code_stand`)

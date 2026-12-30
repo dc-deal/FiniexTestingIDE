@@ -124,6 +124,13 @@ class TestTheRenderedStrategy:
         assert not _refusals(_gate(backtest=gate_backtest(
             scenarios=[backtest_scenario(strategy=reordered)])), STRATEGY_CONFIG_CHECK)
 
+    def test_a_comment_on_one_side_is_no_difference(self):
+        def _explain(strategy):
+            strategy['_comment'] = 'why these thresholds'
+            strategy['decision_logic_config']['_comment'] = 'and why these levels'
+
+        assert not _refusals(self._with(_explain), STRATEGY_CONFIG_CHECK)
+
     def test_a_session_whose_rendered_strategy_cannot_be_read_is_refused(self):
         session = dataclasses.replace(gate_session(), rendered_strategy_config=None,
                                       unreadable={'rendered_config': 'no such document'})

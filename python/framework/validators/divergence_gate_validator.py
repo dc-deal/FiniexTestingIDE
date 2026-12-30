@@ -54,6 +54,7 @@ from python.framework.types.run_origin_types import (
     repository_labels,
 )
 from python.framework.types.validation_types import Severity, ValidationDomain, ValidationFinding
+from python.framework.utils.config_check_utils import without_meta_keys
 from python.framework.utils.git_info_utils import (
     commits_agree,
     get_framework_root,
@@ -523,7 +524,8 @@ def _check_strategy_config(sessions: Sequence[LiveSessionCapture], backtest: Bac
 
     Both sides are compared as rendered — every default filled in, each component named the way
     its configuration names it — because that is the one form both pipelines record alike; a
-    ledger row keeps the strategy as each pipeline was handed it.
+    ledger row keeps the strategy as each pipeline was handed it. A comment is no value: a run
+    recorded before the loaders dropped them still holds the ones its file carried.
 
     Args:
         sessions: The window's sessions
@@ -541,8 +543,8 @@ def _check_strategy_config(sessions: Sequence[LiveSessionCapture], backtest: Bac
         for scenario in backtest.scenarios:
             if scenario.rendered_strategy_config is None:
                 continue
-            paths = _differing_paths(session.rendered_strategy_config,
-                                     scenario.rendered_strategy_config, '')
+            paths = _differing_paths(without_meta_keys(session.rendered_strategy_config),
+                                     without_meta_keys(scenario.rendered_strategy_config), '')
             if paths:
                 named = ', '.join(paths[:_NAMED_CONFIG_PATHS])
                 more = len(paths) - _NAMED_CONFIG_PATHS

@@ -343,7 +343,9 @@ file count. What `staleness_reason` checks is that every indexed version still h
 A renamed scenario and an added comment move the first and neither of the others — so the history
 can say *naming only, no decision, no scope*, which is the distinction a reader actually needs and
 no single hash can make. `param_hash` is the same value the run ledger carries, so a config row
-and a run row compare directly.
+and a run row compare directly. A ledger row recorded before comments were left out of the
+hash can hold another value for the same file, because a run's record is never rewritten
+([Explain a file with a comment](../config_cascade_guide.md#8-explain-a-file-with-a-comment)).
 
 **The store never says where a file lives today.** An entry records which file a version was
 registered from (`configuration_name`, with the path on disk beside it) — the last one, where two
