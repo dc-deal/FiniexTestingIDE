@@ -27,10 +27,11 @@ throwaway copy, over the same data, and nothing of either is kept. Whoever runs 
 for their own bot before a deploy.
 
 This guide covers what is built so far: which paths changed, the two stands built and run with the
-proof that each run loaded its own code, and the two runs' records held against each other with
-what that says. Which changed lines no run reached, and the record a comparison leaves, are later
-parts of the same work. Comparing a live bot with a backtest of its own window is a different
-question, answered by [Comparing a Live Bot With Its Backtest](divergence_report_guide.md).
+proof that each run loaded its own code, the two runs' records held against each other with what
+that says, and the checkpoint a comparison leaves for a deployment. Which changed lines no run
+reached is a later part of the same work. Comparing a live bot with a backtest of its own window is a
+different question, answered by
+[Comparing a Live Bot With Its Backtest](divergence_report_guide.md).
 
 ## A stand is two commits
 
@@ -111,12 +112,90 @@ same file for both stands: choose a short one that passes through what the strat
    nothing on this run speaks against the deploy, `DIFFERENT` and `UNSTABLE` say the cause is read
    first, and `UNSEEN` says where to look with other means.
 7. **Clean.** The folder is removed whatever happened before it, a failure or an interruption too.
+8. **Record.** Given a profile, the comparison leaves a checkpoint, described below.
+
+## For a deployment: a checkpoint, and *not checked*
+
+Compared with `--scenario-set`, two stands leave nothing behind but the printed result. Given a
+deployment's profile instead, the comparison keeps a **checkpoint**, and the deploy can be looked up
+later:
+
+```
+python python/cli/behaviour_comparison_cli.py compare \
+    --profile configs/autotrader_profiles/production/my_bot_btcusd.json \
+    --old-framework v1.5.0 --new-framework v1.5.1
+
+python python/cli/behaviour_comparison_cli.py check \
+    --profile configs/autotrader_profiles/production/my_bot_btcusd.json \
+    --old-framework v1.5.0 --new-framework v1.5.1
+```
+
+`compare` runs the scenario set the profile names in `deployment.tested_by`. Profile and set have to
+run the same strategy — the same check a start makes — because a comparison of another strategy says
+nothing about this bot. Where they do not, the command refuses and says why.
+
+`check` runs nothing. It answers from the kept checkpoints:
+
+| Answer | Means | Exit |
+|---|---|---|
+| `CHECKED SAME` | the two stands were compared for this bot: the same values, or no executable change | `0` |
+| `CHECKED DIFFERENT` | they were, and a value differs — read the cause before the deploy | `3` |
+| `CHECKED UNSTABLE` | they were, and the new code does not reproduce itself | `3` |
+| `NOT CHECKED` | nobody compared these two stands for this bot as it is configured now | `2` |
+
+```
+NOT CHECKED  no comparison of these two stands is recorded for this deployment
+  bot   mybot01 · BTCUSD
+  old   framework 1a2b3c4d5e6f
+  new   framework 5e6f7a8b9c0d
+```
+
+*Not checked* never means the same. It is also the answer where the strategy's settings moved since
+the comparison, and where the comparison found nothing to compare. Edit the scenario set after a
+comparison and the answer stays, because it was made on the set as it stood then; a line says that the
+set has changed since, or that the profile names another one now. The bot's start does not ask: the comparison runs on the machine that holds
+the tick archive, and the bot usually runs on another.
+
+### The next comparison starts from it
+
+Today's new stand is the next deploy's old one. A checkpoint keeps what that stand computed, as one
+digest per kind of record, and what it read. Where nothing it read has moved, the next comparison
+builds and runs the new stand only:
+
+```
+2 build   new in 14.1 s
+          old not built: checkpoint 20261215_101500 measured it on the same inputs
+```
+
+What a run reads apart from its code: the scenario set, the workspace's overrides, the ticks of its
+windows, every bar up to the end of the last window, the signals, the spread estimates, the runtime
+broker document, the interpreter and the installed packages. Data counts by its rows, so a re-import
+that wrote the same rows moves nothing. A scenario that ends after a number of ticks instead of at an
+`end_date` has no window anyone could name beforehand, so its checkpoint is never started from. Where
+an input moved, the old stand is built again on today's data and the output names the input:
+
+```
+          old built again: moved since checkpoint 20261215_101500 — the bars of kraken_spot BTCUSD
+```
+
+Where a digest differs, the old stand is built again as well: a digest says that something differs
+and not what, and the field-by-field comparison decides. So a checkpoint alone can answer *the same*
+and never *different*. Two short runs that place no order agree easily, digest or not: choose a set in
+which the strategy trades.
+
+If an input moves while the stands are running — an import that finishes in between — the comparison
+ends without a result and keeps nothing: the two may not have read the same.
+
+The checkpoints lie in `runs/behaviour_checkpoints.jsonl`, one line each. A line that cannot be read —
+a write that was cut off — is said, and where it stands after the comparison asked about, the deploy
+reads as not checked: it may have been a newer one. They cannot be produced
+again without the comparison, so clearing the run tree makes every deploy read as not checked.
 
 ## What it touches outside its folder
 
-Nothing of the data home it runs on: every store a stand writes — its run, the ledger, the run
-configurations, the logs — lies in its scratch home. Two writes leave the folder by design. Each
-stand's backtest appears in the machine's activity list while it runs, as every backtest does, and
+Apart from the checkpoint, nothing of the data home it runs on: every store a stand writes — its
+run, the ledger, the run configurations, the logs — lies in its scratch home. Two writes leave the
+folder by design. Each stand's backtest appears in the machine's activity list while it runs, as every backtest does, and
 is removed when it ends. And each clone reads its objects from the source repository for as long
 as it exists: a commit amended away and then pruned by the source's own maintenance while a
 comparison runs would leave the clone unreadable. A comparison lasts minutes, so the case is
@@ -129,12 +208,15 @@ than its size suggests.
 ## Exit codes
 
 `0` nothing executable changed, or the result is `IDENTICAL` or `RESHAPED` · `3` the result is
-`DIFFERENT` or `UNSTABLE` · `2` refused, or a stand could not be built, ran no backtest or loaded other code ·
-`1` an error · `130` interrupted. A stand whose own backtest finished with logged errors counts as
-run: it computed its events, and its records are compared.
+`DIFFERENT` or `UNSTABLE` · `2` refused, a stand could not be built, ran no backtest or loaded other
+code, the data moved while the stands ran, the checkpoint of a deployment could not be written, or
+`check` answers `NOT CHECKED` · `1` an error · `130` interrupted. A stand whose own backtest finished
+with logged errors counts as run: it computed its events, and its records are compared.
 
 ## Related
 
+- [Unattended Operation](../autotrader/unattended_operation.md) — *A deploy*, where the check is the
+  first step
 - [Comparing a Live Bot With Its Backtest](divergence_report_guide.md) — a live deployment held
   against a backtest of its windows; its `aa` holds one window on two code stands, and both start
   their stands' backtests the same way

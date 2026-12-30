@@ -75,6 +75,11 @@ class TestValues:
 
 class TestShape:
 
+    def test_a_nan_both_runs_wrote_is_the_same_value(self):
+        both = {'orders': [{'lots': float('nan')}]}
+        assert compare_record(_ORDERS, both, {'orders': [{'lots': float('nan')}]}).differences == []
+        assert compare_record(_ORDERS, both, {'orders': [{'lots': 1.0}]}).differences
+
     def test_a_field_only_one_run_writes_is_named_not_compared(self):
         old = {'orders': [{'lots': 1.0, 'fee': 0.1}]}
         new = {'orders': [{'lots': 1.0, 'fee_basis': 'quote'}]}

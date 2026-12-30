@@ -1020,12 +1020,19 @@ Exit codes: `0` every window identical · `2` refused, or a window not checked �
 | **CLI** | `python python/cli/behaviour_comparison_cli.py compare --scenario-set <path> --old-framework <rev> --new-framework <rev>` |
 | **Purpose** | Run the same scenario set on the code that runs now and on the code to be deployed, each from a throwaway tree and a scratch data home, prove that both ran on their own code, and say what their records agree and disagree on (#641) |
 
+| | |
+|---|---|
+| **VS Code** | `🔀 Behaviour Comparison: check (prompt)` |
+| **CLI** | `python python/cli/behaviour_comparison_cli.py check --profile <path> --old-framework <rev> --new-framework <rev>` |
+| **Purpose** | Before a deploy: whether these two code stands were compared for this bot, and with which result. Runs nothing; a deploy nobody compared reads `NOT CHECKED` |
+
 What it does and what it does not do yet:
 [Comparing Two Code Stands Before a Deploy](user_guides/behaviour_comparison_guide.md).
 
 | Option | Meaning |
 |---|---|
-| `--scenario-set <path>` | The scenario set both stands run, as a file path |
+| `--scenario-set <path>` | `compare`: the scenario set both stands run, as a file path |
+| `--profile <path>` | `compare`, in place of a scenario set: the deployment's profile — runs the set its `deployment.tested_by` names and keeps a checkpoint. `check`: the deployment asked about |
 | `--old-framework <rev>` · `--new-framework <rev>` | The framework revisions: a branch, a tag or an abbreviation |
 | `--framework-repo <dir>` | The framework repository; this tree's when omitted |
 | `--strategy-repo <dir>` | The strategy repository, below the data home; with it, `--old-strategy` and `--new-strategy` |
@@ -1034,12 +1041,13 @@ A change to the framework's documents and tests only, or to comments in either r
 comparison before it builds anything; every other change of a strategy repository runs, because its
 layout is its author's. The two runs' records are then held against each other value by value, and
 the result names each kind of record `IDENTICAL`, `DIFFERENT`, `UNSTABLE`, `RESHAPED` or `UNSEEN`.
-Nothing of the data home it runs on is written; each stand's folder is removed when the comparison
-ends.
+Nothing of the data home it runs on is written but the checkpoint of a deployment; each stand's folder
+is removed when the comparison ends.
 
 Exit codes: `0` nothing executable changed, or the result is `IDENTICAL` or `RESHAPED` · `3` the
-result is `DIFFERENT` or `UNSTABLE` · `2` refused, or a stand could not be built, ran no backtest or loaded other
-code · `1` an error · `130` interrupted.
+result is `DIFFERENT` or `UNSTABLE` · `2` refused, a stand could not be built, ran no backtest or loaded
+other code, the data moved while the stands ran, its checkpoint could not be written, or a deploy
+reads `NOT CHECKED` · `1` an error · `130` interrupted.
 
 ---
 
@@ -1202,7 +1210,9 @@ logged the moment it finishes.
 | **Profile Run (directory)** | `🔬 Generator-Profile Run: volatility_split/ folder` | `strategy_runner_cli.py run <config>.json --generator-profile <dir>` |
 | **Live against backtest** | `🔀 Divergence Report: compare (prompt)` | `divergence_report_cli.py compare --deployment <id> --decision-timeframe D1 [--records <copy>]` |
 | **Release against this tree** | `🔀 Divergence Report: aa (prompt)` | `divergence_report_cli.py aa --deployment <id> --release-tree <dir> --window <start>,<end>` |
+| **A bot's deploy** | `🔀 Behaviour Comparison: compare for a deployment (prompt)` | `behaviour_comparison_cli.py compare --profile <path> --old-framework <rev> --new-framework <rev>` |
 | **Two code stands** | `🔀 Behaviour Comparison: compare (prompt)` | `behaviour_comparison_cli.py compare --scenario-set <path> --old-framework <rev> --new-framework <rev>` |
+| **Was a deploy checked** | `🔀 Behaviour Comparison: check (prompt)` | `behaviour_comparison_cli.py check --profile <path> --old-framework <rev> --new-framework <rev>` |
 
 ---
 

@@ -498,6 +498,13 @@ class SignalIndexManager:
             return True
         return stored.get(b'index_version') != INDEX_SCHEMA_VERSION
 
+    def load_index(self) -> None:
+        """
+        Load the index as it stands, for a reader that must not write one: `build_index` renews an
+        outdated index, this never does.
+        """
+        self._load_index()
+
     def _load_index(self) -> None:
         """Load the index from parquet into the nested dict."""
         try:

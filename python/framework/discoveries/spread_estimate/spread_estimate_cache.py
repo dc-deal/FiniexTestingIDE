@@ -105,6 +105,19 @@ class SpreadEstimateCache:
                    source_fingerprint, len(entries))
         return measurement.day_estimates
 
+    def has_source(self, broker_type: str, symbol: str) -> bool:
+        """
+        Whether the symbol has a file without a quote, and so a spread to estimate.
+
+        Args:
+            broker_type: The broker
+            symbol: The symbol
+
+        Returns:
+            True when at least one of its files recorded no quote
+        """
+        return bool(self._no_quote_entries(broker_type, symbol))
+
     def is_cache_valid(self, broker_type: str, symbol: str) -> bool:
         """
         Whether the symbol's cache was built from its current files without a quote, by this

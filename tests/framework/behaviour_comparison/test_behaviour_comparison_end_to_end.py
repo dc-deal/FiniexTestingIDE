@@ -1,19 +1,24 @@
 """
-Two behaviour comparisons end to end (#641), on a throwaway clone of this repository with two
+Three behaviour comparisons end to end (#641), on a throwaway clone of this repository with three
 commits of its own on top of HEAD, made in the probe the fixture set runs:
 
     neutral   the probe's BUY/SELL choice written the other way round — another syntax tree,
               the same decisions
     defect    every opened position sized at half its lot
+    again     the same half, written another way
 
 HEAD against the neutral commit must come out IDENTICAL; the neutral commit against the defect
 DIFFERENT, naming the lots, with the new stand's second run agreeing with its first. Each stand
 runs from its own throwaway tree against its own scratch home, each run proving which code it
 loaded, and nothing is left behind.
 
+All three are made for one deployment, so each leaves a checkpoint the next one starts from. The
+second finds a digest that differs and builds the old stand again to say what differs; the third,
+the defect against its other spelling, must come out IDENTICAL without the old stand being built.
+
 The clone is made without a checkout: only the probe is written into its working tree, and its
 commits are made from an index read from HEAD, so the clone costs no read of the repository's
-files. The four stands' trees are what the module spends its time on.
+files. The stands' trees are what the module spends its time on.
 """
 
 from pathlib import Path
@@ -21,12 +26,19 @@ from typing import Dict, Tuple
 
 import pytest
 
+from python.framework.behaviour_comparison.behaviour_checkpoint_store import (
+    BehaviourCheckpointStore,
+)
 from python.framework.behaviour_comparison.behaviour_comparison_coordinator import (
     BehaviourComparisonCoordinator,
 )
+from python.framework.behaviour_comparison.deploy_check import judge_deploy
+from python.framework.types.behaviour_checkpoint_types import DeployCheckState
 from python.framework.types.behaviour_comparison_types import (
     BehaviourComparison,
+    CheckpointPair,
     ComparisonEnding,
+    ComparisonStand,
     ComparisonStep,
     ComparisonVerdict,
 )
@@ -47,6 +59,7 @@ _NEUTRAL_CHOICE = """                action = (
                 )"""
 _LOT = "lot_size = spec.get('lot_size', self.default_lot_size)\n"
 _HALF_LOT = "lot_size = spec.get('lot_size', self.default_lot_size) * 0.5\n"
+_HALF_LOT_AGAIN = "lot_size = 0.5 * spec.get('lot_size', self.default_lot_size)\n"
 
 
 def _real_stores(root: Path) -> Dict[str, Tuple[int, int]]:
@@ -95,7 +108,8 @@ def scratch(tmp_path_factory) -> Path:
 
 
 @pytest.fixture(scope='module')
-def outcome(tmp_path_factory, scratch) -> Tuple[BehaviourComparison, BehaviourComparison, bool]:
+def outcome(tmp_path_factory, scratch) -> Tuple[BehaviourComparison, BehaviourComparison,
+                                                BehaviourComparison, bool]:
     root = Path(get_framework_root() or '')
     work = tmp_path_factory.mktemp('work') / 'framework'
     run_git(root, 'clone', '--quiet', '--shared', '--no-checkout', str(root), str(work))
@@ -103,6 +117,10 @@ def outcome(tmp_path_factory, scratch) -> Tuple[BehaviourComparison, BehaviourCo
     base = run_git(work, 'rev-parse', 'HEAD')
     neutral = _commit_probe(work, _CHOICE, _NEUTRAL_CHOICE, 'the choice written the other way')
     defect = _commit_probe(work, _LOT, _HALF_LOT, 'every position at half its lot')
+    again = _commit_probe(work, _HALF_LOT, _HALF_LOT_AGAIN, 'the half written another way')
+    pair = CheckpointPair(bot_id='mybot01', symbol='USDJPY', profile='my_bot.json',
+                          scenario_set=root / _SET, set_config_id='c' * 64, strategy_part='s' * 64,
+                          definition_fingerprint='d' * 64, composite_key_version=1)
     patch = pytest.MonkeyPatch()
     patch.setattr('tempfile.tempdir', str(scratch))
     patch.chdir(root)
@@ -110,11 +128,11 @@ def outcome(tmp_path_factory, scratch) -> Tuple[BehaviourComparison, BehaviourCo
     # A scratch HOME keeps the stands' backtests out of the machine's activity list
     environment = {'HOME': str(tmp_path_factory.mktemp('stand_home_dir'))}
     try:
-        same = BehaviourComparisonCoordinator(root / _SET, (base, None), (neutral, None),
-                                              str(work), extra_environment=environment).run()
-        differs = BehaviourComparisonCoordinator(root / _SET, (neutral, None), (defect, None),
-                                                 str(work), extra_environment=environment).run()
-        yield same, differs, _real_stores(root) == before
+        same, differs, reused = (
+            BehaviourComparisonCoordinator(root / _SET, (old, None), (new, None), str(work),
+                                           extra_environment=environment, pair=pair).run()
+            for old, new in ((base, neutral), (neutral, defect), (defect, again)))
+        yield same, differs, reused, _real_stores(root) == before
     finally:
         patch.undo()
 
@@ -127,6 +145,11 @@ def same(outcome) -> BehaviourComparison:
 @pytest.fixture(scope='module')
 def differs(outcome) -> BehaviourComparison:
     return outcome[1]
+
+
+@pytest.fixture(scope='module')
+def reused(outcome) -> BehaviourComparison:
+    return outcome[2]
 
 
 class TestTwoStandsRun:
@@ -144,7 +167,7 @@ class TestTwoStandsRun:
         assert same.cleaned_up and differs.cleaned_up and list(scratch.iterdir()) == []
 
     def test_the_stores_of_the_tree_it_started_from_are_untouched(self, outcome):
-        assert outcome[2]
+        assert outcome[3]
 
 
 class TestTheResult:
@@ -167,3 +190,24 @@ class TestTheResult:
         assert not any(record.differences or record.old_only_fields or record.new_only_fields
                        for record in differs.second_run_disagrees)
         assert ComparisonVerdict.UNSTABLE not in {line.verdict for line in differs.result_lines}
+
+
+class TestTheCheckpoint:
+
+    def test_the_first_comparison_of_a_deployment_starts_from_none(self, same):
+        assert same.checkpoint_kept and same.checkpoint_use is None
+
+    def test_a_differing_digest_builds_the_old_stand_again_and_it_reproduces_itself(self, differs):
+        assert differs.checkpoint_use.differing_records
+        assert differs.run_of(ComparisonStand.OLD) is not None
+        assert differs.checkpoint_use.not_reproduced == [] and differs.checkpoint_kept
+
+    def test_the_same_behaviour_is_said_without_the_old_stand(self, reused):
+        assert reused.ending is ComparisonEnding.COMPARED, reused.ended_because
+        assert reused.checkpoint_use.stands_in(), reused.checkpoint_use
+        assert reused.run_of(ComparisonStand.OLD) is None
+        assert reused.verdict is ComparisonVerdict.IDENTICAL and reused.checkpoint_kept
+
+    def test_its_deploy_reads_as_checked(self, reused):
+        check = judge_deploy(reused.pair, reused.old, reused.new, BehaviourCheckpointStore().read())
+        assert check.state is DeployCheckState.CHECKED_SAME

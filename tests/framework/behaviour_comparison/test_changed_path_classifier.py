@@ -133,4 +133,5 @@ class TestTheEnding:
         intended = {ending for ending in ComparisonEnding if ending.is_intended()}
         assert intended == {ComparisonEnding.NO_EXECUTABLE_CHANGE, ComparisonEnding.COMPARED}
         assert set(ComparisonEnding) - intended == {ComparisonEnding.REFUSED,
+                                                    ComparisonEnding.INPUTS_MOVED,
                                                     ComparisonEnding.STAND_FAILED}

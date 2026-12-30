@@ -180,6 +180,10 @@ this example invents `safety.pause_on_gap`, default `false` — mirrored in the 
      keeps the old behaviour, take way 3.
 ```
 
+The refusal compares configurations. Whether the release's code still makes the same decisions is
+another question, asked before the stop:
+[Comparing Two Code Stands Before a Deploy](behaviour_comparison_guide.md).
+
 The new default changes nothing the bot does, so the change is accepted — by a colleague, who puts
 `--accept-composite-change 91b0c3d4` into the unit's command and starts the unit. Composite **D**.
 The flag stays in the unit.

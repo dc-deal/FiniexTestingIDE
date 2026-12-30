@@ -20,6 +20,9 @@ from python.configuration.import_config_manager import ImportConfigManager
 from python.data_management.index.bars_index_manager import BarsIndexManager
 from python.data_management.index.signal_index_manager import SignalIndexManager
 from python.data_management.index.tick_index_manager import TickIndexManager
+from python.framework.behaviour_comparison.behaviour_checkpoint_store import (
+    BEHAVIOUR_CHECKPOINT_FILE,
+)
 from python.framework.config_directory.config_directory import declared_run_purposes
 from python.framework.config_directory.config_directory_index import (
     CONFIG_DIRECTORY_INDEX_FILE,
@@ -249,6 +252,19 @@ def build_registrations() -> Dict[StoreId, StoreDescriptor]:
                   'because it describes runs in that tree and dies with it. The CURRENT fixture of '
                   'an entry is derived from it — the newest verified production — and is never '
                   'written into a run.'),
+        ),
+        StoreId.BEHAVIOUR_CHECKPOINTS: StoreDescriptor(
+            store_id=StoreId.BEHAVIOUR_CHECKPOINTS,
+            purpose='which two code stands were compared before a deploy',
+            doc='docs/architecture/data_storage_layout.md#a-checkpoint-keeps-what-a-comparison-found',
+            root=runs_root / BEHAVIOUR_CHECKPOINT_FILE,
+            key='bot_id + symbol + both stands\' commits — one line per comparison',
+            form=RetrievalForm.SET,
+            backend=StoreBackend.DISK,
+            note=('One append-only JSONL file at the root of the run tree (#641): read whole, a line per '
+                  'deploy, so it needs no index. No entry of the divergence store, which is opened by a '
+                  'report id. Both stands\' runs are gone when it is written, so nothing derives it '
+                  'again: clearing the run tree makes every deploy read as not checked.'),
         ),
         StoreId.CERTIFICATES: StoreDescriptor(
             store_id=StoreId.CERTIFICATES,

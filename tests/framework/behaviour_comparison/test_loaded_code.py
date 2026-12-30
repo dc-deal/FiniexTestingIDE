@@ -109,7 +109,8 @@ class TestTheExitCode:
             comparison_id='x', scenario_set='s', old=StandCommits('a'), new=StandCommits('b'),
             ending=ending)) for ending in ComparisonEnding}
         assert codes == {ComparisonEnding.NO_EXECUTABLE_CHANGE: 0, ComparisonEnding.COMPARED: 0,
-                         ComparisonEnding.REFUSED: 2, ComparisonEnding.STAND_FAILED: 2}
+                         ComparisonEnding.INPUTS_MOVED: 2, ComparisonEnding.REFUSED: 2,
+                         ComparisonEnding.STAND_FAILED: 2}
 
     @pytest.mark.parametrize('verdict, code', [(ComparisonVerdict.IDENTICAL, 0),
                                                (ComparisonVerdict.RESHAPED, 0),

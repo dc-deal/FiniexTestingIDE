@@ -1560,6 +1560,48 @@
             }
         },
         {
+            "name": "🔀 Behaviour Comparison: compare for a deployment (prompt)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/behaviour_comparison_cli.py",
+            "args": [
+                "compare",
+                "--profile",
+                "${input:behaviourProfile}",
+                "--old-framework",
+                "${input:behaviourOldFramework}",
+                "--new-framework",
+                "${input:behaviourNewFramework}"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "07_inspect",
+                "order": 10
+            }
+        },
+        {
+            "name": "🔀 Behaviour Comparison: check (prompt)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cli/behaviour_comparison_cli.py",
+            "args": [
+                "check",
+                "--profile",
+                "${input:behaviourProfile}",
+                "--old-framework",
+                "${input:behaviourOldFramework}",
+                "--new-framework",
+                "${input:behaviourNewFramework}"
+            ],
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "presentation": {
+                "group": "07_inspect",
+                "order": 11
+            }
+        },
+        {
             "name": "🔀 Divergence Report: aa (prompt)",
             "type": "debugpy",
             "request": "launch",
@@ -1577,7 +1619,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 10
+                "order": 12
             }
         },
         {
@@ -1596,7 +1638,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 11
+                "order": 13
             }
         },
         {
@@ -1613,7 +1655,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 12
+                "order": 14
             }
         },
         {
@@ -1628,7 +1670,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 13
+                "order": 15
             }
         },
         {
@@ -1645,7 +1687,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 14
+                "order": 16
             }
         },
         {
@@ -1663,7 +1705,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 15
+                "order": 17
             }
         },
         {
@@ -1681,7 +1723,7 @@
             "justMyCode": false,
             "presentation": {
                 "group": "07_inspect",
-                "order": 16
+                "order": 18
             }
         },
         // ====================================================
@@ -5157,6 +5199,12 @@
             "type": "promptString",
             "description": "Scenario set both code stands run, as a file path",
             "default": "configs/scenario_sets/backtesting/margin_validation_test.json"
+        },
+        {
+            "id": "behaviourProfile",
+            "type": "promptString",
+            "description": "AutoTrader profile of the deployment, as a file path",
+            "default": "configs/autotrader_profiles/observation/trend_channel_reference_ethusd_dry_run.json"
         },
         {
             "id": "behaviourOldFramework",

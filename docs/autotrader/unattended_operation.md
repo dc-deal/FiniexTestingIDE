@@ -504,6 +504,8 @@ off. A dry run and a mock session still start fresh on an empty carry-over: they
 about the venue.
 
 ```
+0  behaviour_comparison_cli.py check   before anything stops, on the machine that holds the tick
+                                  archive: CHECKED SAME, or its cause read
 1  systemctl stop <unit>          SIGTERM → normal shutdown: carry-over and ledger row written, exit 0
 2  run_index_cli.py status        the stopped session completed — run with FINIEX_DATA_HOME set
 3  git checkout of the new tag beside the old tree (a clone or a worktree), its requirements
@@ -517,6 +519,13 @@ about the venue.
 5  systemctl start <unit>         the boot names the home and the carry-over it continued
 6  GET /api/v1/reports/runs       the new tag's commit, the same installation, the same deployment
 ```
+
+**Step 0 asks whether the new code still does what the old code did.** A tag says that code changed,
+not whether the bot's decisions did. `compare --profile <the bot's profile>` runs one fixed backtest on
+both code stands and keeps the result; `check` looks it up. A deploy nobody compared reads
+`NOT CHECKED`, never as the same. Nothing refuses the start for it: the bot's host holds neither the
+archive nor that record, so the step is the operator's. See
+[Comparing Two Code Stands Before a Deploy](../user_guides/behaviour_comparison_guide.md).
 
 **A shallow clone has to reach the commit it replaces.** The deployment history says how far the
 code moved from where the older session's commit stands in the commits the newer session recorded,

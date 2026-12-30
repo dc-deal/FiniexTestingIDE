@@ -19,7 +19,6 @@ A backtest records an order event only where an order moved, so a missing order-
 an answer — no order — and is never refused here.
 """
 
-import copy
 import sys
 from datetime import timedelta
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
@@ -54,6 +53,7 @@ from python.framework.types.run_origin_types import (
     repository_labels,
 )
 from python.framework.types.validation_types import Severity, ValidationDomain, ValidationFinding
+from python.framework.utils.broker_document_utils import trading_content
 from python.framework.utils.config_check_utils import without_meta_keys
 from python.framework.utils.git_info_utils import (
     commits_agree,
@@ -77,13 +77,6 @@ FRAMES_MISSING_CHECK = 'divergence_gate_frames_missing'
 
 # How many differing values of one configuration a refusal names before it only counts the rest
 _NAMED_CONFIG_PATHS = 10
-
-# What a frozen broker configuration records about its own making rather than about the venue:
-# when and by what it was fetched and exported, and the hashes derived from it. A comparison
-# never decides on them — two documents that differ only here were read from the same venue at
-# different times. A key not named here is compared, so a new stamp refuses until it is named.
-_BROKER_DOCUMENT_PROVENANCE_KEYS = frozenset({'_comment', '_config_meta', 'export_info'})
-_BROKER_SYMBOL_PROVENANCE_KEYS = frozenset({'_last_fetched'})
 
 # A source tree read at one commit: path → text, None where the repository does not hold it
 TreeReader = Callable[[str], Optional[Dict[str, str]]]
@@ -630,8 +623,10 @@ def _check_broker_config(sessions: Sequence[LiveSessionCapture], backtest: Backt
                 f'{session.broker_config_id}, the backtest traded with {traded.broker_config_id}, '
                 f'and the two cannot be compared by content: {cause}.', session.run_id))
             continue
-        paths = _differing_paths(_trading_content(session.broker_config_document, session.symbol),
-                                 _trading_content(traded.broker_config_document, traded.symbol),
+        paths = _differing_paths(trading_content(session.broker_config_document,
+                                                 _only(session.symbol)),
+                                 trading_content(traded.broker_config_document,
+                                                 _only(traded.symbol)),
                                  '')
         if paths:
             named = ', '.join(paths[:_NAMED_CONFIG_PATHS])
@@ -653,28 +648,17 @@ def _check_broker_config(sessions: Sequence[LiveSessionCapture], backtest: Backt
             f'with what every one of them traded with.'))
 
 
-def _trading_content(document: Mapping[str, Any], symbol: Optional[str]) -> Dict[str, Any]:
+def _only(symbol: Optional[str]) -> Optional[Set[str]]:
     """
-    What a frozen broker configuration trades with: the document without what it records about its
-    own making, and of its symbols only the one the session traded.
+    The one symbol a run traded, as the symbols a document is compared by.
 
     Args:
-        document: The frozen document
-        symbol: The symbol the session traded; None leaves every symbol in
+        symbol: The symbol; None where the run names none
 
     Returns:
-        A copy to compare, the fetch and export stamps left out
+        That symbol alone; None compares every symbol
     """
-    content = {key: copy.deepcopy(value) for key, value in document.items()
-               if key not in _BROKER_DOCUMENT_PROVENANCE_KEYS}
-    symbols = content.get('symbols')
-    if isinstance(symbols, dict):
-        content['symbols'] = {
-            name: ({key: value for key, value in entry.items()
-                    if key not in _BROKER_SYMBOL_PROVENANCE_KEYS}
-                   if isinstance(entry, dict) else entry)
-            for name, entry in symbols.items() if symbol is None or name == symbol}
-    return content
+    return None if symbol is None else {symbol}
 
 
 def _fetched_at(document: Optional[Mapping[str, Any]]) -> str:

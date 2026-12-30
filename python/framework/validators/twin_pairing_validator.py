@@ -115,8 +115,8 @@ def report_twin_pairing(pairing: TwinPairing, run_purpose: RunPurpose,
     return [finding] if finding is not None else []
 
 
-def compare_twin(tested_by: Optional[str],
-                 rendered_profile: Optional[Dict[str, Any]]) -> TwinPairing:
+def compare_twin(tested_by: Optional[str], rendered_profile: Optional[Dict[str, Any]],
+                 freeze: bool = True) -> TwinPairing:
     """
     Compare a session's strategy part with the strategy part of the scenario set its profile names.
 
@@ -126,6 +126,8 @@ def compare_twin(tested_by: Optional[str],
     Args:
         tested_by: The scenario set as the profile names it
         rendered_profile: What the session runs with; None where it could not be rendered
+        freeze: Whether the named set is frozen in the run-config store — False for a caller that
+            starts no session, so that looking writes nothing
 
     Returns:
         The comparison
@@ -148,7 +150,7 @@ def compare_twin(tested_by: Optional[str],
                                        'injected faults is no run a twin can stand beside',
                             session_strategy=session_strategy)
     try:
-        loaded = ScenarioConfigLoader().load_config(tested_by)
+        loaded = ScenarioConfigLoader().load_config(tested_by, freeze_base=freeze)
         execution_defaults = AppConfigManager().get_scenario_execution_defaults()
         market_config = MarketConfigManager()
         documents = [render_scenario(scenario, execution_defaults, market_config)
@@ -157,7 +159,7 @@ def compare_twin(tested_by: Optional[str],
         return _not_checked(tested_by, _unreadable_reason(tested_by, error),
                             reason_detail=_error_text(error), session_strategy=session_strategy)
     set_path = str(loaded.config_path)
-    frozen = freeze_named_set(loaded)
+    frozen = freeze_named_set(loaded, write=freeze)
     # The record names a rendered document only where the store holds it
     read = {'set_path': set_path, 'session_strategy': session_strategy,
             'set_config_id': frozen.config_id,

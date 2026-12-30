@@ -84,6 +84,8 @@ around that way:
   backtest → sweep → confirmation → stress test → rehearsal → dry run → real money ──► divergence
                          ▲   tested_by (rehearsal, dry run, real money)                   │
                          └──── a change: back to the step it touches ◄────────────────────┘
+
+  new code under a running bot, its settings unchanged:  behaviour comparison → check → deploy
 ```
 
 | Step | What it is | What it proves |
@@ -95,12 +97,19 @@ around that way:
 | Rehearsal | a mock AutoTrader session over recorded data | the live execution path runs it as the backtest did |
 | Dry run | an AutoTrader session on the real feed that places nothing | it behaves on data that arrives as it happens |
 | Real money | an AutoTrader session at the venue | what it earns — measured against its backtest afterwards |
+| Behaviour comparison | before a deploy of new code: the backtest `tested_by` names, run on the code that runs now and on the new code | whether the new code still makes the bot do the same |
 
 Every AutoTrader profile names the backtest that tested it — after a sweep, the confirmation — in
 `deployment.tested_by`, and each start holds its strategy against that backtest
 ([The backtest a deployment names](autotrader/autotrader_configuration.md#the-backtest-a-deployment-names--tested_by)).
 One CORE strategy ships the whole way, file by file
 ([The whole chain](user_guides/trend_channel_reference_guide.md#the-whole-chain--from-backtest-to-real-money)).
+**New code under a running bot is a change too, even where its settings stay.** The configuration
+looks the same, and a release may still compute a bar or a fill differently. Before the deploy, the
+behaviour comparison measures it, and `check` says whether anybody did; a deploy nobody compared reads
+as *not checked*, never as the same
+([Comparing Two Code Stands Before a Deploy](user_guides/behaviour_comparison_guide.md)).
+
 After a stretch with real money, a backtest of exactly that period measures how far the two parted
 ([Divergence Report](user_guides/divergence_report_guide.md)).
 

@@ -88,6 +88,7 @@ class StoreId(StrEnum):
     RUN_PATCHES = 'run_patches'
     RUN_LEDGER = 'run_ledger'
     FIXTURE_PRODUCTIONS = 'fixture_productions'
+    BEHAVIOUR_CHECKPOINTS = 'behaviour_checkpoints'
     CERTIFICATES = 'certificates'
     GOLDEN_SAMPLES = 'golden_samples'
     SESSION_STATE = 'session_state'
@@ -141,6 +142,7 @@ STORE_KINDS: Dict[StoreId, StoreKind] = {
     StoreId.RUN_PATCHES: StoreKind.RECORD,
     StoreId.RUN_LEDGER: StoreKind.RECORD,
     StoreId.FIXTURE_PRODUCTIONS: StoreKind.RECORD,
+    StoreId.BEHAVIOUR_CHECKPOINTS: StoreKind.RECORD,
     StoreId.CERTIFICATES: StoreKind.RECORD,
     StoreId.GOLDEN_SAMPLES: StoreKind.RECORD,
     StoreId.IMPORT_LOGS: StoreKind.RECORD,

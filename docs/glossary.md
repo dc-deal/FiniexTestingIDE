@@ -270,6 +270,13 @@ real money. See [Fixture Catalog](architecture/fixture_catalog.md).
 certificate, such as a stage of an *acceptance study*. Never produced again and never deleted. Not
 the certificate itself, which is a file beside the gate's test suite. See *run purpose*.
 
+**checkpoint** (of a behaviour comparison) — What a comparison of two code stands leaves behind for
+a deployment: its result, and what the new stand computed on which inputs, so a deploy nobody
+compared reads as not checked and the next comparison need not run that stand again. Kept by
+`compare --profile`, looked up by `check`. No run and no carry-over: a session continues from its
+cold-start state, never from a checkpoint. See
+[Comparing Two Code Stands Before a Deploy](user_guides/behaviour_comparison_guide.md).
+
 **client order id** (`client_order_id`) — Our key for an order, sent with it on the wire so the
 venue's answers and its list of open orders can be matched back to us — and to this session, whose
 run id it carries a piece of, beside a counter. Live only; a backtest sends none. Not the *order id*

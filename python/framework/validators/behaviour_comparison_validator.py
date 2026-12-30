@@ -127,11 +127,12 @@ def comparison_exit_code(comparison: BehaviourComparison) -> int:
 
     Returns:
         3 where its result is DIFFERENT or UNSTABLE; 0 where it otherwise ended as intended; 2
-        where it was refused or a stand failed
+        where it was refused, a stand failed, the data moved while the stands ran, or the checkpoint
+        of a deployment could not be written — the deploy then reads as not checked
     """
-    if comparison.verdict in (ComparisonVerdict.DIFFERENT, ComparisonVerdict.UNSTABLE):
+    if comparison.verdict is not None and comparison.verdict.speaks_against_the_deploy():
         return 3
-    return 0 if comparison.ending.is_intended() else 2
+    return 0 if comparison.ending.is_intended() and not comparison.checkpoint_failure else 2
 
 
 def _judge_record(record: RecordComparison,

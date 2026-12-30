@@ -11,9 +11,10 @@ event stream is put in scenario and `seq` order first, because its scenarios run
 """
 
 import csv
+import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence
+from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from python.framework.behaviour_comparison.compared_records import (
     COMPARED_RECORDS,
@@ -21,16 +22,23 @@ from python.framework.behaviour_comparison.compared_records import (
     SHAPE_FIELDS,
 )
 from python.framework.store.entry_members.run_entry_members import RUN_ENTRY_MEMBERS_BY_ID
+from python.framework.types.behaviour_checkpoint_types import RecordDigest, ScenarioFigures
 from python.framework.types.behaviour_comparison_types import (
     ComparedRecord,
     RecordComparison,
     RecordDifference,
 )
+from python.framework.types.store_member_types import RunEntryMemberId
+from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
 
 # The keys a stream's document is laid out under
 _HEADER = 'header'
 _RECORDS = 'records'
 _HEADER_KIND = 'header'
+
+# Raised when the way a run's records are digested changes in a way the declaration of the compared
+# records does not show, such as the order a stream is put in
+_DIGEST_VERSION = 1
 
 
 def compare_run_records(old_dir: Path, new_dir: Path,
@@ -71,11 +79,95 @@ def compare_record(record: ComparedRecord, old: Optional[Any],
                                 and not _records_of(new, record.records_key))
     if old is None or new is None:
         return comparison
-    ignored = frozenset(IGNORED_IN_EVERY_RECORD) | frozenset(record.ignored_fields)
-    _walk(old, new, '', '', ignored, comparison)
+    _walk(old, new, '', '', _ignored(record), comparison)
     comparison.old_only_fields = _distinct(comparison.old_only_fields)
     comparison.new_only_fields = _distinct(comparison.new_only_fields)
     return comparison
+
+
+def digest_run_records(run_dir: Path, records: Sequence[ComparedRecord] = COMPARED_RECORDS
+                       ) -> List[RecordDigest]:
+    """
+    Every compared kind of record of one run, as a digest of what a comparison would read of it.
+
+    Args:
+        run_dir: The run's directory
+        records: The kinds of record digested; every declared one when omitted
+
+    Returns:
+        One digest per kind of record, in declaration order
+    """
+    digests: List[RecordDigest] = []
+    for record in records:
+        document = _load(run_dir, record)
+        digests.append(RecordDigest(
+            member_id=record.member_id,
+            digest=None if document is None else hashlib.sha256(
+                _json(_without(document, _ignored(record))).encode('utf-8')).hexdigest(),
+            empty=record.records_key is not None
+            and not _records_of(document, record.records_key)))
+    return digests
+
+
+def digest_method() -> str:
+    """
+    How this version digests a run's records: which kinds, without which fields.
+
+    Returns:
+        Its fingerprint — digests of two methods say nothing about each other
+    """
+    return generate_config_fingerprint({
+        'version': _DIGEST_VERSION, 'ignored': sorted(IGNORED_IN_EVERY_RECORD),
+        'records': {record.member_id.value: [record.records_key, sorted(record.ignored_fields)]
+                    for record in COMPARED_RECORDS}})
+
+
+def compare_record_digests(old: Sequence[RecordDigest], new: Sequence[RecordDigest],
+                           records: Sequence[ComparedRecord] = COMPARED_RECORDS
+                           ) -> Tuple[List[RecordComparison], List[str]]:
+    """
+    Two runs held against each other by their digests, both made by one method.
+
+    Args:
+        old: The first run's digests
+        new: The second run's digests
+        records: The kinds of record they digest; every declared one when omitted
+
+    Returns:
+        (one comparison per kind of record the two agree on; the words of the kinds they do not —
+        what differs in them, a digest cannot say)
+    """
+    old_by_member = {digest.member_id: digest for digest in old}
+    new_by_member = {digest.member_id: digest for digest in new}
+    agreeing: List[RecordComparison] = []
+    differing: List[str] = []
+    for record in records:
+        first, second = old_by_member.get(record.member_id), new_by_member.get(record.member_id)
+        if first is None or second is None or first != second:
+            differing.append(record.words)
+            continue
+        present = first.digest is not None
+        agreeing.append(RecordComparison(record=record, present_in_old=present,
+                                         present_in_new=present, empty_in_both=first.empty))
+    return agreeing, differing
+
+
+def read_scenario_figures(run_dir: Path) -> List[ScenarioFigures]:
+    """
+    What each scenario of a run came to, as its portfolio record states it.
+
+    Args:
+        run_dir: The run's directory
+
+    Returns:
+        One entry per scenario; empty where the run wrote no such record
+    """
+    path = run_dir / RUN_ENTRY_MEMBERS_BY_ID[RunEntryMemberId.PORTFOLIO].path_pattern
+    if not path.is_file():
+        return []
+    return [ScenarioFigures(scenario_name=unit['name'], currency=unit['currency'],
+                            total_trades=unit['total_trades'], net_profit=unit['net_profit'])
+            for unit in _load_file(path)['units']]
 
 
 def disagreeing_paths(comparisons: Sequence[RecordComparison]) -> Dict[str, List[str]]:
@@ -144,7 +236,8 @@ def _walk(old: Any, new: Any, path: str, folded: str, ignored: FrozenSet[str],
                 continue
             _walk(old[position], new[position], item_path, item_folded, ignored, comparison)
         return
-    if type(old) is not type(new) or old != new:
+    # NaN equals nothing, itself included; written by both runs, it is the same value
+    if type(old) is not type(new) or (old != new and not (old != old and new != new)):
         comparison.differences.append(_difference(path, folded, old, new))
 
 
@@ -260,6 +353,37 @@ def _glob_of(pattern: str) -> str:
         elif not inside:
             parts.append(character)
     return ''.join(parts)
+
+
+def _ignored(record: ComparedRecord) -> FrozenSet[str]:
+    """
+    The fields of a kind of record no comparison reads.
+
+    Args:
+        record: The kind of record
+
+    Returns:
+        Their names
+    """
+    return frozenset(IGNORED_IN_EVERY_RECORD) | frozenset(record.ignored_fields)
+
+
+def _without(value: Any, ignored: FrozenSet[str]) -> Any:
+    """
+    A value without the ignored fields, at any depth.
+
+    Args:
+        value: The value
+        ignored: The fields' names
+
+    Returns:
+        A copy without them
+    """
+    if isinstance(value, dict):
+        return {key: _without(item, ignored) for key, item in value.items() if key not in ignored}
+    if isinstance(value, list):
+        return [_without(item, ignored) for item in value]
+    return value
 
 
 def _join(path: str, key: Any) -> str:

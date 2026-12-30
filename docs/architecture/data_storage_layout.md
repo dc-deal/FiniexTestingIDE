@@ -46,6 +46,7 @@ and a written one cannot drift apart (#621). The tables, the shapes and how a fi
 | 1e | `logs/imports/` | RECORD | import id — the UTC start plus a random half, e.g. `20261010_090011_a3f9c2d1` | none — opened by the id its file is named after | A · document |
 | 1f | `runs/simulation/sweeps/` — the parameter sweeps; their combinations are runs of row 1 | RECORD | `sweep_id` | none — its figures are the ledger's rows, `ranked.csv` an export of them | A · document |
 | 1g | `runs/divergence/` — comparisons of a live deployment with backtests of its windows; the backtests are runs of row 1 | RECORD | `report_id` | none — opened by its id | A · document |
+| 1h | `runs/behaviour_checkpoints.jsonl` — two code stands compared before a deploy | RECORD | `bot_id` + `symbol` + both stands' commits — one line per comparison | none — one file, read whole | B · set |
 | 2 | `runs/ledger/` | RECORD | `(run_id, unit, period_no, currency)` — columns, never a path | `run_ledger_index.parquet` | B · set |
 | 3 | `tests/*/reports/` | RECORD | family + version + date | `certificates_index.parquet` | A · document |
 | 3b | `tests/fixtures/golden_samples/` — the frozen aggregates of fixture productions (#557) | RECORD | `entry_id` — one folder per fixture-catalog entry | none — opened by its entry id | A · document |
@@ -91,6 +92,18 @@ report, as `report.json` and as the `report.txt` the command printed. Its backte
 window backtested on the sessions' release and on the current tree — keeps its two scenario sets
 per window and its report (`aa_report.json`, `aa_report.txt`) the same way. It keeps no index; a
 comparison is opened by its id.
+
+### A checkpoint keeps what a comparison found
+
+A behaviour comparison made for a deployment (#641) leaves one line in
+`runs/behaviour_checkpoints.jsonl`: the bot, both code stands, the result, a digest of what the new
+stand computed and one of each input it read. It is read whole, a line per deploy, and answers two
+questions: was this deploy checked, and may the next comparison start from here.
+
+It is no entry of `runs/divergence/`: that store is opened by a report id, and a checkpoint is looked
+for by bot and code stand. And it lives by another rule than its neighbours in the run tree: the runs
+it was made from are gone when it is written, so nothing derives it again. Whoever clears the run tree
+loses the evidence that a deploy was checked, and every deploy reads as *not checked* again.
 
 **Ticks and bars are two stores, and bars are DERIVED.** Ticks are IMPORTED from the collector's
 JSON; bars are GENERATED from those ticks, by a render that writes each symbol's files anew from

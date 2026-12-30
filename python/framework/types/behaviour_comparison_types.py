@@ -5,6 +5,7 @@ each — run on the same fixed backtest, step by step, and what each step found.
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 from python.framework.types.store_member_types import RunEntryMemberId
@@ -56,6 +57,7 @@ class ComparisonEnding(StrEnum):
     """
     NO_EXECUTABLE_CHANGE = 'no_executable_change'
     COMPARED = 'compared'
+    INPUTS_MOVED = 'inputs_moved'
     REFUSED = 'refused'
     STAND_FAILED = 'stand_failed'
 
@@ -65,7 +67,8 @@ class ComparisonEnding(StrEnum):
 
         Returns:
             True for nothing to run and for two runs compared to their result, whatever the
-            result says; False for a refusal and a failed stand
+            result says; False for a refusal, a failed stand and data that moved while the
+            stands ran
         """
         return self in (ComparisonEnding.NO_EXECUTABLE_CHANGE, ComparisonEnding.COMPARED)
 
@@ -102,6 +105,15 @@ class ComparisonVerdict(StrEnum):
             over IDENTICAL; UNSEEN never does
         """
         return _VERDICT_RANK[self] > _VERDICT_RANK[other]
+
+    def speaks_against_the_deploy(self) -> bool:
+        """
+        Whether this result has to be read before the code is deployed.
+
+        Returns:
+            True for a value that differs and for code that does not reproduce itself
+        """
+        return self in (ComparisonVerdict.DIFFERENT, ComparisonVerdict.UNSTABLE)
 
     def summary(self) -> str:
         """
@@ -292,6 +304,71 @@ class ComparisonStandRun:
     failed_because: str = ''
 
 
+@dataclass(frozen=True)
+class CheckpointPair:
+    """
+    What a checkpoint is kept for: a deployment and the backtest that tested the same strategy.
+
+    Args:
+        bot_id: The bot the profile declares
+        symbol: The symbol it trades
+        profile: The profile's file name
+        scenario_set: The path of the scenario set its `deployment.tested_by` names
+        set_config_id: The content id of that set's file as it stands now
+        strategy_part: The strategy part of the composite key both share
+        definition_fingerprint: The composite definition the strategy part was made under
+        composite_key_version: The version of the projection that made it
+    """
+    bot_id: str
+    symbol: str
+    profile: str
+    scenario_set: Path
+    set_config_id: str
+    strategy_part: str
+    definition_fingerprint: str
+    composite_key_version: int
+
+
+@dataclass
+class CheckpointUse:
+    """
+    What a comparison did with the checkpoint that measured its old stand.
+
+    Args:
+        checkpoint_id: The checkpoint
+        moved_inputs: The inputs that moved since it was kept, which is why the old stand was built
+            again; empty where all agree
+        other_method: Whether its digests were made another way, which is a reason of its own
+        differing_records: The kinds of record whose digest differs from the new stand's, which is
+            why the old stand was built again; empty where it was not
+        not_reproduced: The kinds of record the old stand, built again on the same inputs, computed
+            differently than when the checkpoint was kept
+    """
+    checkpoint_id: str
+    moved_inputs: List[str] = field(default_factory=list)
+    other_method: bool = False
+    differing_records: List[str] = field(default_factory=list)
+    not_reproduced: List[str] = field(default_factory=list)
+
+    def stands_in(self) -> bool:
+        """
+        Whether the checkpoint stood in for the old stand, which was then not built.
+
+        Returns:
+            True where its inputs agreed and every digest was the new stand's
+        """
+        return self.may_stand_in() and not self.differing_records
+
+    def may_stand_in(self) -> bool:
+        """
+        Whether the new stand's run can be held against it at all.
+
+        Returns:
+            True where it was digested the same way and read the same inputs
+        """
+        return not self.moved_inputs and not self.other_method
+
+
 @dataclass
 class BehaviourComparison:
     """
@@ -315,6 +392,12 @@ class BehaviourComparison:
         ending: How it ended
         ended_because: Why, in a sentence
         cleaned_up: Whether its scratch folder is gone
+        pair: The deployment it was made for; None for a comparison of code alone, which keeps no
+            checkpoint
+        checkpoint_use: What it did with the checkpoint that measured its old stand; None where
+            there was none
+        checkpoint_kept: Whether it left a checkpoint
+        checkpoint_failure: Why one that was due could not be written; '' otherwise
     """
     comparison_id: str
     scenario_set: str
@@ -332,3 +415,19 @@ class BehaviourComparison:
     ending: ComparisonEnding = ComparisonEnding.REFUSED
     ended_because: str = ''
     cleaned_up: bool = False
+    pair: Optional[CheckpointPair] = None
+    checkpoint_use: Optional[CheckpointUse] = None
+    checkpoint_kept: bool = False
+    checkpoint_failure: str = ''
+
+    def run_of(self, stand: ComparisonStand) -> Optional[ComparisonStandRun]:
+        """
+        One stand's run.
+
+        Args:
+            stand: The stand
+
+        Returns:
+            Its run; None where it was not built
+        """
+        return next((run for run in self.runs if run.stand is stand), None)

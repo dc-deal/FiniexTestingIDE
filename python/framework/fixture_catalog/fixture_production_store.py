@@ -15,11 +15,9 @@ the record as what happened.
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-from pydantic import ValidationError
-
 from python.configuration.app_config_manager import AppConfigManager
 from python.framework.types.fixture_catalog_types import FixtureProduction
-from python.framework.utils.file_utils import create_directory
+from python.framework.utils.record_line_utils import append_record_line, read_record_lines
 
 PRODUCTION_RECORD_FILE = 'fixture_productions.jsonl'
 
@@ -54,9 +52,7 @@ class FixtureProductionStore:
         Args:
             production: What the production made and whether it carried every property
         """
-        create_directory(self._path.parent, holds='the fixture production record')
-        with self._path.open('a', encoding='utf-8') as stream:
-            stream.write(production.model_dump_json() + '\n')
+        append_record_line(self._path, production, holds='the fixture production record')
 
     def read(self) -> List[FixtureProduction]:
         """
@@ -68,17 +64,8 @@ class FixtureProductionStore:
         Returns:
             The productions
         """
-        if not self._path.exists():
-            return []
-        productions = []
-        for line in self._path.read_text(encoding='utf-8').splitlines():
-            if not line.strip():
-                continue
-            try:
-                productions.append(FixtureProduction.model_validate_json(line))
-            except ValidationError:
-                continue
-        return productions
+        return [production for production in read_record_lines(self._path, FixtureProduction)
+                if production is not None]
 
     def current(self) -> Dict[str, FixtureProduction]:
         """
