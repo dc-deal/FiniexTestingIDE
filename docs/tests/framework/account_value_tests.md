@@ -40,6 +40,21 @@ An unvalued holding is not a drawdown.
 | `test_no_price_means_no_number` | `None` before a price exists — a substituted value would be a drawdown reading invented out of nothing, the same discipline as a missing clock raising rather than falling back to wall time |
 | `test_with_a_price_it_is_the_spot_equity` | with a price it is exactly `get_spot_equity`, not a second definition |
 
+### `TestAScreenReadsItWithoutMovingTheRun`
+
+A screen reads the account whenever its throttle lets it, so its read must leave no trace (#579).
+
+| Test | Description |
+|---|---|
+| `test_it_is_the_account_value` | `read_account_value` equals `get_account_value` on a loss and a gain, at margin and at spot |
+| `test_it_writes_nothing` | the position, its excursion and the pending mark are what they were |
+| `test_an_open_position_without_a_price_has_no_value` | `None`, never the balance alone |
+
+### `TestTheProgressScreensStartingValue`
+
+What a backtest's progress line measures the change against (#579): at spot the starting holdings
+valued at the scenario's first price, coin included, at margin the starting balance.
+
 ### `TestTheDrawdownSeriesAndTheBreakerShareIt`
 
 One definition, two consumers — the whole reason the method is public. While they were separate,

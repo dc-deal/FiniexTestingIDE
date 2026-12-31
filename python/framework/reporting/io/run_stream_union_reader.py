@@ -24,11 +24,18 @@ from that. Once the days were read, a stream's two ends cost a listing of its da
 of its file; its overview costs the same plus one read of the running file, whose records it counts
 by their line ends — at most one trading day of them.
 
-A page (#580) reads a window up to a limit and stops at the day that fills it, because a stream's
-records come in the order of their time: its writer stamps them from a clock that only moves
-forward. Each record is numbered by its position in the whole stream — the sealed days' footer
-counts before it, then its place — so a number never changes when its day is sealed. A record
-without its time cannot be placed on a page, and makes the stream unreadable by pages.
+A page (#580) reads a window up to a limit. Where the stream's records come in the order of their
+time — its writer stamps them from a clock that only moves forward — the read stops at the day that
+fills the page, and in the stream's own file it finds the window by bisection and parses only the
+lines it probes and serves: a backtest's stream is one file, however long the backtest. Where they
+do not — a bar of 30 minutes is recorded after the bars of 5 minutes inside it and carries the
+earlier opening instant — every record in the window is read and put in order first: cut as
+written, a page would end before a record that belongs on it, and no later page would hold it
+either. The stream's declaration says which of the two it is (`EntryMember.time_ordered`).
+
+Each record is numbered by its position in the whole stream — the sealed days' footer counts
+before it, then its place — so a number never changes when its day is sealed. A record without its
+time cannot be placed on a page, and makes the stream unreadable by pages where it is read.
 """
 
 import bisect
@@ -50,10 +57,15 @@ from python.framework.reporting.io.run_stream_day_record import (
     read_day_record_times,
     record_time_of,
 )
+from python.framework.reporting.io.run_stream_hot_file import (
+    RunStreamHotFile,
+    record_without_time,
+)
 from python.framework.reporting.io.run_stream_reader import (
     read_stream_ends,
     read_stream_lines,
     stream_ends_of_bytes,
+    stream_lines_of_bytes,
 )
 from python.framework.types.run_stream_types import (
     DayRecordSummary,
@@ -124,18 +136,20 @@ def read_stream_page(
     time_fields: Tuple[str, ...],
     window: StreamTimeWindow,
     limit: int,
+    time_ordered: bool,
 ) -> Optional[RunStreamPage]:
     """
     One page of a stream within a time window: its records oldest first, at most `limit` of them
     unless one millisecond holds more, each numbered by its position in the whole stream (#580).
 
-    The read stops at the day that fills the page; the days after it are only counted, a whole day
-    inside the window from its footer. The page never ends inside a millisecond: the part of a
-    millisecond the limit would cut moves to the next page, which starts there — a client that
-    keeps time in milliseconds asks for it again without repeating or skipping a record. A
+    In a stream written in the order of its time the read stops at the day that fills the page; the
+    days after it are only counted, a whole day inside the window from its footer. Any other stream
+    is read whole within the window and put in order. The page never ends inside a millisecond: the
+    part of a millisecond the limit would cut moves to the next page, which starts there — a client
+    that keeps time in milliseconds asks for it again without repeating or skipping a record. A
     millisecond holding more records than the limit is served whole, so the page holds more than
     the limit. A record that carries no time cannot be placed on a page and makes the stream
-    unreadable: a stream read by pages is ordered by the one time each of its records carries.
+    unreadable where it is read: a page is ordered by the one time each of its records carries.
 
     Args:
         hot_path: The stream's file, whether or not it is there
@@ -144,11 +158,13 @@ def read_stream_page(
         window: The stretch to read
         limit: The most records the page holds, at least one — exceeded only by a millisecond
             that holds more
+        time_ordered: Whether the stream is written in the order of its records' time
 
     Returns:
         The page, or None when the run holds no such stream
     """
-    hot = read_stream_lines(hot_path) if hot_path is not None and hot_path.is_file() else None
+    hot = (RunStreamHotFile(hot_path, time_fields) if hot_path is not None and hot_path.is_file()
+           else None)
     days = _sealed_days(list_days())
     if hot is None and not days:
         return None
@@ -162,34 +178,34 @@ def read_stream_page(
     for day in days:
         summary = day.summary
         truncated_tail = truncated_tail or summary.cut_last_line
-        newest = summary.last_time if summary.last_time is not None else newest
+        newest = _later(newest, summary.last_time)
         if window.overlaps(summary.first_time, summary.last_time):
             if closed:
                 matched += _day_count_within(day.path, summary, window)
             else:
                 rows = read_day_record_rows(day.path, window)
                 if any(moment is None for _, moment, _ in rows):
-                    raise _record_without_time(day.path)
+                    raise record_without_time(day.path)
                 matched += len(rows)
                 collected.extend((offset + position + 1, moment, record, False)
                                  for position, moment, record in rows)
-                closed = _page_is_closed(collected, limit)
+                closed = time_ordered and _page_is_closed(collected, limit)
         offset += summary.record_count
     header = _newest_day_header(days)
     if hot is not None and not _is_sealed(hot.header, days):
         header = hot.header if hot.header is not None else header
         truncated_tail = truncated_tail or hot.truncated_tail
-        times = [record_time_of(line.record, time_fields) for line in hot.lines]
-        if any(moment is None for moment in times):
-            raise _record_without_time(hot_path)
-        newest = times[-1] if times else newest
-        last_position = len(hot.lines) - 1
-        for position in _kept_positions(times, window):
-            matched += 1
-            if not closed:
-                unterminated = hot.last_unterminated and position == last_position
-                collected.append((offset + position + 1, times[position],
-                                  hot.lines[position].record, unterminated))
+        kept = hot.positions_within(window, time_ordered)
+        newest = _later(newest, hot.newest_time(time_ordered))
+        matched += len(kept)
+        for position in kept:
+            if closed:
+                break
+            collected.append((offset + position + 1, hot.time_of(position),
+                              hot.record_of(position), hot.is_unterminated(position)))
+            closed = time_ordered and _page_is_closed(collected, limit)
+    if not time_ordered:
+        collected.sort(key=lambda row: row[1])
     served, next_time = _page_cut(collected, limit)
     page = collected[:served]
     truncated = served < matched
@@ -226,17 +242,21 @@ def read_stream_union_ends(
 def read_stream_union_overview(
     hot_path: Optional[Path],
     list_days: Callable[[], List[Path]],
-    time_fields: Tuple[str, ...] = (),
+    time_fields: Tuple[str, ...],
+    time_ordered: bool,
 ) -> Optional[RunStreamOverview]:
     """
     A stream's two ends and its trading days from one read of its file (#580): the days a sealed
     day's footer describes, the running file counted by its line ends, and the stream's header,
-    first and latest record across both — no record between them is read.
+    first and latest record across both — no record between them is read, save in the running file
+    of a stream not written in the order of its time, whose first and latest instant can lie on any
+    line.
 
     Args:
         hot_path: The stream's file, whether or not it is there
         list_days: Lists the stream's sealed days, oldest first — called after the file was read
         time_fields: The fields a record takes its time from, the first one it carries
+        time_ordered: Whether the stream is written in the order of its records' time
 
     Returns:
         The overview, or None when the run holds no such stream
@@ -244,12 +264,23 @@ def read_stream_union_overview(
     hot_ends: Optional[RunStreamEnds] = None
     hot_count = 0
     hot_size = 0
+    hot_first: Optional[datetime] = None
+    hot_last: Optional[datetime] = None
     if hot_path is not None and hot_path.is_file():
         # One read: a seal between two reads would describe two different files
         data = hot_path.read_bytes()
         hot_size = len(data)
         hot_ends = stream_ends_of_bytes(data, hot_path)
         hot_count = _record_count(data, hot_ends)
+        if time_ordered:
+            hot_first = record_time_of(hot_ends.first, time_fields) if hot_ends.first else None
+            hot_last = record_time_of(hot_ends.last, time_fields) if hot_ends.last else None
+        else:
+            times = [moment for moment in (
+                record_time_of(line.record, time_fields)
+                for line in stream_lines_of_bytes(data, hot_path).lines) if moment is not None]
+            hot_first = min(times, default=None)
+            hot_last = max(times, default=None)
     days = _sealed_days(list_days())
     if hot_ends is None and not days:
         return None
@@ -263,9 +294,7 @@ def read_stream_union_overview(
     if hot_ends is not None and not _is_sealed(hot_ends.header, days):
         rows.append(StreamDayIndexRow(
             trading_day=hot_file_trading_day(hot_ends.header), source=StreamDaySource.HOT,
-            record_count=hot_count,
-            first_time=record_time_of(hot_ends.first, time_fields) if hot_ends.first else None,
-            last_time=record_time_of(hot_ends.last, time_fields) if hot_ends.last else None,
+            record_count=hot_count, first_time=hot_first, last_time=hot_last,
             size_bytes=hot_size))
     return RunStreamOverview(ends=_union_ends(hot_ends, days), days=rows)
 
@@ -368,12 +397,15 @@ def _day_end_record(day: SealedStreamDay, first: bool) -> Optional[Dict[str, Any
     text = first_text if first else last_text
     if text is None:
         return None
+    damaged = f"its {'first' if first else 'last'} record is damaged"
     try:
         record = json.loads(text)
     except json.JSONDecodeError as e:
-        raise ReportArtifactUnreadableError(day.path.name, str(day.path), str(e)) from e
+        raise ReportArtifactUnreadableError(day.path.name, str(day.path), str(e),
+                                            served_cause=damaged) from e
     if not isinstance(record, dict):
-        raise ReportArtifactUnreadableError(day.path.name, str(day.path), 'not a JSON object')
+        raise ReportArtifactUnreadableError(day.path.name, str(day.path), 'not a JSON object',
+                                            served_cause=damaged)
     return record
 
 
@@ -475,22 +507,24 @@ def _day_count_within(day_path: Path, summary: DayRecordSummary,
         return summary.record_count
     times = read_day_record_times(day_path)
     if any(moment is None for moment in times):
-        raise _record_without_time(day_path)
+        raise record_without_time(day_path)
     return sum(1 for moment in times if window.holds(moment))
 
 
-def _record_without_time(path: Path) -> ReportArtifactUnreadableError:
+def _later(one: Optional[datetime], other: Optional[datetime]) -> Optional[datetime]:
     """
-    The error for a stream read by pages whose record carries no time to place it by.
+    The later of two instants, where either may be missing.
 
     Args:
-        path: The file the record lies in — a day record or the stream's own file
+        one: An instant, or None
+        other: An instant, or None
 
     Returns:
-        The error, to raise
+        The later one, or None when both are missing
     """
-    return ReportArtifactUnreadableError(
-        path.name, str(path), 'a record carries no time, so it cannot be placed on a page')
+    if one is None or other is None:
+        return one if other is None else other
+    return max(one, other)
 
 
 def _page_cut(rows: List[Tuple[int, Optional[datetime], Dict[str, Any], bool]],
@@ -532,7 +566,10 @@ def _page_is_closed(rows: List[Tuple[int, Optional[datetime], Dict[str, Any], bo
     Returns:
         True when the page leaves some of them out
     """
-    return len(rows) > limit and _page_cut(rows, limit)[0] < len(rows)
+    # Past the limit, the page ends before the last record read as soon as that one lies in a later
+    # millisecond than the first: only a single millisecond holding them all is served whole
+    return len(rows) > limit and (
+        floor_to_millisecond(rows[-1][1]) > floor_to_millisecond(rows[0][1]))
 
 
 def _millisecond_buckets(rows: List[Tuple[int, Optional[datetime], Dict[str, Any], bool]]

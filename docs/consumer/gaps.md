@@ -12,12 +12,12 @@ number.
 
 ```
 GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps
-GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps?origin_class=production&since=2026-01-01
+GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps?data_origin_class=production&since=2026-01-01
 ```
 
 | Parameter | Narrows `gaps` to |
 |---|---|
-| `origin_class` | the gaps in data of that origin class — see [whose silence it is](#whose-silence-it-is) |
+| `data_origin_class` | the gaps in data of that origin class — see [whose silence it is](#whose-silence-it-is) |
 | `since` | the gaps that start at or after this instant, ISO-8601; a value without an offset is read as UTC, and anything else — a bare year, a Unix time — is refused with `400 invalid_timestamp` |
 
 Both are optional, and without them every gap is served. They narrow `gaps` only: `gap_counts` and
@@ -42,7 +42,7 @@ it. An answer per timeframe would be the same answer, repeated.
 ```json
 {"start": "2026-02-13T21:59:47+00:00", "end": "2026-02-16T22:03:11+00:00",
  "seconds": 259404.0, "category": "weekend", "reason": "…",
- "origin_class": "production", "origin_class_after": "production"}
+ "data_origin_class": "production", "data_origin_class_after": "production"}
 ```
 
 | Field | Meaning |
@@ -51,8 +51,8 @@ it. An answer per timeframe would be the same answer, repeated.
 | `seconds` | how long it lasted |
 | `category` | what kind of interruption it was |
 | `reason` | the same judgement as a sentence, for a person to read |
-| `origin_class` | whose data the gap lies in — the origin class of the tick file it lies in or follows; null where no tick file could be found for it |
-| `origin_class_after` | the origin class of the tick file after the gap — different from `origin_class` only at a seam |
+| `data_origin_class` | whose data the gap lies in — the origin class of the tick file it lies in or follows; null where no tick file could be found for it |
+| `data_origin_class_after` | the origin class of the tick file after the gap — different from `data_origin_class` only at a seam |
 
 `keys.gaps` is `["start"]`: a gap is identified by **when it opened**. Two gaps of one symbol cannot
 open at the same instant, and the category is a classification of the same interruption rather than
@@ -61,11 +61,11 @@ a second one. See [row keys](/api/v1/docs/row-keys).
 `reason` is written for whoever reads the answer, not to be parsed — branch on `category`. It
 begins with a status icon, names the classification with the measured duration, and ends with the
 bar timeframe the gap was detected at, in brackets. It gives no advice: whether a gap calls for
-checking the collector depends on whose data it lies in, which `origin_class` says.
+checking the collector depends on whose data it lies in, which `data_origin_class` says.
 
 ## Whose silence it is
 
-| `origin_class` | The data was recorded by | A gap in it is |
+| `data_origin_class` | The data was recorded by | A gap in it is |
 |---|---|---|
 | `production` | a collector of ours in production | an interruption of our collection — worth looking into when it is long |
 | `development` | a collector of ours in development | the same, on a development instance |
@@ -73,29 +73,29 @@ checking the collector depends on whose data it lies in, which `origin_class` sa
 | `external` | nobody of ours — a venue's published history | a stretch in which nobody traded at the venue; there is nothing to re-collect |
 
 `null` means no tick file could be found for the gap — at the very edge of the archive, typically.
-Where `origin_class` and `origin_class_after` differ, the gap is the **seam** between two origins,
-such as the end of a venue's history and our first collected tick.
+Where `data_origin_class` and `data_origin_class_after` differ, the gap is the **seam** between two
+data origins, such as the end of a venue's history and our first collected tick.
 
 A venue's history from the years when the market was thin holds a great many such silences: one
 symbol's archive can carry a hundred thousand gaps in `external` data against a few hundred in our
 own. `gaps_by_year` keeps the two apart.
 
-## Per year and origin — `gaps_by_year`
+## Per year and data origin — `gaps_by_year`
 
 ```json
 {"gaps_by_year": [
-   {"year": 2025, "origin_class": "external", "short": 66, "moderate": 5, "large": 1,
+   {"year": 2025, "data_origin_class": "external", "short": 66, "moderate": 5, "large": 1,
     "hours_without_data": 21.9},
-   {"year": 2026, "origin_class": "production", "short": 365, "moderate": 3, "large": 2,
+   {"year": 2026, "data_origin_class": "production", "short": 365, "moderate": 3, "large": 2,
     "hours_without_data": 46.7}],
- "keys": {"gaps": ["start"], "gaps_by_year": ["year", "origin_class"]}}
+ "keys": {"gaps": ["start"], "gaps_by_year": ["year", "data_origin_class"]}}
 ```
 
 The gaps that mean missing data — `short`, `moderate`, `large` — counted per year and origin class,
 with the hours they span; weekend and holiday closures are not counted, they are a market's expected
 silence. A gap belongs to the year it **started** in. `keys.gaps_by_year` is `["year",
-"origin_class"]`: a year holds one row per origin, and keying on the year alone folds them together.
-Always over the whole archive, whatever the filters.
+"data_origin_class"]`: a year holds one row per data origin, and keying on the year alone folds
+them together. Always over the whole archive, whatever the filters.
 
 ## The categories
 
@@ -157,7 +157,7 @@ therefore up to one bar period longer than the silence itself. Where a gap was s
 boundary, that boundary is the split point instead.
 
 The gaps are served from a cache that is rebuilt when the underlying bars or its own
-configuration change. Whose data each gap lies in — `origin_class`, `origin_class_after` and
+configuration change. Whose data each gap lies in — `data_origin_class`, `data_origin_class_after` and
 `gaps_by_year` — is read from the archive's file index on every request, so it follows a new
 import without waiting for the cache, and a request costs that read. A symbol the cache has not
 analysed yet answers `404 coverage_report_unavailable` — that is "not computed", not "no gaps".

@@ -35,7 +35,7 @@ These configs follow the merge pattern. Each has a base in `configs/` and an opt
 
 ### Merge rules
 
-Implemented in [`python/framework/utils/config_merge_utils.py`](../python/framework/utils/config_merge_utils.py) by `deep_merge()`.
+Implemented in [`python/configuration/cascade/config_merge_walk.py`](../python/configuration/cascade/config_merge_walk.py) by `deep_merge()`.
 
 **1. Dicts are merged recursively.**
 Override only the keys you want to change — the rest stays at the base value.
@@ -68,10 +68,10 @@ A list in the override completely replaces the list in the base. There is no ele
 → When overriding a list, include all base entries you want to keep.
 
 **3. Atomic keys are replaced wholesale even if they are dicts.**
-Used for keys whose contents must not be cherry-picked (e.g. `balances` in `trade_simulator_config` — a scenario that sets `{"JPY": 50000}` must not inherit `{"EUR": 10000}`). Declared per-call via the `atomic_keys` parameter of `deep_merge`.
+Used for keys whose contents must not be cherry-picked (e.g. `balances` in `trade_simulator_config` — a scenario that sets `{"JPY": 50000}` must not inherit `{"EUR": 10000}`). The configuration's table of merge rules names it `ATOMIC`.
 
 **4. Lists-of-dicts can be merged by identifier (opt-in).**
-A loader can declare `list_merge_keys={'fieldname': 'identifier_key'}`. Entries in that list are then matched by the identifier value, deep-merged per entry, and base-only entries are preserved.
+The table gives such a list the rule `MergeByKey('identifier_key')`. Its entries are then matched by the identifier value, deep-merged per entry, and base-only entries are preserved.
 
 Currently used for the `brokers` list in `market_config.json` — matched by `broker_type`. This is why a minimal `user_configs/market_config.json` works:
 
@@ -88,6 +88,10 @@ Currently used for the `brokers` list in `market_config.json` — matched by `br
 
 The `mt5` broker from the base config is preserved, only `kraken_spot.dry_run` is updated. An override entry without the identifier raises `ValueError` with a clear message.
 
+`app_config.json` and `market_config.json` declare the rule of every free mapping and every list; the
+tables stand in [config_cascade_guide.md](config_cascade_guide.md#how-each-key-is-merged). The other
+files above merge by the first two rules alone.
+
 ### Test isolation
 
 Test runs set the env var `FINIEX_CONFIG_ISOLATION=1` (handled in [`tests/conftest.py`](../tests/conftest.py)). With this active, all loaders skip the `user_configs/` step — the personal workspace must never bleed into the deterministic test suite.
@@ -102,7 +106,37 @@ These resources are not merged in content. The loader checks whether the user fi
 |---|---|---|---|
 | Credentials | `configs/credentials/<file>.json` | `user_configs/credentials/<file>.json` | User file wins if present (per-filename check) |
 | AutoTrader profiles | `configs/autotrader_profiles/.../*.json` | `user_configs/autotrader_profiles/.../*.json` | Each profile is standalone — no merging across folders |
-| Scenario sets | `configs/scenario_sets/*.json` | `user_configs/scenario_sets/*.json` | Each set is standalone — discovered by filename |
+| Scenario sets | `configs/scenario_sets/*.json` | `user_configs/scenario_sets/*.json` | Each set is standalone — see *Naming a configuration* below |
+
+### Naming a configuration
+
+A scenario set, a sweep spec, the base a variant names and the backtest a profile names
+(`tested_by`) are all given the same way. The full name is the file's path as the project writes
+it, below the data home or the project root. A file name, or the last folders with it, is enough
+where only one file fits:
+
+```bash
+python python/cli/strategy_runner_cli.py run user_algos/my_algo/my_set.json   # the full name
+python python/cli/strategy_runner_cli.py run my_algo/my_set.json              # its last folder and file name
+python python/cli/strategy_runner_cli.py run my_set.json                      # the file name alone
+```
+
+Where several files fit, nothing runs and the error lists them:
+
+```
+'my_set.json' is the name of 2 configuration files: configs/scenario_sets/my_set.json,
+user_algos/my_algo/my_set.json. Name the one you mean by its path.
+```
+
+So a copy of a shipped scenario set under `user_configs/` or an algo directory does not replace the
+shipped one: with both there, the file name alone no longer says which one is meant. Give the copy
+a name of its own, or name it by its path.
+
+An AutoTrader profile is always given by its path.
+
+The full name is also what a run records (`configuration_name` in its header) and what the
+[config directory](consumer/directory.md) lists a file under, so a run of the copy is never counted as
+a run of the shipped file.
 
 Don't mix this with System A. A partial credentials file under `user_configs/credentials/` would not merge against the base file — it would simply be the new full credentials file.
 
@@ -116,9 +150,9 @@ For System A:
 2. Add a loader class under [`python/configuration/`](../python/configuration/) following the
    existing pattern (see
    [`market_config_loader.py`](../python/configuration/market_config_loader.py) as the most
-   feature-complete example — it uses `list_merge_keys`).
-3. Add a Pydantic model under [`python/framework/types/config_types/`](../python/framework/types/config_types/) for schema + defaults. Validate the merged dict with `validate_merged_config()` from `config_merge_utils.py`.
-4. If the config has a list-of-dicts that should merge element-wise (e.g. `brokers`), declare its identifier in `list_merge_keys` when calling `deep_merge`.
+   feature-complete example — it merges a list by key).
+3. Add a Pydantic model under [`python/framework/types/config_types/`](../python/framework/types/config_types/) for schema + defaults. Validate the merged dict with `validate_merged_config()` from `config_check_utils.py`.
+4. If the config has a list-of-dicts that should merge element-wise (e.g. `brokers`), or a dict that must be replaced whole, declare its rule in a `MERGE_RULES` table and pass it to `read_with_workspace_twin(rules=…)`.
 
 For System B: place the file in the matching subfolder. The discovery logic in the consuming code (credentials cascade, profile finder, scenario set finder) handles the rest.
 

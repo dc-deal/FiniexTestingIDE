@@ -12,7 +12,8 @@ Not in this document: what each stream's lines hold (the order events in
 [order_event_stream.md](order_event_stream.md), the state frames in
 [live_telemetry_architecture.md](live_telemetry_architecture.md)), the ledger row a sealed day books
 ([accounting_periods.md](accounting_periods.md)), and how long day records are kept — nothing deletes
-them yet. A backtest writes its streams at its end and never seals one.
+them yet. A backtest writes its order events with its report and its state frames and indicator
+series as each scenario runs, and never seals one.
 
 ## What a session's run directory holds after two boundaries
 
@@ -39,7 +40,7 @@ once a trading day ended while it ran.
 
 ## How a day is sealed
 
-The seal runs where the booking period of the day is sealed — in the tick loop's boundary check,
+The seal runs where the booking period of the day is sealed — in the event loop's boundary check,
 before the first event of the new day is applied, right after the day's ledger row was written. So
 what the first tick of a day writes is already in the new day's file. Every stream the session opened
 through its run writer is sealed in the same pass, one after the other:
@@ -66,6 +67,12 @@ close the file ──► read it, write the day record ──► replace the fil
   record just written is removed again and the stream goes on being written. Only a file replaced
   but not reopened stops that stream, the way a failed write does; everything up to the boundary is
   sealed.
+- **The money record keeps what it could not write** (#632). The order events and the trades do not
+  stop at a failed write: their lines wait in memory and are written again at the cadence that
+  forces them to the disk, and the session holds its entries meanwhile — see
+  [Unattended Operation](../autotrader/unattended_operation.md#the-disk-under-the-records). A
+  boundary that finds such a stream failing does not seal it: its day stays in the file and is
+  sealed with the next one.
 - **A line is filed under the day in which the loop's check found it.** The tick stream is written
   from the socket's own thread, so a line it writes between the boundary and the check that notices
   the boundary is sealed with the day that ended. Its own time says when it happened; a time window
@@ -106,8 +113,9 @@ and latest record, the header line the day's file opened with, and whether a las
 mid-write was left out. The version of the day record's own layout stands there too.
 
 A stream declares its time fields in the run store's declaration: the order events their
-`event_time` on the canonical clock, the state frames their `frame_time`, the trades their
-`exit_time`, the tick stream `lost_at` or `received_at` by the kind of line. Diagnostics rows carry
+`event_time` on the canonical clock, the state frames their `frame_time`, an indicator series its
+`bar_time`, the trades their `exit_time`, the tick stream `lost_at` or `received_at` by the kind of
+line. Diagnostics rows carry
 whatever columns their strategy chose, so they declare none, and a time window reads them by day.
 
 ## How a stream is read
@@ -142,11 +150,23 @@ local disk and about 210 ms on this container's bridged drive, where each status
 milliseconds — before each day was asked once, 3.2 ms and 1,056 ms.
 
 **A page** (`RunDirReader.read_stream_page`) reads a window up to a limit — what a unit's window over
-the API serves (#580). A stream's records come in the order of their time, because its writer stamps
-them from a clock that only moves forward, so a page is a run of consecutive records and the read
-stops at the day that fills it; the days after it are only counted, a whole day inside the window
-from its footer, a day the window ends in from its time column. Three rules make walking a stream
-page by page meet every record once:
+the API serves (#580). How it finds its records depends on whether the stream is written in the order
+of their time, which the stream's declaration says (`time_ordered`):
+
+- **In the order of time** — state frames and trades, stamped from a clock that only moves forward. A
+  page is a run of consecutive records: the read stops at the day that fills it, and the days after it
+  are only counted, a whole day inside the window from its footer, a day the window ends in from its
+  time column. In the stream's own file the window's two edges are found by bisection, so only the
+  lines probed and served are parsed. That matters for a backtest, which writes one file per scenario
+  however long it is (#579): a page of 2,000 from a file
+  of 41,424 frames took 2.9 s parsed whole and 0.24 s with the edges bisected (measured 2026-12-28 on
+  this container's local disk).
+- **In another order** — indicator series. A bar is recorded when it closes and carries the instant it
+  opened, so on a worker that draws two timeframes a longer bar follows shorter ones that opened after
+  it. Such a stream is read whole within the window and sorted by time before the page is cut; cut as
+  if it were in order, a page skipped the longer bars.
+
+Three rules make walking a stream page by page meet every record once:
 
 - **A record is numbered by its position in the whole stream**, from 1: the sealed days' footer counts
   before it, then its place. A record keeps its number when its day is sealed, so the number

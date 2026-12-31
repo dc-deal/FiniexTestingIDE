@@ -189,7 +189,7 @@ class TestOriginJoin:
             planned=[_planned('feed dies', SIGNAL_SOURCE, 30, 90)],
         )])
         episode = report.units[0].episodes[0]
-        assert episode.origin == DisturbanceOrigin.STRESS_INJECTED.value
+        assert episode.disturbance_origin == DisturbanceOrigin.STRESS_INJECTED.value
         assert episode.label == 'feed dies'
         assert report.stress_injected_count == 1
 
@@ -198,7 +198,7 @@ class TestOriginJoin:
             [_signal_episode(120, 140)],
             planned=[_planned('feed dies', SIGNAL_SOURCE, 30, 90)],
         )])
-        assert report.units[0].episodes[0].origin == DisturbanceOrigin.LIVE_REAL.value
+        assert report.units[0].episodes[0].disturbance_origin == DisturbanceOrigin.LIVE_REAL.value
         assert report.stress_injected_count == 0
 
     def test_window_of_another_source_does_not_match(self):
@@ -206,7 +206,7 @@ class TestOriginJoin:
             [_signal_episode(45, 70)],
             planned=[_planned('other feed', 'forex_macro_sentiment', 30, 90)],
         )])
-        assert report.units[0].episodes[0].origin == DisturbanceOrigin.LIVE_REAL.value
+        assert report.units[0].episodes[0].disturbance_origin == DisturbanceOrigin.LIVE_REAL.value
 
     def test_open_episode_matches_a_later_window(self):
         """An episode that never recovered reaches to the run end."""
@@ -214,13 +214,13 @@ class TestOriginJoin:
             [_signal_episode(45, None)],
             planned=[_planned('feed dies', SIGNAL_SOURCE, 30, 900)],
         )])
-        assert report.units[0].episodes[0].origin == DisturbanceOrigin.STRESS_INJECTED.value
+        assert report.units[0].episodes[0].disturbance_origin == DisturbanceOrigin.STRESS_INJECTED.value
 
     def test_capture_side_label_survives(self):
         """A capture site that KNOWS it injected is never overruled by the join."""
         report = build_feed_stability_report(_RUN_ID, [_unit([_tick_episode(10, 25, 'freeze drill')])])
         episode = report.units[0].episodes[0]
-        assert episode.origin == DisturbanceOrigin.STRESS_INJECTED.value
+        assert episode.disturbance_origin == DisturbanceOrigin.STRESS_INJECTED.value
         assert episode.label == 'freeze drill'
 
 

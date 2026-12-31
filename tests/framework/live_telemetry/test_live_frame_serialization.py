@@ -44,7 +44,9 @@ def _sim_progress_frame() -> LiveScenarioStats:
             symbol='EURUSD',
             ticks_processed=120,
             balance=10100.0,
-            initial_balance=10000.0,
+            account_currency='USD',
+            equity=10100.0,
+            initial_equity=10000.0,
             total_trades=3,
             winning_trades=2,
             losing_trades=1,
@@ -62,7 +64,7 @@ def _sim_progress_frame() -> LiveScenarioStats:
 
 def _live_session_frame() -> AutoTraderDisplayStats:
     return AutoTraderDisplayStats(
-        core=LiveCoreSnapshot(symbol='BTCUSD', balance=250.0, initial_balance=250.0),
+        core=LiveCoreSnapshot(symbol='BTCUSD', balance=250.0, equity=250.0, initial_equity=250.0),
         session_start=datetime.now(timezone.utc),
         dry_run=True,
         broker_type='kraken_spot',
@@ -130,7 +132,7 @@ def test_import_progress_frame_serialized():
         signal_files=0, signal_bytes=0, ticks_written=5, signal_rows_written=0,
         warning_count=1, error_count=0,
         last_message=ImportMessage(LogLevel.WARNING, 'a warning'),
-        steps=[ImportStepFrame(ImportStepId.SCAN, ImportSection.INBOXES, 'Scan import inboxes',
+        steps=[ImportStepFrame(ImportStepId.SCAN, ImportSection.INBOXES, 'Scan the import inbox',
                                ImportStepStatus.DONE, 1, 1, 'files')],
         log_path='logs/imports/import_20261010T090011Z.log',
         outcome=ImportOutcome.COMPLETED)

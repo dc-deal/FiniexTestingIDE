@@ -23,7 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.framework.types.config_types.app_config_types import AppConfig
-from python.framework.utils.config_merge_utils import is_meta_key
+from python.framework.utils.config_check_utils import is_meta_key
 
 # Nothing is exempt, and the one candidate is worth naming because it looks like it should be.
 # `TradeSimulatorDefaults` is the base layer of a three-level cascade, and `account_currency` —
@@ -104,6 +104,15 @@ class TestEveryAppConfigModelRefusesAnUnknownKey:
         raw['backtesting'] = backtesting
 
         with pytest.raises(ValidationError, match='admitted_origin_classe'):
+            AppConfig(**raw)
+
+    def test_the_retired_override_flag_is_refused(self):
+        # The display at a run's start replaced the flag (#674); a workspace copy that still names it
+        # is migrated by python/experiments/retire_warn_on_parameter_override.py
+        raw = dict(_real_config())
+        raw['console_logging'] = {**raw['console_logging'], 'warn_on_parameter_override': True}
+
+        with pytest.raises(ValidationError, match='warn_on_parameter_override'):
             AppConfig(**raw)
 
 

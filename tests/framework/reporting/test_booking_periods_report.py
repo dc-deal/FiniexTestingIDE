@@ -121,7 +121,7 @@ class TestWhatTheTableShows:
         report = build_booking_periods_report('r', _units(period),
                                               _summary(net_pnl=4.10, total_trades=2))
         [row] = report.periods
-        assert row.max_drawdown == 40.0
+        assert row.period_max_drawdown == 40.0
         assert (row.account_max_drawdown, row.account_max_dd_pct) == (680.0, 6.8)
         assert (row.unrealized_pnl, row.open_position_count) == (-2.30, 1)
 
@@ -333,7 +333,7 @@ class TestAPeriodThatValuedNothing:
     def test_the_row_carries_the_absence(self):
         report = build_booking_periods_report('r', _units(self._unvalued()), _summary())
         row = report.periods[0]
-        assert (row.final_equity, row.min_equity, row.max_equity, row.max_drawdown) == (
+        assert (row.final_equity, row.min_equity, row.max_equity, row.period_max_drawdown) == (
             None, None, None, None)
         assert report.deepest_period_drawdown is None
 

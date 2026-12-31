@@ -244,7 +244,8 @@ class BatchOrchestrator:
             self._display = LiveProgressDisplay(
                 scenarios=self._scenarios,
                 live_queue=self._live_queue,
-                update_interval=self._live_stats_config.update_interval_ms / 1000.0
+                update_interval=self._live_stats_config.update_interval_ms / 1000.0,
+                run_started_monotonic=self._scenario_set.run_started_monotonic
             )
         else:
             self._display = None

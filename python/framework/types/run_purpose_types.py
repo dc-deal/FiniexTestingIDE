@@ -8,6 +8,7 @@ import the report types to name it.
 """
 
 from enum import StrEnum
+from typing import Dict
 
 
 class RunPurpose(StrEnum):
@@ -28,3 +29,19 @@ class RunPurpose(StrEnum):
     REGULAR = 'regular'
     FIXTURE = 'fixture'
     CERTIFICATE = 'certificate'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return RUN_PURPOSE_LABELS[self]
+
+
+RUN_PURPOSE_LABELS: Dict[RunPurpose, str] = {
+    RunPurpose.REGULAR: 'Regular',
+    RunPurpose.FIXTURE: 'Fixture',
+    RunPurpose.CERTIFICATE: 'Certificate',
+}

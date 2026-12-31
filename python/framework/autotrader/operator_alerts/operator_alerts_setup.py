@@ -53,7 +53,7 @@ from python.framework.types.config_types.operator_alerts_config_types import (
     TelegramAlertsConfig,
 )
 from python.framework.types.connection_types import ConnectionOutcome
-from python.framework.utils.config_merge_utils import is_config_isolation_active
+from python.framework.utils.config_check_utils import is_config_isolation_active
 from python.framework.utils.connection_ladder import ConnectionLadder, run_with_ladder
 
 

@@ -80,8 +80,8 @@ class TestAScenarioRecordsWhatItRead:
         row = _row(_result(), scenario)
 
         assert row.data_format_versions == '1.5.0,1.7.0'
-        assert row.origin_classes == 'production'
-        assert row.origin_evidence_grades == 'attested,stamped'
+        assert row.data_origin_classes == 'production'
+        assert row.data_origin_evidence_grades == 'attested,stamped'
 
     def test_a_FAILED_scenario_still_says_what_it_read(self):
         """
@@ -95,8 +95,8 @@ class TestAScenarioRecordsWhatItRead:
         row = _row(_result(error='boom'), scenario)
 
         assert row.status == 'failed'
-        assert row.origin_classes == 'development'
-        assert row.origin_evidence_grades == 'stamped'
+        assert row.data_origin_classes == 'development'
+        assert row.data_origin_evidence_grades == 'stamped'
 
     def test_the_encoding_is_the_one_the_ledger_uses(self):
         """
@@ -111,7 +111,7 @@ class TestAScenarioRecordsWhatItRead:
             ['1.5.0', '1.7.0'], ['production', 'unknown'], ['stamped', 'unknown']))
 
         assert one.data_format_versions == other.data_format_versions == '1.5.0,1.7.0'
-        assert one.origin_classes == other.origin_classes == 'production,unknown'
+        assert one.data_origin_classes == other.data_origin_classes == 'production,unknown'
 
     def test_the_price_basis_reaches_the_row_at_this_grain_too(self):
         """
@@ -131,8 +131,8 @@ class TestAScenarioRecordsWhatItRead:
         row = _row(_result(), _scenario([], [], []))
 
         assert row.data_format_versions == ''
-        assert row.origin_classes == ''
-        assert row.origin_evidence_grades == ''
+        assert row.data_origin_classes == ''
+        assert row.data_origin_evidence_grades == ''
         assert row.price_bases == ''
 
 
@@ -215,3 +215,15 @@ class TestTheDataBrokerRollUpIsDerivedOnce:
             _scenario(['1.7.0'], ['production'], ['stamped'], broker='kraken_spot'))
 
         assert sources[0].price_bases == ''
+
+    def test_the_data_origin_is_rolled_up_per_broker(self):
+        """#647: whose data each broker's scenarios read, de-duplicated like the price basis."""
+        sources = self._sources(
+            _scenario(['1.7.0'], ['external'], ['stamped'], broker='kraken_spot'),
+            _scenario(['1.7.0', '1.7.0'], ['external', 'production'], ['stamped', 'stamped'],
+                      broker='kraken_spot'),
+            _scenario(['1.5.0'], ['production'], ['attested'], broker='mt5'))
+
+        by_broker = {s.data_broker_type: s for s in sources}
+        assert by_broker['kraken_spot'].data_origin_classes == 'external,production'
+        assert by_broker['mt5'].data_origin_classes == 'production'

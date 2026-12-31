@@ -16,14 +16,19 @@ import time
 from datetime import datetime, timezone
 from typing import Dict, List
 
-from fastapi import Depends, FastAPI, Request, Security
+from fastapi import Depends, FastAPI, Query, Request, Response, Security
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 
 from python.api.api_auth_setup import setup_api_auth
 from python.api.api_contract import API_CONTRACT_VERSION, API_PREFIX, CHANGES, CONTRACT_HEADER
-from python.api.api_error_catalog import ARTIFACT_UNREADABLE, IDENTITY_UNBOUND, api_error
+from python.api.api_error_answers import register_error_answers
+from python.api.api_error_catalog import (
+    IDENTITY_UNBOUND,
+    PICTURE_NOT_FOUND,
+    api_error,
+)
 from python.api.api_route_documents import describes
 from python.api.endpoints import (
     bars_router,
@@ -35,36 +40,52 @@ from python.api.endpoints import (
     reports_router,
     sweeps_router,
 )
+from python.api.field_catalog.field_catalog import build_field_catalog
 from python.api.head_request_middleware import HeadRequestMiddleware
 from python.api.link_header_middleware import LinkHeaderMiddleware
 from python.api.polled_route_access_filter import PolledRouteAccessFilter
+from python.api.unhandled_fault_middleware import UnhandledFaultMiddleware
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.data_home import describe_data_home
 from python.configuration.host_identity_manager import HostIdentityManager
 from python.framework.activities.activity_registry_reader import ActivityRegistryReader
 from python.framework.constants.recorded_stream_constants import UNIT_RECORDED_STREAMS_ROUTE
+from python.framework.docs_articles.doc_article_index import doc_article_index
 from python.framework.docs_search.docs_corpus import DOCS_ROOT
 from python.framework.docs_search.docs_search_index import docs_search_index
-from python.framework.exceptions.api_errors import ApiException
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.store.abstract_store_index import set_process_lock_wait_s
+from python.framework.store.session_store_roots import session_store_roots
+from python.framework.types.api.api_error_types import ApiErrorResponse
 from python.framework.types.api.api_identity_types import ApiConsumerIdentity
 from python.framework.types.api.api_types import (
     ApiContractResponse,
     CallerResponse,
+    DrawingTypesResponse,
     HealthResponse,
     TimeframeInfo,
     TimeframeListResponse,
     ValidationCheckListResponse,
     ValidationCheckRow,
 )
+from python.framework.types.api.field_catalog_types import FieldCatalogResponse
+from python.framework.types.api.mascot_picture_types import PictureListResponse
+from python.framework.types.chart_types.indicator_series_entry_types import IndicatorSeriesEntry
+from python.framework.types.doc_article_types import DocAudience
 from python.framework.utils.machine_resources_reader import MachineResourcesReader
+from python.framework.utils.mascot_picture_catalog import (
+    find_mascot_picture,
+    load_mascot_index,
+    mascot_picture_path,
+)
 from python.framework.utils.timeframe_config_utils import TimeframeConfig
 from python.framework.validators.validation_check_catalog import VALIDATION_CHECKS
 
 # Every gated router and the surface its grants name. The surface is the ROUTER's name, and a
 # grant names the thing a route addresses — its first path parameter. So `bars:kraken_spot` is
 # one venue's bar data, while a run report is addressed by a generated id nobody would write
-# into a token and `reports:*` is the realistic grant there.
+# into a token and `reports:*` is the realistic grant there. One route names its thing by a query
+# parameter instead, because a configuration's name is a path; it checks the name itself
+# (`item_grant`).
 #
 # Declared at module level rather than inside the factory because it is the half of a PAIR: the
 # other half is `ConsumerToken.GRANT_SURFACES`, the closed vocabulary a grant is parsed against.
@@ -137,6 +158,7 @@ def _describe_caller(request: Request, enforced: bool,
         account=identity.account.account_id,
         account_kind=identity.account.kind,
         display_name=identity.account.display_name,
+        profile_picture=identity.account.profile_picture,
         grants=list(identity.grants),
         note=identity.note,
     )
@@ -177,6 +199,12 @@ def _describe_the_api(app: FastAPI, app_version: str) -> List[str]:
     return lines
 
 
+# How long the server's readers wait for a store index another process is writing. Above the
+# longest ordinary hold — a ledger rebuild, 3.5-6.4 s on the development container's bridged
+# drive — and short of tying up a worker thread every route needs (#650)
+API_INDEX_LOCK_WAIT_S = 10.0
+
+
 def create_app() -> FastAPI:
     """
     Create and configure the FastAPI application.
@@ -184,6 +212,7 @@ def create_app() -> FastAPI:
     Returns:
         Configured FastAPI instance with CORS, error handler, and routes registered.
     """
+    set_process_lock_wait_s(API_INDEX_LOCK_WAIT_S)
     app_version = AppConfigManager().get_version()
     # When THIS process started serving — a provenance stamp, so the wall clock is right for it
     # (§9) — and the monotonic reading the uptime is measured from, so a clock step cannot make
@@ -227,17 +256,28 @@ def create_app() -> FastAPI:
         openapi_url='/openapi.json' if interactive else None,
         docs_url='/docs' if interactive else None,
         redoc_url='/redoc' if interactive else None,
+        # Every route's schema names the one shape a refusal has. A declared default also keeps
+        # the framework from adding its own model for a malformed request, which is never served
+        responses={'default': {'model': ApiErrorResponse,
+                               'description': 'Any refusal: its cause and a sentence'}},
     )
     # What the machine routes read, built once per application (#595, #603)
     app.state.machine_reader = machine_reader
     app.state.machine_thresholds = machine_thresholds
+    # The roots a session writes into, whose filesystems the machine view measures (#632)
+    app.state.session_store_roots = session_store_roots()
     # When the latest-frame route reads a session's recording as stopped (#611)
     app.state.state_frames_thresholds = state_frames_thresholds
     # The runs the run list has read as ended: an ended recording cannot change, so their streams
     # are not read again while the application runs (#611)
     app.state.ended_recordings = set()
     app.state.activity_reader = ActivityRegistryReader()
+    # What each caller holds, for the routes that name a thing by a query parameter (#674)
+    app.state.token_registry = auth.registry
 
+    # Added first, which makes it the innermost: an unhandled fault becomes an ordinary answer
+    # before the middleware around it adds its headers
+    app.add_middleware(UnhandledFaultMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -277,21 +317,7 @@ def create_app() -> FastAPI:
         response.headers[CONTRACT_HEADER] = str(API_CONTRACT_VERSION)
         return response
 
-    @app.exception_handler(ApiException)
-    async def api_exception_handler(request: Request, exc: ApiException) -> JSONResponse:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={'error': exc.error, 'detail': exc.detail},
-            headers=exc.headers,
-        )
-
-    @app.exception_handler(ReportArtifactUnreadableError)
-    async def artifact_unreadable_handler(
-        request: Request, exc: ReportArtifactUnreadableError,
-    ) -> JSONResponse:
-        # One answer for every route that reads a stored artifact: a record that no longer matches
-        # its model is a known condition, never an unexplained server error
-        return await api_exception_handler(request, api_error(ARTIFACT_UNREADABLE, reason=str(exc)))
+    register_error_answers(app)
 
     @app.get('/api/v1/health', response_model=HealthResponse,
              openapi_extra=describes('server'))
@@ -333,6 +359,51 @@ def create_app() -> FastAPI:
             for info in VALIDATION_CHECKS
         ])
 
+    # Open beside /timeframes for the same reason: what a field is called and means is the app's own
+    # static declaration. Built once, because nothing in it can change while the server runs (#582)
+    field_catalog = build_field_catalog()
+
+    @app.get('/api/v1/fields', response_model=FieldCatalogResponse,
+             openapi_extra=describes('fields'))
+    def list_fields() -> FieldCatalogResponse:
+        return field_catalog
+
+    # Open beside /timeframes for the same reason: the drawing vocabulary is the app's own static
+    # declaration — what a served drawing's fields MEAN — and says nothing about a venue, a run or
+    # an account (#379)
+    @app.get('/api/v1/drawing-types', response_model=DrawingTypesResponse,
+             openapi_extra=describes('indicator-series'))
+    def describe_drawing_types() -> DrawingTypesResponse:
+        return DrawingTypesResponse(
+            indicator_series=IndicatorSeriesEntry.model_json_schema(mode='serialization'))
+
+    # Open beside /timeframes for the same reason: the pictures are the app's own marks, shipped
+    # with it, and say nothing about a venue, a run or an account. Open also because a browser
+    # loads a picture through an image element, which sends no bearer token. The file route takes
+    # the id as a query parameter, as the mascot set's own route does: a path parameter is how a
+    # route names something the installation HOLDS, and every such route sits on a grant surface
+    @app.get('/api/v1/pictures', response_model=PictureListResponse,
+             openapi_extra=describes('server'))
+    def list_pictures() -> PictureListResponse:
+        index = load_mascot_index()
+        return PictureListResponse(pictures=index.pictures, rights_notice=index.rights.notice)
+
+    @app.get('/api/v1/pictures/file', response_class=FileResponse,
+             responses={200: {'content': {'image/png': {}}}},
+             openapi_extra=describes('server'))
+    def serve_picture(
+        request: Request,
+        picture_id: str = Query(..., description='The id GET /api/v1/pictures lists'),
+    ) -> Response:
+        picture = find_mascot_picture(picture_id)
+        if picture is None:
+            raise api_error(PICTURE_NOT_FOUND, picture_id=picture_id)
+        # The set's hash is the tag: it moves only when the picture does, on every server alike
+        headers = {'ETag': f'"{picture.sha256}"', 'Cache-Control': 'public, max-age=3600'}
+        if request.headers.get('if-none-match') == headers['ETag']:
+            return Response(status_code=304, headers=headers)
+        return FileResponse(mascot_picture_path(picture), headers=headers)
+
     # Token-only, and it takes no grant: it is about the CALLER — what the application says
     # about whoever asks — and there is no path parameter for a grant to name. Deliberately not
     # in ROUTER_SURFACES — a surface here would be a grant a token needs in order to ask what it
@@ -353,8 +424,10 @@ def create_app() -> FastAPI:
 
     # Read the served documents HERE rather than on the first request that asks for one.
     # Building the index is almost entirely file reading, and these documents ship with the
-    # server: a change to them is a deployment, and a deployment restarts this process.
+    # server: a change to them is a deployment, and a deployment restarts this process. The
+    # glossary's articles with them, so one that cannot be read stops the start.
     documents = docs_search_index(DOCS_ROOT)
+    served_terms = doc_article_index().find_terms(audience=DocAudience.CONSUMER)
     # Generate the schema here for the same reason. It is the only enumeration that descends
     # into the included routers, so the document index reads which routes name each document
     # from it — 323 ms on the first call and nothing on every later one, measured 2026-10-06.
@@ -362,5 +435,5 @@ def create_app() -> FastAPI:
 
     print('\n'.join(_describe_the_api(app, app_version)))
     print(f'   {len(documents.get_names())} document(s) served, '
-          f'{documents.get_passage_count()} passage(s) searchable')
+          f'{documents.get_passage_count()} passage(s) searchable · {len(served_terms)} glossary term(s)')
     return app

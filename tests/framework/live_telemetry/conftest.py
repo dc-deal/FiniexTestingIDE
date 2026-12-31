@@ -165,7 +165,8 @@ def dashboard_frame() -> AutoTraderDisplayStats:
     """
     return AutoTraderDisplayStats(
         core=LiveCoreSnapshot(
-            symbol='BTCUSD', ticks_processed=48213, balance=9980.0, initial_balance=10000.0,
+            symbol='BTCUSD', ticks_processed=48213, account_currency='EUR', balance=9980.0,
+            equity=10012.5, initial_equity=10000.0,
             total_trades=12, winning_trades=7, losing_trades=5,
             last_awareness=DecisionAwareness(
                 message='trend filter [ATR] armed, waiting [/x]', level=AwarenessLevel.NOTICE)),
@@ -174,7 +175,6 @@ def dashboard_frame() -> AutoTraderDisplayStats:
         broker_type='kraken_spot',
         config_hash='a1b2c3d4',
         deployment_id='deploy_20261012_074850',
-        equity=10012.5,
         spot_balances={'USD': 9980.0, 'BTC': 0.05},
         open_positions=[PositionSnapshot(
             position_id='pos_btcusd_9', symbol='BTCUSD', direction=OrderDirection.LONG,
@@ -195,7 +195,6 @@ def dashboard_frame() -> AutoTraderDisplayStats:
         processing_times_ms=[0.3, 0.4, 0.5, 1.2, 3.1],
         ticks_per_min=14.8,
         last_price=50433.0,
-        account_currency='EUR',
         base_currency='BTC',
         quote_currency='USD',
         trading_model='spot',

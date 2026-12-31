@@ -97,9 +97,9 @@ def build_warnings_errors_report_from_session(
         failed_count=1 if result.emergency_reason else 0,
         total_units=1,
         failed_unit_names=[name] if result.emergency_reason else [],
-        first_failure_name=name if result.emergency_reason else '',
-        first_failure_error=result.emergency_reason or '',
-        emergency_reason=result.emergency_reason or '',
+        first_failure_name=name if result.emergency_reason else None,
+        first_failure_error=result.emergency_reason or None,
+        emergency_reason=result.emergency_reason or None,
         shutdown_mode=result.shutdown_mode,
         operator_interrupted=result.operator_interrupted,
         refused_at_first_tick=result.refused_at_first_tick,
@@ -197,8 +197,8 @@ def _batch_outcome(batch: BatchExecutionSummary) -> WarningsErrorsOutcome:
         failed_count=len(failed),
         total_units=len(results),
         failed_unit_names=[r.scenario_name for r in failed],
-        first_failure_name=first.scenario_name if first else '',
-        first_failure_error=(first.error_message or '') if first else '')
+        first_failure_name=first.scenario_name if first else None,
+        first_failure_error=(first.error_message or None) if first else None)
 
 
 def _log_entries(buffer: Optional[list], level: LogLevel) -> list[LogEntryRow]:

@@ -6,6 +6,10 @@ none invented.
 The premise: **documentation is read far more often than it is written, and the reader is
 usually in a hurry and slightly lost.** Every rule below follows from that.
 
+A page whose first line says it is built from `articles/` is edited there; these rules hold for the
+article's text. The form of an article, its header and its links are in
+[Documentation Articles](documentation_articles_guide.md).
+
 ---
 
 ## 1. Open with the problem, not with a label
@@ -124,6 +128,10 @@ CAPTURE  (source-specific, raw)      DERIVE (shared, pure)        PRESENT (thin 
 A fact restated in a second document goes wrong the day the first one changes, and the copy
 nobody edits is the one that decays. Link to the owner of the fact. This holds for
 configuration defaults, thresholds, file paths and counts alike.
+
+A link into the code names the class or function and never a line: the line moves with the next edit
+above it, and the link goes on opening the wrong place. A test holds both, and every other link, to
+what exists — see [Documentation Articles](documentation_articles_guide.md#what-is-held-to-the-repository).
 
 ## 12. Explain a convention in words, never by a rule number
 

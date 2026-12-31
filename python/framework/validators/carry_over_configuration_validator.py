@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.configuration.app_config_manager import AppConfigManager
-from python.configuration.autotrader.profile_value_origin import value_origins
 from python.configuration.composite_definition_manager import CompositeDefinitionManager
 from python.framework.store.run_config_store import RunConfigStore
 from python.framework.types.autotrader_types.cold_start_types import (
@@ -31,7 +30,12 @@ from python.framework.types.composite_types import (
     CompositePart,
     ConfigChange,
     RunAxes,
-    ValueOrigin,
+    TwinPairingState,
+)
+from python.framework.types.config_types.config_layer_types import (
+    SESSION_SECTION_LAYERS,
+    ConfigLayer,
+    ValueLayers,
 )
 from python.framework.types.config_types.composite_definition_config_types import CompositeTier
 from python.framework.types.persistence_types import ColdStartPayload, ConfigurationCarryOver
@@ -44,15 +48,15 @@ from python.framework.utils.composite_key_builder import (
     build_composite_key,
     config_changes,
     document_leaves,
+    session_document_path,
 )
+from python.framework.utils.config_value_text import shown_value
 
 # Stable ids of the two findings a start can leave on its record
 _COMPOSITE_CHANGE_ACCEPTED_CHECK = 'composite_change_accepted'
 _CONFIGURATION_NOT_COMPARED_CHECK = 'carried_configuration_not_compared'
 # Scope of a session-global finding
 _RUN_SCOPE = 'run'
-# A value longer than this is shortened in a message: a list or a path reads as noise in a table
-_MAX_SHOWN = 60
 # How much of the new composite key a refusal prints for `--accept-composite-change`, and the
 # shortest prefix the flag accepts — enough that two composites of one bot never share it
 _ACCEPT_KEY_LENGTH = 8
@@ -61,16 +65,6 @@ _TWO_SERIES = ('From here the deployment is two series: figures that need one lo
                '— Sharpe, profit factor, the drawdown of one composite, a backtest of the same '
                'period — start over, or have to be rebuilt piece by piece.')
 
-# How each origin reads beside a changed value
-_ORIGIN_WORDS = {
-    ValueOrigin.PROFILE: 'your profile',
-    ValueOrigin.APP_CONFIG: 'app_config.json as shipped',
-    ValueOrigin.APP_CONFIG_WORKSPACE: 'app_config.json in your workspace',
-    ValueOrigin.MARKET_CONFIG: 'market_config.json as shipped',
-    ValueOrigin.MARKET_CONFIG_WORKSPACE: 'market_config.json in your workspace',
-    ValueOrigin.CODE_DEFAULT: 'code default — set in no file',
-    ValueOrigin.RESOLVED: 'resolved at the start',
-}
 # The part of the key each fingerprint of a CompositeKey stands for
 _PART_FINGERPRINTS = (
     (CompositePart.STRATEGY, 'composite_strategy'),
@@ -141,17 +135,48 @@ def compare_carried_configuration(
     after_paths = set(document_leaves(current.rendered_profile, CompositeDocument.SESSION))
     one_sided = [change.setting for change in changes
                  if (change.setting in before_paths) != (change.setting in after_paths)]
-    changes += _resolved_changes(carried, current)
-    try:
-        origins = value_origins([change.setting for change in changes],
-                                current.profile_path, current.broker_type)
-    except (OSError, ValueError, TypeError):
-        # Where a value comes from labels the message and decides nothing — a layer that cannot
-        # be read leaves the label unknown rather than the start undone
-        origins = {}
+    # Where a value comes from labels the message and decides nothing: the layers were recorded
+    # while the configuration was loaded, so nothing is read here. What the start resolves stands
+    # in no file. Without a map the other values are left out: their origin is unknown, which is
+    # not the same as having none.
+    origins: Dict[str, Optional[ConfigLayer]] = {}
+    if current.value_layers is not None:
+        origins = {change.setting: origin_of(change.setting, current.rendered_profile, current.value_layers)
+                   for change in changes}
+    resolved = _resolved_changes(carried, current)
+    origins.update({change.setting: ConfigLayer.RESOLVED for change in resolved})
+    changes += resolved
     return ConfigurationComparison(
         ConfigurationVerdict.CHANGED, current, carried, changes, parts, origins, one_sided,
         current_key=after_key.composite_key)
+
+
+def origin_of(setting: str, document: Dict[str, Any], layers: ValueLayers) -> Optional[ConfigLayer]:
+    """
+    The layer that set one changed value of a session's rendered profile.
+
+    The map names every leaf of the document. A value the key reads below a leaf — one currency of
+    the atomic `balances` — takes the layer of the leaf above it. A value the key reads where the
+    document holds only values under it — a component whose one parameter was its injected type,
+    which the key leaves out — takes the highest of theirs, in the order of the layers its section
+    takes its values from.
+
+    Args:
+        setting: A path the composite key reads, dot-separated
+        document: The session's rendered profile
+        layers: Which layer set each of its values, by its path in the document
+
+    Returns:
+        The layer; None when the session holds no value there — a field an update dropped
+    """
+    path = session_document_path(setting, document)
+    for depth in range(len(path), 0, -1):
+        if path[:depth] in layers:
+            return layers[path[:depth]]
+    under = [layer for leaf, layer in layers.items() if leaf[:len(path)] == path]
+    if not under:
+        return None
+    return max(under, key=SESSION_SECTION_LAYERS[path[0]].index)
 
 
 def accepts_composite(offered: Optional[str], comparison: ConfigurationComparison) -> bool:
@@ -235,9 +260,9 @@ def composite_change_refusal(
            '     take way 3.'] if comparison.one_sided else []),
         '  2. Finish under the old configuration — run it until nothing is open, then switch. '
         'Resting orders alone',
-        "     can be cancelled at the venue; a holding sold by hand stays in this bot's position "
-        'book (#627), so at',
-        '     spot the bot has to close it itself.',
+        '     can be cancelled at the venue; a position whose holding was sold by hand ends '
+        'with one start given',
+        '     --book-closed-externally <position_id>.',
         f'  3. Accept it for this start — run again with {command}. What is open continues '
         'under the',
         '     new configuration, and the run records that it crossed. From here the deployment is '
@@ -260,9 +285,9 @@ def _describe_changes(comparison: ConfigurationComparison) -> List[str]:
         One line per value
     """
     rows = [(change.setting,
-             f'{_shown(change.before)} → {_shown(change.after)}',
+             f'{shown_value(change.before)} → {shown_value(change.after)}',
              change.composite_part.value.replace('_', ' ') if change.composite_part else '',
-             _origin_words(comparison.origins.get(change.setting)))
+             _origin_words(change.setting, comparison.origins))
             for change in comparison.changes]
     if not rows:
         return ['  (the composite key differs, but no single value could be named)']
@@ -314,6 +339,7 @@ def accepted_notice(comparison: ConfigurationComparison, still_open: List[str]) 
         f'composite ({_parts_of(comparison)} changed):',
         *_describe_changes(comparison),
         *[f'  · {line}' for line in still_open],
+        *([f'  {_no_twin_words(comparison).strip()}'] if _no_twin_words(comparison) else []),
         f'  {_TWO_SERIES}',
     ])
 
@@ -370,7 +396,27 @@ def composite_change_accepted_finding(
                  f'({_parts_of(comparison)} changed: '
                  f'{", ".join(change.setting for change in comparison.changes)}). Still open: '
                  f'{"; ".join(still_open)}. A trade that crossed the change is the result of '
-                 f'neither configuration. {_TWO_SERIES}'))
+                 f'neither configuration. {_no_twin_words(comparison)}{_TWO_SERIES}'))
+
+
+def _no_twin_words(comparison: ConfigurationComparison) -> str:
+    """
+    What an accepted change says about its composite's backtest twin (#628) — only where it has none.
+
+    Args:
+        comparison: A CHANGED comparison
+
+    Returns:
+        The sentence, ending in a space; empty where the start found the same strategy part in the
+        backtest the profile names, or made no comparison
+    """
+    pairing = comparison.current.twin_pairing
+    if pairing is None or pairing.state is TwinPairingState.SAME:
+        return ''
+    why = pairing.reason or (f'its backtest {pairing.tested_by} tested another strategy'
+                             if pairing.state is TwinPairingState.DIFFERENT
+                             else 'the profile names no backtest')
+    return f'The composite it accepts has no backtest twin: {why}. '
 
 
 def configuration_not_compared_finding(comparison: ConfigurationComparison) -> ValidationFinding:
@@ -474,17 +520,22 @@ def _resolved_changes(
             for setting, before, after, part in pairs if before != after]
 
 
-def _origin_words(origin: Optional[ValueOrigin]) -> str:
+def _origin_words(setting: str, origins: Dict[str, Optional[ConfigLayer]]) -> str:
     """
-    Where a value comes from, as the message says it.
+    Where a changed value comes from, as the message says it.
 
     Args:
-        origin: The layer that sets it; None when the layers could not be read
+        setting: The changed value
+        origins: The comparison's origins — None where the session holds no value there; a setting
+            missing from them was not looked up, because the layer map could not be built
 
     Returns:
         The words
     """
-    return _ORIGIN_WORDS[origin] if origin is not None else 'origin unknown — a layer could not be read'
+    if setting not in origins:
+        return 'origin unknown — the layer map could not be built'
+    origin = origins[setting]
+    return origin.words() if origin is not None else 'no origin — the session holds no value there'
 
 
 def _run_of(comparison: ConfigurationComparison) -> str:
@@ -511,20 +562,3 @@ def _parts_of(comparison: ConfigurationComparison) -> str:
         For example 'strategy, conditions'
     """
     return ', '.join(part.value.replace('_', ' ') for part in comparison.changed_parts)
-
-
-def _shown(value: Any) -> str:
-    """
-    A value as a message shows it — written the way a profile writes it (`false`, `"leave"`),
-    compact, and shortened when long.
-
-    Args:
-        value: The value
-
-    Returns:
-        Its text; 'not set' for a value one side does not hold
-    """
-    if value is None:
-        return 'not set'
-    text = json.dumps(value, separators=(',', ':'), ensure_ascii=False)
-    return text if len(text) <= _MAX_SHOWN else f'{text[:_MAX_SHOWN - 1]}…'

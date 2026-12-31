@@ -1,0 +1,67 @@
+{
+  "version": "1.0",
+  "scenario_set_name": "trend_channel_reference_ethusd_backtest",
+  "created": "2026-12-15T00:00:00+00:00",
+  "description": "Step 1 of the strategy lifecycle, shown end to end for CORE/trend_channel_reference on Kraken ETHUSD: the starting setting over two weeks of recorded Kraken data. The sweep configs/sweeps/trend_channel_reference_ethusd_grid.json varies its risk geometry over this set; trend_channel_reference_ethusd_confirmation.json then runs the setting the sweep ranks first over a week neither saw. Didactic teaching example, NOT a profitable strategy.",
+  "global": {
+    "strategy_config": {
+      "decision_logic_type": "CORE/trend_channel_reference",
+      "worker_instances": {
+        "h1_trend": "CORE/ma_trend",
+        "m15_channel": "CORE/bollinger"
+      },
+      "workers": {
+        "h1_trend": {
+          "periods": {
+            "H1": 50
+          },
+          "ma_type": "ema",
+          "neutral_band": 0.05,
+          "compute_basis": "bar_close"
+        },
+        "m15_channel": {
+          "periods": {
+            "M15": 20
+          },
+          "deviation": 2.0
+        }
+      },
+      "decision_logic_config": {
+        "entry_mode": "limit_pullback",
+        "entry_band_pos": 0.15,
+        "sl_mult": 1.0,
+        "tp_mult": 2.0,
+        "trail_mult": 1.0,
+        "partial_rr": 1.0,
+        "partial_fraction": 0.5,
+        "max_positions": 1,
+        "lot_size": 0.004,
+        "min_entry_capital": 20,
+        "close_at_session_end": true
+      }
+    },
+    "trade_simulator_config": {
+      "balances": {
+        "USD": 100
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "scenario_name": "ETHUSD_w1",
+      "symbol": "ETHUSD",
+      "data_broker_type": "kraken_spot",
+      "start_date": "2026-09-28T00:00:00+00:00",
+      "end_date": "2026-10-02T23:59:00+00:00",
+      "enabled": true
+    },
+    {
+      "scenario_name": "ETHUSD_w2",
+      "symbol": "ETHUSD",
+      "data_broker_type": "kraken_spot",
+      "start_date": "2026-10-05T00:00:00+00:00",
+      "end_date": "2026-10-09T23:59:00+00:00",
+      "enabled": true
+    }
+  ]
+}

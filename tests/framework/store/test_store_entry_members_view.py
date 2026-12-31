@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from python.framework.docs_articles.markdown_reader import read_heading_anchors
 from python.framework.reporting.console.store_entry_members_summary import (
     MOMENT_LABELS,
     entry_members_markdown,
@@ -18,7 +19,6 @@ from python.framework.store.entry_members.sweep_entry_members import SWEEP_ENTRY
 from python.framework.store.store_catalog import StoreCatalog
 from python.framework.types.store_member_types import EntryMemberMoment
 from python.framework.types.store_types import StoreId
-from tests.shared.markdown_anchor_helpers import heading_anchors
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _DOC = _PROJECT_ROOT / 'docs/architecture/store_entry_members.md'
@@ -59,7 +59,7 @@ class TestTheDocumentCarriesTheDeclaration:
             path, _, anchor = link.partition('#')
             target = (_DOC.parent / path).resolve()
             assert target.is_file(), link
-            assert anchor in heading_anchors(target), link
+            assert anchor in read_heading_anchors(target.read_text(encoding='utf-8')), link
 
 
 class TestTheConsoleView:

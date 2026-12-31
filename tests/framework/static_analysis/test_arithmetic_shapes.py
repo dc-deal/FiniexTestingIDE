@@ -49,7 +49,7 @@ ACCEPTED_LEAKS: Dict[str, str] = {
     '((_+_)/2.0)':
         '`price_trigger.mid_price` against three sites, NONE of them a defect. '
         '`market_data_types.TickData.mid` is inline on purpose and says so: delegating was '
-        'measured at +30 % on an access that sits in the tick loop (§17). '
+        'measured at +30 % on an access that sits in the event loop (§17). '
         '`tick_parquet_reader` computes it over a pandas Series, which is the series form §46 '
         'explicitly keeps beside the scalar one. And `simple_consensus` averages two '
         'CONFIDENCE values — same shape, nothing to do with a midpoint.',
@@ -75,6 +75,27 @@ ACCEPTED_LEAKS: Dict[str, str] = {
         '(safety report), a drift against the broker\'s figure (drift auditor), a tolerance '
         'check (reconciler). The slippage formula is the side-dependent subtraction before it, '
         'and that lives only in the slippage module.',
+
+    '((_-_)/_)':
+        'A difference over a scale. In `order_math.lots_down_to_grid` it counts the whole lot '
+        'steps above a symbol\'s minimum, and `security_cert_study._on_step` counts the same '
+        'steps to round UP onto the same grid: the one real counterpart, left in the study '
+        'because the study is a release gate\'s logic, and routed through the single source '
+        'when the study next changes. Every other site divides a different difference: a '
+        'drawdown or a change in percent against its start (safety circuit breaker, equity '
+        'divergence, portfolio report), a spread against its mid or its bid, an indicator\'s '
+        'distance from a threshold (aggressive trend, cautious MACD), a value\'s place in a '
+        'range (volatility comparison report), a time per sample (cost probes), a busy share '
+        '(machine resources reader).',
+
+    '(_+(_*_))':
+        'An offset added to a base. In `order_math.lots_down_to_grid` the minimum plus whole lot '
+        'steps; `security_cert_study._on_step` builds the same grid point, the counterpart named '
+        'under the entry above. Every other site adds a different product: a price plus a '
+        'distance times a sign or a pip (own exit levels, extreme move scanner), a mid plus '
+        'deviations (normalization demo), a balance plus a holding at its price (portfolio '
+        'report, day attribution), a confidence plus a boost (hybrid sentiment reference), an '
+        'index into a pool (cost probe).',
 }
 
 

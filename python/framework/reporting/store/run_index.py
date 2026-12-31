@@ -6,7 +6,7 @@ The derived, compacted table the API reads instead of walking the run tree.
 import json
 import os
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 import pandas as pd
 
@@ -164,27 +164,74 @@ def _kind_columns(header: RunHeader) -> Dict[str, Any]:
     }
 
 
-def _purpose_columns(header: RunHeader, declared: Dict[str, RunPurpose]) -> Dict[str, Any]:
+def _known_configuration_name(header: RunHeader,
+                              registered: Dict[Tuple[str, str], str]) -> Optional[str]:
+    """
+    Which configuration file a run started from (#674), for the rebuild.
+
+    A header written before `configuration_name` existed records the file name alone. The run-config
+    store saw the file itself, so its answer is taken — derived here, as `_purpose_columns` does it,
+    and never written into the header.
+
+    Args:
+        header: The run's header
+        registered: (config id, file name) → configuration name, as the run-config store knows it
+
+    Returns:
+        The name, or None where neither knows it
+    """
+    return header.configuration_name or registered.get((header.config_id, header.config_snapshot))
+
+
+def _with_file_names(
+        declared: Dict[str, Optional[RunPurpose]]) -> Dict[str, Optional[RunPurpose]]:
+    """
+    The declared purposes, also under the file name alone where every file called that agrees.
+
+    For a run whose file moved to another folder since, or whose file nobody can name: the purpose
+    of an older run is a reading of today's declaration either way, and where all files of its name
+    say the same, which of them it was does not matter. Measured 2026-12-28: nine runs, their files
+    moved after they ran.
+
+    Args:
+        declared: Configuration name → its declared purpose, None for a file that cannot be read
+
+    Returns:
+        The same entries, plus file name → purpose; None where the files of that name differ or one
+        of them cannot be read. A file outside the project is listed under its file name, and it
+        too answers only as one of the files called that
+    """
+    by_file_name: Dict[str, Set[Optional[RunPurpose]]] = {}
+    for name, purpose in declared.items():
+        by_file_name.setdefault(Path(name).name, set()).add(purpose)
+    agreed = {name: next(iter(purposes)) if len(purposes) == 1 else None
+              for name, purposes in by_file_name.items()}
+    return {**declared, **agreed}
+
+
+def _purpose_columns(header: RunHeader, declared: Dict[str, Optional[RunPurpose]],
+                     name: Optional[str]) -> Dict[str, Any]:
     """
     What the run is for, and the contract its reports were written under (#576), for both writers.
 
     A header written before `run_purpose` existed carries none. For such a run the index takes
-    its configuration's CURRENT declaration, found by the file name the header recorded, where
-    that configuration still exists; otherwise the cell stays empty, which means unknown. It is
-    the one column derived rather than copied, and deliberately unlike `ticks_from`: that one a
-    run RESOLVED from its configuration and its command line, which a file read today cannot
-    reproduce, while a purpose is nothing but what the file declares. The header itself is never
-    rewritten. `report_contract` has no such source and stays empty on an older header.
+    its configuration's CURRENT declaration, found by its configuration name; where no file has that
+    name any more, by its file name if that is unambiguous (`_with_file_names`). Otherwise the cell
+    stays empty, which means unknown — also where its own file is there and cannot be read. It is derived rather than copied, and deliberately unlike `ticks_from`: that one a run
+    RESOLVED from its configuration and its command line, which a file read today cannot reproduce,
+    while a purpose is nothing but what the file declares. The header itself is never rewritten.
+    `report_contract` has no such source and stays empty on an older header.
 
     Args:
         header: The run's header
-        declared: Configuration file name → its declared purpose; empty on the append path,
-            where every header already carries its own
+        declared: Configuration name or file name → its declared purpose; empty on the append
+            path, where every header already carries its own
+        name: The run's configuration name, None where it is not known
 
     Returns:
         The two columns
     """
-    purpose = header.run_purpose or declared.get(header.config_snapshot)
+    purpose = header.run_purpose or declared.get(name, declared.get(header.config_snapshot))
     return {
         'run_purpose': str(purpose) if purpose else None,
         'report_contract': header.report_contract,
@@ -342,6 +389,9 @@ class RunIndex(AbstractStoreIndex):
         'run_purpose', 'report_contract',
         # The client that started the run — the one origin field the list lacked (#582).
         'origin_client',
+        # Which configuration file the run started from (#674) — `config_snapshot` is only what
+        # that file is called, and two files may be called alike.
+        'configuration_name',
     ]
 
     # 1 → 2: `size_bytes` appended. A row written before it reads back as NaN, which means
@@ -371,23 +421,32 @@ class RunIndex(AbstractStoreIndex):
     # them, where `artifacts` used to take whatever io/ held minus a list of exceptions. A rebuild
     # takes an undeclared file — the temporary file of an interrupted write — out of the rows that
     # listed it, so a session that died mid-write no longer reads as reported.
-    LOGIC_VERSION: int = 13
+    # 13 → 14 (#674): `configuration_name` appended. A rebuild fills it, for a header older than the
+    # field from the run-config store (_known_configuration_name); until then such a run counts on
+    # no row of the configuration directory.
+    LOGIC_VERSION: int = 14
 
     def __init__(self, path: Path, roots: Optional[RunLogPaths] = None,
-                 declared_purposes: Optional[Callable[[], Dict[str, RunPurpose]]] = None):
+                 declared_purposes: Optional[Callable[[], Dict[str, Optional[RunPurpose]]]] = None,
+                 registered_names: Optional[Callable[[], Dict[Tuple[str, str], str]]] = None):
         """
         Args:
             path: The index file (file_logging.run_index)
             roots: The run-type roots `rebuild()` scans. Optional because most callers only
                 register and read; a caller that rebuilds must supply them
-            declared_purposes: What every configuration declares its runs are for, by file
-                name — asked once per `rebuild()` for the headers older than `run_purpose`.
+            declared_purposes: What every configuration declares its runs are for, by
+                configuration name — asked once per `rebuild()` for the headers older than `run_purpose`.
                 Handed in rather than imported: the configuration directory that answers it
                 reads this index itself. None means no such run is given a purpose
+            registered_names: Which file each registered configuration was, by its content id and
+                file name — asked once per `rebuild()` for the headers older than
+                `configuration_name`. Handed in, so an index a test points at a tree of its own
+                never reads the real run-config store. None means no such run is given a name
         """
         super().__init__(path)
         self._roots = roots
         self._declared_purposes = declared_purposes
+        self._registered_names = registered_names
 
     def register_run(self, header: RunHeader, run_dir: Path) -> None:
         """
@@ -402,12 +461,10 @@ class RunIndex(AbstractStoreIndex):
             run_dir: The run's own directory
         """
         write_run_header(header, run_dir)
-        frame = self.read()
-        frame = frame[frame['run_id'] != header.run_id]
         row = pd.DataFrame([{
             'run_id': header.run_id,
             'start_time': header.start_time.isoformat(),
-            'run_type': header.run_type,
+            'run_type': str(header.run_type),
             'run_name': header.run_name,
             'parent_id': header.parent_id,
             'parent_kind': str(header.parent_kind) if header.parent_kind else None,
@@ -424,9 +481,15 @@ class RunIndex(AbstractStoreIndex):
             **_origin_columns(header),
             **_kind_columns(header),
             'stream_files': [],
-            **_purpose_columns(header, {}),
+            **_purpose_columns(header, {}, header.configuration_name),
+            'configuration_name': header.configuration_name,
         }])
-        self.write_incremental(pd.concat([frame, row], ignore_index=True))
+        # The read and the write are one step: a run registering in between would otherwise be
+        # written back without its row (#650)
+        with self.updating():
+            frame = self.read()
+            frame = frame[frame['run_id'] != header.run_id]
+            self.write_incremental(pd.concat([frame, row], ignore_index=True))
 
     def record_artifacts(self, run_id: str, run_dir: Path) -> None:
         """
@@ -446,18 +509,23 @@ class RunIndex(AbstractStoreIndex):
             run_id: The run whose reports were just persisted
             run_dir: The run's own directory, whose io/ subfolder is listed
         """
-        frame = self.read()
-        if frame.empty or run_id not in set(frame['run_id']):
-            return
+        # Measured before the index is taken: the walk reads the run's directory, the index waits
+        # for nobody's disk
         names = _artifact_names(run_dir)
-        frame.loc[frame['run_id'] == run_id, 'size_bytes'] = dir_size(run_dir)
-        # A cell holding a list needs an object column, and `.apply` is the assignment form
-        # pandas accepts for one — a plain `.loc[mask] = names` would broadcast its elements.
-        mask = frame['run_id'] == run_id
-        frame['artifacts'] = frame['artifacts'].astype(object)
-        frame.loc[mask, 'artifacts'] = frame.loc[mask, 'artifacts'].apply(lambda _: names)
-        self._stamp_streams(frame, mask, _stream_names(run_dir))
-        self.write_incremental(frame)
+        size_bytes = dir_size(run_dir)
+        streams = _stream_names(run_dir)
+        with self.updating():
+            frame = self.read()
+            if frame.empty or run_id not in set(frame['run_id']):
+                return
+            frame.loc[frame['run_id'] == run_id, 'size_bytes'] = size_bytes
+            # A cell holding a list needs an object column, and `.apply` is the assignment form
+            # pandas accepts for one — a plain `.loc[mask] = names` would broadcast its elements.
+            mask = frame['run_id'] == run_id
+            frame['artifacts'] = frame['artifacts'].astype(object)
+            frame.loc[mask, 'artifacts'] = frame.loc[mask, 'artifacts'].apply(lambda _: names)
+            self._stamp_streams(frame, mask, streams)
+            self.write_incremental(frame)
 
     def record_streams(self, run_id: str, run_dir: Path) -> None:
         """
@@ -471,11 +539,13 @@ class RunIndex(AbstractStoreIndex):
             run_id: The run whose stream was just opened
             run_dir: The run's own directory, whose io/ subfolder is listed
         """
-        frame = self.read()
-        if frame.empty or run_id not in set(frame['run_id']):
-            return
-        self._stamp_streams(frame, frame['run_id'] == run_id, _stream_names(run_dir))
-        self.write_incremental(frame)
+        streams = _stream_names(run_dir)
+        with self.updating():
+            frame = self.read()
+            if frame.empty or run_id not in set(frame['run_id']):
+                return
+            self._stamp_streams(frame, frame['run_id'] == run_id, streams)
+            self.write_incremental(frame)
 
     @staticmethod
     def _stamp_streams(frame: pd.DataFrame, mask: pd.Series, names: List[str]) -> None:
@@ -510,6 +580,7 @@ class RunIndex(AbstractStoreIndex):
                         app_version=r.app_version or '',
                         git_commit=_or_none(r.git_commit),
                         config_snapshot=r.config_snapshot or '',
+                        configuration_name=_or_none(getattr(r, 'configuration_name', None)),
                         config_id=_or_none(getattr(r, 'config_id', None)) or '',
                         reporting=r.reporting or RunReporting.EXPECTED,
                         size_bytes=_int_or_zero(getattr(r, 'size_bytes', 0)),
@@ -578,7 +649,9 @@ class RunIndex(AbstractStoreIndex):
                 'RunIndex.rebuild() needs the run-type roots — construct it as '
                 'RunIndex(path, roots) when the index is to be rebuilt.'
             )
-        declared = self._declared_purposes() if self._declared_purposes is not None else {}
+        declared = _with_file_names(self._declared_purposes()
+                                    if self._declared_purposes is not None else {})
+        registered = self._registered_names() if self._registered_names is not None else {}
         rows = []
         for root in (self._roots.simulation, self._roots.autotrader):
             for header_path in Path(root).rglob(run_member_path(RunEntryMemberId.HEADER)):
@@ -591,10 +664,11 @@ class RunIndex(AbstractStoreIndex):
                         f'{type(error).__name__}: {str(error).splitlines()[0]}. Repair or remove '
                         f'the header, then rebuild again.')
                     continue
+                name = _known_configuration_name(header, registered)
                 rows.append({
                     'run_id': header.run_id,
                     'start_time': header.start_time.isoformat(),
-                    'run_type': header.run_type,
+                    'run_type': str(header.run_type),
                     'run_name': header.run_name,
                     'parent_id': header.parent_id,
                     'parent_kind': (str(header.parent_kind)
@@ -612,7 +686,8 @@ class RunIndex(AbstractStoreIndex):
                     **_origin_columns(header),
                     **_kind_columns(header),
                     'stream_files': _stream_names(run_dir),
-                    **_purpose_columns(header, declared),
+                    **_purpose_columns(header, declared, name),
+                    'configuration_name': name,
                 })
         self.write(pd.DataFrame(rows, columns=self.COLUMNS))
         return len(rows)

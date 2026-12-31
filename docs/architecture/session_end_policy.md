@@ -8,9 +8,9 @@ decisions rather than one.** Layer b (architecture / flow) per #323.
 | Config block | `session_end` in a profile · defaults in [app_config.json](../../configs/app_config.json) |
 | Broker posture | `brokers[].session_end_orders` in [market_config.json](../../configs/market_config.json) |
 | Policy resolution | [session_end_validator.py](../../python/framework/validators/session_end_validator.py) |
-| Live cleanup | [live_trade_executor.py:4020](../../python/framework/trading_env/live/live_trade_executor.py#L4020) |
-| Sim cleanup | [trade_simulator.py:1440](../../python/framework/trading_env/simulation/trade_simulator.py#L1440) |
-| A stop's wait for orders on their way | [autotrader_tick_loop.py:760](../../python/framework/autotrader/autotrader_tick_loop.py#L760) |
+| Live cleanup | [`LiveTradeExecutor.finish_remaining_orders`](../../python/framework/trading_env/live/live_trade_executor.py) |
+| Sim cleanup | [`TradeSimulator.finish_remaining_orders`](../../python/framework/trading_env/simulation/trade_simulator.py) |
+| A stop's wait for orders on their way | [`AutotraderStopWait.wait_for_orders`](../../python/framework/autotrader/event_loop/autotrader_stop_wait.py) |
 | Its settings | `autotrader.shutdown` in [app_config.json](../../configs/app_config.json) |
 | Accounting rule | [reporting_pipeline.md](reporting_pipeline.md) — *Realised vs valued* |
 | Tests | [session_end_tests.md](../tests/autotrader/session_end_tests.md) |
@@ -57,7 +57,7 @@ An order still **on its way** when the run ends rests nowhere yet and is none of
 
 | | LONG | SHORT | at the end |
 |---|---|---|---|
-| **Spot** | owning the base asset (a balance) | **no naked short** — a SELL without the holding is rejected with `INSUFFICIENT_FUNDS` ([abstract_trade_executor.py:1810](../../python/framework/trading_env/abstract_trade_executor.py#L1810)); a "SHORT" is only the sale of a holding | the asset stays in the account and the **position book remembers** the entry (#355) |
+| **Spot** | owning the base asset (a balance) | **no naked short** — a SELL without the holding is rejected with `INSUFFICIENT_FUNDS` ([`AbstractTradeExecutor._fill_open_order`](../../python/framework/trading_env/abstract_trade_executor.py)); a "SHORT" is only the sale of a holding | the asset stays in the account and the **position book remembers** the entry (#355) |
 | **Margin** | a real position at the broker | a real position at the broker | the position stays in the market; MT5 returns it on the next boot (#209) |
 
 That last row is why the position book exists only at spot: at margin you **ask** the broker,
@@ -245,9 +245,10 @@ wait for it would only run out, and the cleanup books it unaccounted with an ERR
 **And once more after the session-end event.** A strategy may close on its way out, from
 `on_session_end`. Such a close is waited for the same way, so its fill is booked before the cleanup,
 and both waits keep to one bound: the second goes on from the time the first spent, and does not
-run at all once the first ran out, because the worker stopped with it. The logic does not hear what
-this second wait settles: the session-end event stays the last thing it is told. An open and its
-close carry the same id, so the stop tells its orders apart by id and action.
+run at all once the first ran out, because the worker stopped with it. The logic hears what this
+second wait settled, and how the bound ended what it did not, in `on_session_end_order_outcome`, once
+the wait is over (#642); a backtest settles such an order at its last quote the same way. An open and
+its close carry the same id, so the stop tells its orders apart by id and action.
 
 ### One wait pass
 
@@ -303,6 +304,13 @@ again after it, because a fill the cleanup found, on a read after a refused canc
 **At margin the carry-over holds no book:** such a fill reaches the report and not the next session,
 which reads its positions from the venue (#209).
 
+A third write closes the session, once the results are collected. Three of the carried figures are
+not final before that: the last booking period is sealed only there, the run-end equity sample can
+deepen the drawdown, and the positions are marked once more, which can deepen their excursion
+extrema. The closing write carries the period floor, the drawdown curve and, under the same gate as
+the first write, the open book again (#537, #497, #542). A figure that a later step of the end can
+still move is written after that step, never only before it.
+
 Under a declared kill every venue call of the cleanup, and each part of the end read, asks the
 budget first. The read at the START is untouched: a session that has not begun has no kill to fit
 under.
@@ -348,21 +356,21 @@ populated.
 
 | What | Where |
 |---|---|
-| The config block | [autotrader_defaults_config_types.py:274](../../python/framework/types/config_types/autotrader_defaults_config_types.py#L274) |
-| The broker posture | [market_config_types.py:174](../../python/framework/types/config_types/market_config_types.py#L174) · [market_config_manager.py:285](../../python/configuration/market_config_manager.py#L285) |
-| Policy resolution + the three refusals | [session_end_validator.py:36](../../python/framework/validators/session_end_validator.py#L36) |
-| The incoherent pair | [session_end_validator.py:80](../../python/framework/validators/session_end_validator.py#L80) |
-| Resolved at startup, before anything is touched | [autotrader_main.py:614](../../python/framework/autotrader/autotrader_main.py#L614) |
-| The shutdown call site | [autotrader_main.py:1447](../../python/framework/autotrader/autotrader_main.py#L1447) |
-| The contract | [abstract_trade_executor.py:2889](../../python/framework/trading_env/abstract_trade_executor.py#L2889) |
-| `check_clean_shutdown(expect_flat)` | [abstract_trade_executor.py:2918](../../python/framework/trading_env/abstract_trade_executor.py#L2918) |
-| The open-position report row | [report_types.py:545](../../python/framework/types/api/report_types.py#L545) |
-| The equity curve, one scale for both writers | [portfolio_manager.py:1380](../../python/framework/trading_env/portfolio_manager.py#L1380) |
-| The adoption prompt that states this policy | [cold_start_adopter.py:1005](../../python/framework/autotrader/cold_start/cold_start_adopter.py#L1005) |
-| A stop's wait and one pass of it | [autotrader_tick_loop.py:760](../../python/framework/autotrader/autotrader_tick_loop.py#L760) · [autotrader_tick_loop.py:824](../../python/framework/autotrader/autotrader_tick_loop.py#L824) |
-| What it waits for | [live_trade_executor.py:3810](../../python/framework/trading_env/live/live_trade_executor.py#L3810) |
-| A bound that runs out | [live_trade_executor.py:3894](../../python/framework/trading_env/live/live_trade_executor.py#L3894) |
-| The budget, and the check at the start | [stop_budget.py:16](../../python/framework/autotrader/stop_budget.py#L16) · [stop_budget_validator.py:31](../../python/framework/validators/stop_budget_validator.py#L31) |
+| The config block | [`SessionEndDefaults`](../../python/framework/types/config_types/autotrader_defaults_config_types.py) |
+| The broker posture | [`BrokerEntryConfig.session_end_orders`](../../python/framework/types/config_types/market_config_types.py) · [`MarketConfigManager.get_session_end_orders`](../../python/configuration/market_config_manager.py) |
+| Policy resolution + the three refusals | [`resolve_session_end_policy`](../../python/framework/validators/session_end_validator.py) |
+| The incoherent pair | [`_check_adoption_pair`](../../python/framework/validators/session_end_validator.py) |
+| Resolved at startup, before anything is touched | [`AutotraderMain._run`](../../python/framework/autotrader/autotrader_main.py) |
+| The shutdown call site | [`AutotraderMain._shutdown`](../../python/framework/autotrader/autotrader_main.py) |
+| The contract | [`AbstractTradeExecutor.finish_remaining_orders`](../../python/framework/trading_env/abstract_trade_executor.py) |
+| `check_clean_shutdown(expect_flat)` | [`AbstractTradeExecutor.check_clean_shutdown`](../../python/framework/trading_env/abstract_trade_executor.py) |
+| The open-position report row | [`OpenPositionRow`](../../python/framework/types/api/report_types.py) |
+| The equity curve, one scale for both writers | [`PortfolioManager._extend_equity_curve`](../../python/framework/trading_env/portfolio_manager.py) |
+| The adoption prompt that states this policy | [`ColdStartAdopter._may_adopt`](../../python/framework/autotrader/cold_start/cold_start_adopter.py) |
+| A stop's wait and one pass of it | [`AutotraderStopWait.wait_for_orders`](../../python/framework/autotrader/event_loop/autotrader_stop_wait.py) · [`AutotraderStopWait._run_order_wait_pass`](../../python/framework/autotrader/event_loop/autotrader_stop_wait.py) · [`dispatch_live_order_wait`](../../python/framework/loop/loop_event_dispatcher.py) |
+| What it waits for | [`LiveTradeExecutor.get_awaited_orders`](../../python/framework/trading_env/live/live_trade_executor.py) |
+| A bound that runs out | [`LiveTradeExecutor.give_up_on_awaited_orders`](../../python/framework/trading_env/live/live_trade_executor.py) |
+| The budget, and the check at the start | [`StopBudget`](../../python/framework/autotrader/stop_budget.py) · [`check_stop_budget`](../../python/framework/validators/stop_budget_validator.py) |
 
 ## Related
 

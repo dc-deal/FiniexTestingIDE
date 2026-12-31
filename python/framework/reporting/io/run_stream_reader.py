@@ -86,7 +86,7 @@ def _ends_of(handle: BinaryIO, path: Path, block_bytes: int) -> RunStreamEnds:
     handle.seek(0)
     header, first = _read_head(handle, path)
     last, truncated = _read_tail(handle, size, block_bytes, path)
-    if last is not None and _is_header(last):
+    if last is not None and is_stream_header(last):
         last = None
     return RunStreamEnds(header=header, first=first, last=last, truncated_tail=truncated)
 
@@ -102,7 +102,20 @@ def read_stream_lines(path: Path) -> RunStreamFile:
         The file's lines
     """
     path = Path(path)
-    data = path.read_bytes()
+    return stream_lines_of_bytes(path.read_bytes(), path)
+
+
+def stream_lines_of_bytes(data: bytes, path: Path) -> RunStreamFile:
+    """
+    The lines of a stream file already read whole — for a caller that needs the bytes too.
+
+    Args:
+        data: The file's bytes
+        path: The file, for the error a damaged line raises
+
+    Returns:
+        The file's lines
+    """
     pieces = data.split(b'\n')
     # The piece after the last newline: empty when the file ends on one
     trailing = pieces.pop()
@@ -114,12 +127,12 @@ def read_stream_lines(path: Path) -> RunStreamFile:
     truncated = False
     last_unterminated = False
     for line_no, piece, complete in numbered:
-        record = _parse(piece, path, complete=complete, where=f'line {line_no}')
+        record = parse_stream_line(piece, path, complete=complete, where=f'line {line_no}')
         if record is None:
             # An empty line, or the last one cut off mid-write
             truncated = truncated or (not complete and bool(piece.strip()))
             continue
-        if _is_header(record):
+        if is_stream_header(record):
             if header is None and not lines:
                 header = record
             continue
@@ -142,13 +155,13 @@ def _read_head(handle: BinaryIO,
         (the header or None when the first line is none, the first record or None)
     """
     line = handle.readline()
-    record = _parse(line, path, complete=line.endswith(b'\n'), where='the first line')
-    if record is None or not _is_header(record):
+    record = parse_stream_line(line, path, complete=line.endswith(b'\n'), where='the first line')
+    if record is None or not is_stream_header(record):
         return None, record
     line = handle.readline()
     if not line:
         return record, None
-    return record, _parse(line, path, complete=line.endswith(b'\n'), where='the second line')
+    return record, parse_stream_line(line, path, complete=line.endswith(b'\n'), where='the second line')
 
 
 def _read_tail(handle: BinaryIO, size: int, block_bytes: int,
@@ -182,17 +195,17 @@ def _read_tail(handle: BinaryIO, size: int, block_bytes: int,
     trailing = pieces[-1]
     truncated = False
     if trailing.strip():
-        record = _parse(trailing, path, complete=False, where='the last line')
+        record = parse_stream_line(trailing, path, complete=False, where='the last line')
         if record is not None:
             return record, False
         truncated = True
     for line in reversed(whole):
         if line.strip():
-            return _parse(line, path, complete=True, where='the last complete line'), truncated
+            return parse_stream_line(line, path, complete=True, where='the last complete line'), truncated
     return None, truncated
 
 
-def _parse(line: bytes, path: Path, complete: bool, where: str) -> Optional[Dict[str, Any]]:
+def parse_stream_line(line: bytes, path: Path, complete: bool, where: str) -> Optional[Dict[str, Any]]:
     """
     One line as a record.
 
@@ -208,7 +221,8 @@ def _parse(line: bytes, path: Path, complete: bool, where: str) -> Optional[Dict
     try:
         text = line.decode('utf-8')
     except UnicodeDecodeError as e:
-        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not UTF-8: {e}') from e
+        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not UTF-8: {e}',
+                                            served_cause=f'{where} is damaged') from e
     if not text.strip():
         return None
     try:
@@ -216,13 +230,15 @@ def _parse(line: bytes, path: Path, complete: bool, where: str) -> Optional[Dict
     except json.JSONDecodeError as e:
         if not complete:
             return None
-        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: {e}') from e
+        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: {e}',
+                                            served_cause=f'{where} is damaged') from e
     if not isinstance(record, dict):
-        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not a JSON object')
+        raise ReportArtifactUnreadableError(path.name, str(path), f'{where}: not a JSON object',
+                                            served_cause=f'{where} is damaged')
     return record
 
 
-def _is_header(record: Dict[str, Any]) -> bool:
+def is_stream_header(record: Dict[str, Any]) -> bool:
     """
     Whether a record is a stream's header line.
 

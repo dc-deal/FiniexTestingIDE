@@ -5,14 +5,14 @@ Mint a consumer token for the HTTP API, print an account entry for it to act for
 is configured. Nothing here writes a file: both commands print a block for the operator to paste.
 
     python python/cli/api_token_cli.py account --id analyst --kind person \
-        --display-name 'Analyst'
+        --display-name 'Analyst' --profile-picture brand.signet-round
     python python/cli/api_token_cli.py mint --consumer viewer --account analyst \
         --grants 'bars:*' 'brokers:*'
     python python/cli/api_token_cli.py list
 """
 
 import argparse
-from typing import List
+from typing import List, Optional
 
 from python.configuration.api_auth.api_account_manager import ApiAccountManager
 from python.configuration.api_auth.api_token_manager import ApiTokenManager
@@ -39,7 +39,8 @@ class ApiTokenCli:
         """
         print(self._manager.render_mint(consumer, grants, account, note))
 
-    def cmd_account(self, account_id: str, kind: str, display_name: str, note: str) -> None:
+    def cmd_account(self, account_id: str, kind: str, display_name: str, note: str,
+                    profile_picture: Optional[str]) -> None:
         """
         Print one account entry for the operator to paste.
 
@@ -48,8 +49,10 @@ class ApiTokenCli:
             kind: `person` or `service`
             display_name: How a human reads it
             note: One line on who or what this is
+            profile_picture: The id of a picture the server carries, or None for none
         """
-        print(ApiAccountManager().render_account(account_id, kind, display_name, note))
+        print(ApiAccountManager().render_account(account_id, kind, display_name, note,
+                                                 profile_picture))
 
     def cmd_list(self) -> None:
         """Show which consumers are configured, and never their tokens."""
@@ -87,6 +90,10 @@ def main() -> None:
         help='person, or service for a machine consumer such as a sibling project')
     account_parser.add_argument('--display-name', required=True, help='How a human reads it')
     account_parser.add_argument('--note', default='', help='Who or what this is')
+    account_parser.add_argument(
+        '--profile-picture', default=None,
+        help='The id of a picture the server carries, e.g. brand.signet-round '
+             '(GET /api/v1/pictures lists them)')
 
     subparsers.add_parser('list', help='Show configured consumers (never their tokens)')
 
@@ -96,7 +103,8 @@ def main() -> None:
     if args.command == 'mint':
         cli.cmd_mint(args.consumer, args.grants, args.account, args.note)
     elif args.command == 'account':
-        cli.cmd_account(args.account_id, args.kind, args.display_name, args.note)
+        cli.cmd_account(args.account_id, args.kind, args.display_name, args.note,
+                        args.profile_picture)
     elif args.command == 'list':
         cli.cmd_list()
     else:

@@ -73,12 +73,14 @@ zeros is a run's age rather than a contradiction.
 
 ## The decline, and why the share is carried rather than computed
 
-`account_max_drawdown` is the amount, `max_equity` the peak it fell from, `account_max_dd_pct` the
-share it was — **all three from the same account**, named by `account_max_drawdown_unit`.
+`account_max_drawdown` is the amount, `account_max_dd_pct` the share it was of the peak it fell from,
+`max_equity` the highest equity the account reached — **all three from the same account**, named by
+`account_max_drawdown_unit`.
 
 The share is carried rather than derived from the other two because it was measured against the
-peak standing at the time. Dividing the stored amount by the stored peak is a different
-calculation and answers a different question. Where no account declined, the trio names the first
+peak standing at the time, and `max_equity` may have come after it: an account that goes 120, 90, 150
+fell 30 from 120, a quarter, and its `max_equity` is 150. Dividing the one by the other gives a fifth,
+a share it never fell. Where no account declined, the trio names the first
 account and its peak.
 
 Over several accounts the trio is the deepest account's, never a sum.
@@ -90,7 +92,7 @@ Over several accounts the trio is the deepest account's, never a sum.
 never folded in.
 
 The separation matters most to anything that ranks runs. A ranking on `net_pnl` alone puts a
-variant still **holding** a winner below one that closed it — the same distortion in the other
+run still **holding** a winner below one that closed it — the same distortion in the other
 direction as closing every position at the run's end would cause.
 
 ## One account's figure, and the sum beside it
@@ -137,8 +139,10 @@ currency and stand outside the per-currency rows. `unit_count` at this level is 
 count — scenarios in a backtest, 1 in a live session.
 
 What each count means, and the same counts per unit, are on
-[execution stats](/api/v1/docs/execution-stats); executed over submitted and adopted is
-`execution_rate_pct` on the [aggregated portfolio](/api/v1/docs/aggregated-portfolio).
+[execution stats](/api/v1/docs/execution-stats). `execution_rate_pct` is executed over submitted
+and adopted, in percent, over the run's counts — the same formula the
+[aggregated portfolio](/api/v1/docs/aggregated-portfolio) applies per currency; `0.0` when no order
+was handled.
 
 ## Which units are missing from the figures, and why
 

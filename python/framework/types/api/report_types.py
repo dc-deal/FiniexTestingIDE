@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, computed_field
 
 from python.framework.types.api.recording_state_types import RecordingState
 from python.framework.types.autotrader_types.safety_session_types import FlattenOutcome
+from python.framework.types.disturbance_episode_types import DisturbanceOrigin
 from python.framework.types.fill_slippage_types import SlippageReference
 from python.framework.types.live_types.broker_truth_types import (
     BrokerTruthPart,
@@ -28,11 +29,15 @@ from python.framework.types.live_types.reconciliation_types import ReconcileStat
 # re-derived from — and the safety report's job is to surface exactly that record. A parallel
 # row type would be a hand-maintained copy of it, and a copy is what silently drops a field.
 from python.framework.types.persistence_types import RiskBaseline
-from python.framework.types.run_kind_types import OrdersTo, TicksFrom
+from python.framework.types.rendering_types import BatchStatus
+from python.framework.types.run_kind_types import OrdersTo, RunType, TicksFrom
 from python.framework.types.run_origin_types import CodeIdentity, CodeStand, RunChannel, RunOrigin
-from python.framework.types.run_outcome_types import RunOutcome
+from python.framework.types.served_model import ServedModel
+from python.framework.types.twin_pairing_types import TwinPairingRecord
+from python.framework.types.run_outcome_types import RunOutcome, ShutdownMode
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.trading_env_types.broker_types import FeeSource
+from python.framework.types.trading_env_types.entry_hold_types import EntryHoldLift, EntryHoldReason
 from python.framework.types.trading_env_types.order_event_types import (
     OrderEventPlane,
     OrderEventType,
@@ -41,6 +46,7 @@ from python.framework.types.trading_env_types.order_event_types import (
 from python.framework.types.trading_env_types.order_types import (
     CloseType,
     FeeReport,
+    LimitFillEvidence,
     OrderAction,
     OrderDirection,
     OrderEndReason,
@@ -49,7 +55,9 @@ from python.framework.types.trading_env_types.order_types import (
     OrderStatus,
     OrderType,
     RejectionReason,
+    StopTriggerBasis,
 )
+from python.framework.utils.trading_math.order_math import execution_rate_pct
 
 # WHAT MAKES ONE ROW of each deployment view unique. Declared once, read by the response model
 # below AND by the fold that produces the rows (`deployment_history_builder` passes SESSION_KEY
@@ -77,7 +85,7 @@ SESSION_KEY = ('run_id', 'currency')
 BOOKING_PERIOD_KEY = ('run_id', 'unit_name', 'period_no')
 
 
-class ExecutionRow(BaseModel):
+class ExecutionRow(ServedModel):
     """One broker execution / fill (#330) — the projection of a BrokerTrade (#393)."""
     trade_id: str
     side: str               # 'buy' | 'sell'
@@ -95,18 +103,27 @@ class ExecutionRow(BaseModel):
     shared_by: int | None = None
 
 
-class TradeHistoryRow(BaseModel):
+class TradeHistoryRow(ServedModel):
     """One closed trade, rendered identically to CSV / console / API."""
     position_id: str
+    """The id of the position the row belongs to. It is unique within its run unit."""
+
     symbol: str
-    direction: str          # 'long' | 'short'
+    direction: OrderDirection
+    """The direction of the position, `long` or `short`."""
+
     lots: float
+    """
+    The size the row states, in lots. Here what this record closed: the position's size when it
+    opened is `entry_lots`.
+    """
+
     entry_price: float
     entry_time: str         # ISO-8601 UTC
     exit_price: float
     exit_time: str          # ISO-8601 UTC
     duration_s: float
-    close_reason: str       # '' (manual) | 'sl_triggered' | 'tp_triggered' | 'scenario_end'
+    close_reason: str       # '' (manual) | 'sl_triggered' | 'tp_triggered' | 'scenario_end' | 'closed_externally'
     gross_pnl: float
     total_fees: float
     net_pnl: float
@@ -135,10 +152,17 @@ class TradeHistoryRow(BaseModel):
     mae_distance: float = 0.0
     mfe_distance: float = 0.0
     price_unit: str = ''
+    # Whether the bot saw this trade's exit (#627). False for a close made outside the bot
+    # (`close_reason: closed_externally`): the exit price is the entry price, the gross P&L zero by
+    # construction rather than measured, and the fees the ones the bot paid. True on every row
+    # written before the field existed, none of which was such a close.
+    exit_observed: bool = True
     r_multiple: float | None = None  # net_pnl / initial_risk; None when no stop loss
     # Full projection (#393) — lets the console audit table render purely from the model
     scenario_name: str = ''     # owning run unit (sim: scenario; live: session) → grouping
-    entry_tick_index: int = 0   # chronological sort key within a unit
+    # The chronological sort key within a unit; None for a position a session restored at boot,
+    # which opened in another session's numbering
+    entry_tick_index: Optional[int] = None
     exit_tick_index: int = 0
     entry_type: str = ''        # 'market' | 'limit' | 'stop' | 'stop_limit'
     stop_loss: float | None = None
@@ -167,8 +191,27 @@ class TradeHistoryRow(BaseModel):
     position_closes: int | None = None
     entry_lots: float | None = None
 
+    @computed_field
+    @property
+    def duration_ticks(self) -> Optional[int]:
+        """
+        How many ticks of its unit the trade was open, from its entry to the tick it closed on.
 
-class TradeAnalytics(BaseModel):
+        Derived rather than stored, so it cannot drift from the two indices it is read from. A
+        position a session restored at boot has no entry index in this session's numbering; a
+        record from before that was so still carries the index of the session that opened it, and
+        an exit before its entry shows that.
+
+        Returns:
+            The exit tick index less the entry tick index; None for a restored position, or where
+            the exit lies before the entry
+        """
+        if self.entry_tick_index is None or self.exit_tick_index < self.entry_tick_index:
+            return None
+        return self.exit_tick_index - self.entry_tick_index
+
+
+class TradeAnalytics(ServedModel):
     """
     Aggregate trade analytics (#389) for ONE account currency — risk-normalized
     profitability + SL calibration. Per-currency so the P&L-denominated fields
@@ -176,6 +219,8 @@ class TradeAnalytics(BaseModel):
     """
     currency: str = ''      # account currency this aggregate is over
     trade_count: int = 0    # trades in this currency group
+    """How many trades closed. Here the ones in this account currency."""
+
     # None = not measured: no trade has a defined R, as with a logic that keeps its own exits
     expectancy: float | None    # mean R over trades with a defined R
     # None = not measured (no R-defined winner / loser) — never 0.0, which a reader cannot
@@ -195,13 +240,35 @@ class TradeAnalytics(BaseModel):
     total_fees: float = 0.0  # Σ fees over the group
     # The WORST single excursion, beside the means above (#537). A mean says how much heat the
     # average trade took; this says how much the worst one did, which is the figure a stop level
-    # is actually judged against. Stored as the P&L magnitude, like its means.
+    # is actually judged against. Stored as the P&L magnitude; the means keep the sign.
     largest_mae: float = 0.0
     largest_mfe: float = 0.0
     # Mean holding time in seconds. Cheap here, and it is the axis a booking period makes
     # readable at all: a period whose trades average four hours is a different strategy from one
     # whose trades average four days, and net P&L cannot tell them apart.
     avg_trade_duration_s: float = 0.0
+    # The same holding time in the unit's ticks, from each trade's `duration_ticks`. 0 over no
+    # trade, like the seconds above
+    avg_trade_duration_ticks: float = 0.0
+    min_trade_duration_ticks: int = 0
+    max_trade_duration_ticks: int = 0
+    # The group's trades by direction and by outcome. A trade that realised nothing is neither a
+    # winner nor a loser — the rule the portfolio counters and the booking periods share
+    long_trades: int = 0
+    short_trades: int = 0
+    winning_trades: int = 0
+    losing_trades: int = 0
+    # How the group's trades were closed, by `close_reason`; `manual_closes` is every trade the
+    # other four do not name. `external_closes` counts `closed_externally` (#627)
+    sl_closes: int = 0
+    tp_closes: int = 0
+    scenario_end_closes: int = 0
+    external_closes: int = 0
+    manual_closes: int = 0
+    # Per trade: the group's totals over its trade count; 0.0 over no trade
+    avg_gross_pnl: float = 0.0
+    avg_fees: float = 0.0
+    avg_net_pnl: float = 0.0
     # The longest unbroken run of winners / losers, in REALISATION order.
     #
     # It carries a warning with it: this figure is NOT combinable across groups, and it is the
@@ -212,7 +279,7 @@ class TradeAnalytics(BaseModel):
     max_consecutive_losses: int = 0
 
 
-class TradeScenarioTotals(BaseModel):
+class TradeScenarioTotals(ServedModel):
     """Per-scenario trade-table totals (the per-scenario footer) — model-served, no renderer math."""
     scenario_name: str
     currency: str
@@ -230,7 +297,7 @@ class TradeScenarioTotals(BaseModel):
     total_modelled_spread_cost: float = 0.0
 
 
-class RunScopedReport(BaseModel):
+class RunScopedReport(ServedModel):
     """
     The base of every report a run persists as its own artifact.
 
@@ -263,7 +330,7 @@ class TradeHistoryReport(RunScopedReport):
     }
 
 
-class OrderHistoryRow(BaseModel):
+class OrderHistoryRow(ServedModel):
     """
     One order-lifecycle record (the resting/filled/rejected order list).
 
@@ -276,31 +343,62 @@ class OrderHistoryRow(BaseModel):
     their values.
     """
     order_id: str
+    """
+    The id of the position the order belongs to; the orders of one position share it. A close
+    refused before it was sent reads `close_` and that id.
+    """
+
     scenario_name: str = '' # owning run unit (sim: scenario; live: session) — #393 grouping
-    position_id: Optional[str] = None           # null until a position exists
+    position_id: Optional[str] = None
+    """The id of the position the row belongs to. Null until a position exists."""
+
     symbol: str
-    direction: Optional[OrderDirection] = None  # open: requested; close: the position's
+    direction: Optional[OrderDirection] = None
+    """
+    The direction of the position, `long` or `short`. On an open the one requested, on a close the
+    one of the position it closes.
+    """
+
     action: Optional[OrderAction] = None
+    """Whether the order opens or closes a position. An order that extends a position opens."""
+
     status: OrderStatus
     requested_lots: Optional[float] = None      # null where the order did not know it
     executed_lots: Optional[float] = None       # null unless something executed
     executed_price: Optional[float] = None      # null unless something executed
-    event_time: Optional[str] = None            # ISO-8601 UTC, on the run's canonical clock —
-                                                # when this row's event happened: the submission
-                                                # on a `pending` row, else the fill, the refusal,
-                                                # the cancel, the expiry
+    event_time: Optional[str] = None
+    """
+    When the row's event happened, on the run's own clock. ISO-8601 UTC; the submission on a
+    `pending` row, else the fill, the refusal, the cancel or the expiry.
+    """
+
     commission: float
     fee_source: Optional[FeeSource] = None      # where `commission` came from — the venue's own
                                                 # figure, or our model's estimate; null unless
                                                 # something executed
-    order_type: Optional[OrderType] = None      # the type the order was ASKED as, refusals
-                                                # included; a close is `market`
+    order_type: Optional[OrderType] = None
+    """
+    How the order was asked to execute: its type, kept after a stop triggered. A refused order has it
+    too, and a close is `market`.
+    """
+
     close_type: Optional[CloseType] = None      # full / partial — close rows only
-    rejection_reason: Optional[RejectionReason] = None  # null unless denied or rejected
+    rejection_reason: Optional[RejectionReason] = None
+    """Why the order was refused, as a code. Null unless the row is `denied` or `rejected`."""
+
     rejection_message: Optional[str] = None             # null unless denied or rejected
-    initiator: Optional[OrderInitiator] = None  # who ended it — cancelled, expired and
-                                                # unaccounted rows only
-    end_reason: Optional[OrderEndReason] = None  # why it ended — the same rows
+    initiator: Optional[OrderInitiator] = None
+    """
+    Who ended the order without a fill, or asked for its cancel. Null unless the row is `cancelled`,
+    `expired` or `unaccounted`.
+    """
+
+    end_reason: Optional[OrderEndReason] = None
+    """
+    Why the order ended without a fill, or why its cancel was asked for. Null unless the row is
+    `cancelled`, `expired` or `unaccounted`.
+    """
+
     # The order event this row was booked with (#631) — its key into the order-event stream.
     # Null on a pending row, which has no event yet, and on a record from before contract 44
     order_event_seq: Optional[int] = None
@@ -314,15 +412,54 @@ class OrderHistoryRow(BaseModel):
     slippage: Optional[float] = None
     slippage_pct: Optional[float] = None
 
+    def failure_label(self) -> str:
+        """
+        What a failed order's row names as its reason.
+
+        Returns:
+            Its rejection reason when refused, its end reason when not — or the status alone,
+            which for an undelivered order is the whole statement
+        """
+        if self.rejection_reason is not None:
+            return self.rejection_reason.value
+        if self.end_reason is not None:
+            return self.end_reason.value
+        return self.status.value
+
+
+class FailedOrdersOfUnit(ServedModel):
+    """How many failed orders of one run unit the order history lists."""
+    scenario_name: str
+    listed: int = 0
+
+
+class FailedOrderReason(ServedModel):
+    """How many listed failed orders share one status and one reason."""
+    status: OrderStatus
+    reason: str             # the row's failure label: rejection reason, end reason or status
+    count: int = 0
+
 
 class OrderHistoryReport(RunScopedReport):
     """The order-history table + light metadata (flat, like trade history)."""
     orders: list[OrderHistoryRow]
     count: int
     symbols: list[str]      # distinct symbols present (filter UX)
+    # The failed orders among `orders` — denied, rejected, undelivered, unaccounted — counted
+    # over the rows listed here. A long session's history keeps only its newest rows, so these
+    # can be fewer than the execution statistics' `orders_failed`, which count every one.
+    # One entry per unit (keyed by `scenario_name`), one per status and reason (keyed by both,
+    # the most frequent first), and their total. A filter counts them again over what it kept.
+    failed_listed: int = 0
+    failed_by_unit: list[FailedOrdersOfUnit] = []
+    failed_by_reason: list[FailedOrderReason] = []
+    # What makes one row of each list unique (§49) — an order row has no key: it is an event, and
+    # its position in the list is its identity
+    keys: dict[str, list[str]] = {
+        'orders': [], 'failed_by_unit': ['scenario_name'], 'failed_by_reason': ['status', 'reason']}
 
 
-class OrderEventRow(BaseModel):
+class OrderEventRow(ServedModel):
     """
     One transition in an order's life — a line of the run's order-event stream (#362).
 
@@ -335,21 +472,48 @@ class OrderEventRow(BaseModel):
     scenario_name: str                          # owning run unit (sim: scenario; live: session)
     seq: int                                    # strictly increasing within the unit — THE order
     event_type: OrderEventType
+    """What happened to the order in this step."""
+
     order_id: str
+    """
+    The id of the position the order belongs to; the orders of one position share it. A close
+    refused before it was sent reads `close_` and that id.
+    """
+
     submitted_seq: Optional[int] = None         # null only on `denied`, which was never submitted
     record_plane: OrderEventPlane = OrderEventPlane.BOT
     position_id: Optional[str] = None
+    """The id of the position the row belongs to. Null while the order belongs to none."""
+
     action: Optional[OrderAction] = None
-    order_type: Optional[OrderType] = None      # the type the order was ASKED as; null if unknown
+    """Whether the order opens or closes a position. An order that extends a position opens."""
+
+    order_type: Optional[OrderType] = None
+    """
+    How the order was asked to execute: its type, kept after a stop triggered. Null where it is not
+    known.
+    """
+
     symbol: Optional[str] = None
-    direction: Optional[OrderDirection] = None  # the POSITION's — a close's is the closed position's
+    direction: Optional[OrderDirection] = None
+    """
+    The direction of the position, `long` or `short`. A close has the direction of the position it
+    closes.
+    """
+
     client_order_id: Optional[str] = None       # our wire key (live)
     broker_ref: Optional[str] = None            # the venue's handle (live)
     previous_broker_ref: Optional[str] = None   # the handle an amend replaced
     trade_id: Optional[str] = None
     lots: Optional[float] = None
+    """
+    The size the row states, in lots. Here the quantity of this step: asked for, executed or ended.
+    """
+
     cum_lots: Optional[float] = None
     fill_price: Optional[float] = None
+    """The price the execution happened at."""
+
     limit_price: Optional[float] = None
     trigger_price: Optional[float] = None
     fee: Optional[float] = None
@@ -357,18 +521,39 @@ class OrderEventRow(BaseModel):
     fee_source: Optional[FeeSource] = None      # the venue's own figure, or our model's estimate
     submission_mid: Optional[float] = None
     submission_time_msc: Optional[int] = None
-    in_flight_ms: Optional[float] = None        # the answer to a submission: modelled / measured
-    event_time: Optional[str] = None            # ISO-8601 UTC, the run's canonical clock
+    in_flight_ms: Optional[float] = None
+    """
+    How long the venue took to answer the submission, in milliseconds. It stands on the acceptance
+    or refusal that answers it, modelled in a backtest and measured in a live session.
+    """
+
+    event_time: Optional[str] = None
+    """When the row's event happened, on the run's own clock. ISO-8601 UTC."""
+
     ts_init: Optional[str] = None               # ISO-8601 UTC, when this process saw it — live only
+    ts_event: Optional[str] = None              # ISO-8601 UTC, when the venue says it happened —
+                                                # live only, where its answer gives a stamp
     initiator: Optional[OrderInitiator] = None
+    """Who ended the order without a fill, or asked for its cancel. Null on every other step."""
+
     end_reason: Optional[OrderEndReason] = None
+    """
+    Why the order ended without a fill, or why its cancel was asked for. Null on every other step.
+    """
+
     rejection_reason: Optional[RejectionReason] = None
-    venue_reason: Optional[str] = None          # the venue's own code, passed through unread
+    """Why the order was refused, as a code. Null where the order itself was not refused."""
+
+    venue_reason: Optional[str] = None
+    """The venue's own code for a refusal, passed on as it came."""
+
     message: Optional[str] = None
+    """The sentence that goes with the row, for a person to read."""
+
     lost_request: Optional[OrderOperation] = None  # on unresolved / resolved: which request
 
 
-class VenueOrderRow(BaseModel):
+class VenueOrderRow(ServedModel):
     """One order the venue reported as open, in the venue's own terms (#362)."""
     broker_ref: str                             # the venue's handle
     client_order_id: Optional[str] = None       # our wire key, where the order carries one
@@ -382,7 +567,7 @@ class VenueOrderRow(BaseModel):
     status: BrokerOrderStatus
 
 
-class VenuePositionRow(BaseModel):
+class VenuePositionRow(ServedModel):
     """One position the venue reported — a margin account's; spot has none (#362)."""
     symbol: str
     direction: OrderDirection
@@ -391,7 +576,7 @@ class VenuePositionRow(BaseModel):
     broker_ref: Optional[str] = None
 
 
-class ReconcileDivergenceRow(BaseModel):
+class ReconcileDivergenceRow(ServedModel):
     """
     A divergent reconciliation picture by identity (#362).
 
@@ -409,7 +594,7 @@ class ReconcileDivergenceRow(BaseModel):
     stale_positions: int = 0
 
 
-class BrokerTruthRow(BaseModel):
+class BrokerTruthRow(ServedModel):
     """
     What the venue reported when a live session asked it — a broker-truth line of the run's
     order-event stream (#362).
@@ -455,7 +640,7 @@ class OrderEventsReport(RunScopedReport):
     }
 
 
-class VenueSnapshotRow(BaseModel):
+class VenueSnapshotRow(ServedModel):
     """
     What the venue held at one read of a live session (#362) — counted, with its balance sheet.
     The read itself, order by order, is the broker-truth line `seq` names on the order-event
@@ -468,7 +653,7 @@ class VenueSnapshotRow(BaseModel):
     unread_parts: list[BrokerTruthPart] = []
 
 
-class VenueReconciliation(BaseModel):
+class VenueReconciliation(ServedModel):
     """
     What a live session's reconciliation did over the whole session (#631): whether its
     configuration switched it on, the cycles that compared the venue with our books, the cycles
@@ -485,7 +670,7 @@ class VenueReconciliation(BaseModel):
     divergences_seen: Optional[int] = None          # summed over the cycles that saw them
 
 
-class VenueAccountRow(BaseModel):
+class VenueAccountRow(ServedModel):
     """
     One live session's account as its venue reported it — at the start, at the end, and what
     the reconciliation recorded in between (#362).
@@ -513,7 +698,7 @@ class VenueAccountReport(RunScopedReport):
     key: list[str] = ['name']
 
 
-class VenueEndpointPerformanceRow(BaseModel):
+class VenueEndpointPerformanceRow(ServedModel):
     """
     How one endpoint of the venue's REST API answered a live session (#631) — every call the
     session made to it, timed. The endpoint is the label the session's adapter gives the call,
@@ -542,7 +727,7 @@ class VenueApiPerformanceReport(RunScopedReport):
     key: list[str] = ['venue_endpoint']
 
 
-class OpenPositionRow(BaseModel):
+class OpenPositionRow(ServedModel):
     """
     One position still OPEN at run end (#492) — the counterpart to ActiveOrderRow.
 
@@ -562,7 +747,7 @@ class OpenPositionRow(BaseModel):
     restored from the carry-over.
     """
     position_id: str
-    direction: str          # 'long' | 'short'
+    direction: OrderDirection
     lots: float
     entry_price: float
     entry_time: str         # ISO-8601 UTC
@@ -573,7 +758,7 @@ class OpenPositionRow(BaseModel):
     take_profit: float | None = None
 
 
-class FeeSourceFills(BaseModel):
+class FeeSourceFills(ServedModel):
     """
     The fills whose fee came from ONE fee source, and what those fees came to (#508).
 
@@ -587,7 +772,42 @@ class FeeSourceFills(BaseModel):
     fill_fees: float        # the sum of their fee, in the account currency
 
 
-class PortfolioUnitRow(BaseModel):
+class DrawdownPeriodRow(ServedModel):
+    """
+    One of the deepest drawdown periods of a unit's account curve, from a peak until it was
+    recovered (#529).
+
+    A period opens with the first sample below the running peak and closes with the first sample
+    back at or above it, so two rows never describe one fall. Ranked by `depth_pct`, deepest first:
+    rank 1 is the period whose depth `account_max_dd_pct` measures.
+
+    Args:
+        rank: Its place among the deepest, 1 the deepest
+        peak: The account value it fell from
+        depth: How far below that peak its deepest sample lay, in the account currency
+        depth_pct: That depth as a share of the peak, in percent; None where the peak was not above
+            zero
+        started_at: The first sample below the peak, ISO-8601 UTC; None where the run's clock was not
+            set yet
+        trough_at: The deepest sample, ISO-8601 UTC; None as above
+        recovered_at: The first sample back at or above the peak, ISO-8601 UTC; None while the period
+            was still open when the unit ended
+        to_trough_s: Seconds from `started_at` to `trough_at`; None where either is unknown
+        duration_s: Seconds from `started_at` to `recovered_at`; None while the period is open, and
+            where an instant is unknown or lies before the start
+    """
+    rank: int
+    peak: float
+    depth: float
+    depth_pct: float | None = None
+    started_at: str | None = None
+    trough_at: str | None = None
+    recovered_at: str | None = None
+    to_trough_s: float | None = None
+    duration_s: float | None = None
+
+
+class PortfolioUnitRow(ServedModel):
     """Headline P&L of one run unit (sim: a scenario; live: the session)."""
     name: str               # scenario name (sim) / profile/session label (live)
     symbol: str
@@ -616,6 +836,10 @@ class PortfolioUnitRow(BaseModel):
     drawdown_carried_from: str = ''
     drawdown_restarts: int = 0
     drawdown_started_at: str = ''   # when the curve began, not when it was last handed over
+    # The five deepest drawdown periods of the same curve, deepest first (#529), the one still open among
+    # them; their row key is `rank`
+    account_drawdown_periods: list[DrawdownPeriodRow] = []
+    account_drawdown_periods_key: list[str] = ['rank']
     # The fees of the trades the unit CLOSED — what every trade row, booking period and trade
     # analytic sums. `fees_charged` is everything the run charged, open positions included;
     # the two differ by the fees of what is still open (contract 18).
@@ -678,8 +902,21 @@ class PortfolioUnitRow(BaseModel):
     # a scenario has no policy, its data simply ends.
     session_end_policy: str = ''
 
+    @computed_field
+    @property
+    def open_position_count(self) -> int:
+        """
+        How many positions the unit still held when it ended.
 
-class PortfolioAggregateRow(BaseModel):
+        Derived rather than stored, so it cannot drift from the list it counts.
+
+        Returns:
+            The number of open positions
+        """
+        return len(self.open_positions)
+
+
+class PortfolioAggregateRow(ServedModel):
     """Headline P&L rolled up per account currency (no cross-currency summing)."""
     currency: str
     unit_count: int         # scenarios in this currency group (live: 1)
@@ -735,7 +972,7 @@ class PortfolioReport(RunScopedReport):
     keys: dict[str, list[str]] = {'units': ['name'], 'aggregates': ['currency']}
 
 
-class ExecutionStatsRow(BaseModel):
+class ExecutionStatsRow(ServedModel):
     """
     Order-execution counts of one run unit (sim: a scenario; live: the session).
 
@@ -762,7 +999,7 @@ class ExecutionStatsRow(BaseModel):
     orders_failed: int = 0
 
 
-class ExecutionStatsTotals(BaseModel):
+class ExecutionStatsTotals(ServedModel):
     """
     Order counts summed across all units. Counts are currency-agnostic, so this is
     ONE object (no per-currency split, unlike the portfolio roll-up).
@@ -780,7 +1017,7 @@ class ExecutionStatsTotals(BaseModel):
     orders_failed: int = 0
 
 
-class FillSlippageSummary(BaseModel):
+class FillSlippageSummary(ServedModel):
     """
     The slippage of a run's fills of one reference kind (#631) — re-derived over the fills
     themselves, never combined from per-unit figures, since a mean of means is not a mean. Per
@@ -815,7 +1052,7 @@ class ExecutionStatsReport(RunScopedReport):
     }
 
 
-class ActiveOrderRow(BaseModel):
+class ActiveOrderRow(ServedModel):
     """
     One limit/stop order still resting when its unit's data ended.
 
@@ -834,7 +1071,7 @@ class ActiveOrderRow(BaseModel):
     take_profit: float | None = None
 
 
-class NeverConfirmedOrderRow(BaseModel):
+class NeverConfirmedOrderRow(ServedModel):
     """
     One order whose in-flight phase ended without the venue ever confirming it (#362).
 
@@ -848,7 +1085,7 @@ class NeverConfirmedOrderRow(BaseModel):
     message: str | None = None
 
 
-class PendingOrdersUnitRow(BaseModel):
+class PendingOrdersUnitRow(ServedModel):
     """
     How one run unit's orders left their in-flight phase, derived from its order-event stream.
 
@@ -871,6 +1108,43 @@ class PendingOrdersUnitRow(BaseModel):
     active_limit_orders: list[ActiveOrderRow] = []
     active_stop_orders: list[ActiveOrderRow] = []
 
+    @computed_field
+    @property
+    def active_limit_count(self) -> int:
+        """
+        How many limit orders were still resting when the unit ended.
+
+        Derived rather than stored, so it cannot drift from the list it counts.
+
+        Returns:
+            The number of active limit orders
+        """
+        return len(self.active_limit_orders)
+
+    @computed_field
+    @property
+    def active_stop_count(self) -> int:
+        """
+        How many stop orders were still resting when the unit ended.
+
+        Derived rather than stored, so it cannot drift from the list it counts.
+
+        Returns:
+            The number of active stop orders
+        """
+        return len(self.active_stop_orders)
+
+    @computed_field
+    @property
+    def active_order_count(self) -> int:
+        """
+        How many orders of either kind were still resting when the unit ended.
+
+        Returns:
+            The active limit and stop orders together
+        """
+        return len(self.active_limit_orders) + len(self.active_stop_orders)
+
 
 class PendingOrdersReport(RunScopedReport):
     """
@@ -884,7 +1158,7 @@ class PendingOrdersReport(RunScopedReport):
     key: list[str] = ['name']
 
 
-class ModelledSpreadDetail(BaseModel):
+class ModelledSpreadDetail(ServedModel):
     """
     What a scenario's ticks without a quote were given in place of one (#602) — enough to tell two
     runs apart by what their fills were charged, and to re-derive the charge from the archive.
@@ -897,7 +1171,7 @@ class ModelledSpreadDetail(BaseModel):
     day_digest: str                  # SHA256 over the day estimates used, the factor and the rules
 
 
-class ScenarioDetailsRow(BaseModel):
+class ScenarioDetailsRow(ServedModel):
     """Per-scenario execution + signal metadata (sim batch — the SCENARIO DETAILS section)."""
     name: str
     symbol: str
@@ -911,8 +1185,8 @@ class ScenarioDetailsRow(BaseModel):
     # a set mixing brokers or eras is exactly where the run-level roll-up stops being enough.
     # Distinct, sorted, comma-joined by the shared encoding, so the two can be compared.
     data_format_versions: str = ''
-    origin_classes: str = ''
-    origin_evidence_grades: str = ''
+    data_origin_classes: str = ''
+    data_origin_evidence_grades: str = ''
     # Empty where the scenario mounted no BAR file — the only archive that stamps a basis.
     # Not filled from the broker declaration: that is the borrowing the stamp prevents (§31c).
     price_bases: str = ''
@@ -921,10 +1195,18 @@ class ScenarioDetailsRow(BaseModel):
     account_currency: str = ''      # resolved P&L denomination currency
     account_currency_explicit: bool = False  # True when set in config (not auto-derived)
     status: str = 'success'         # 'success' | 'failed' | 'hybrid' (partial + error)
-    # Wall time the scenario's subprocess took, preparation to result, in MILLISECONDS
-    # (monotonic clock)
     execution_time_ms: float = 0.0
+    """
+    How long the scenario took to compute, in milliseconds. Real time from its preparation to its
+    result, on a clock that only moves forward; the market time it covered is another figure.
+    """
+
     ticks_processed: int = 0
+    # The algo's passes (#460): the ticks that arrived in one millisecond are one pass, so the
+    # passes fall below the ticks where ticks share a millisecond. The heartbeat logic's passes
+    # between ticks are counted apart. None in a record written before contract 57: not counted.
+    algo_passes: Optional[int] = None
+    ghost_passes: Optional[int] = None
     first_tick_time: str = ''       # ISO-8601 UTC, '' if none
     last_tick_time: str = ''
     tick_timespan_seconds: float = 0.0
@@ -942,8 +1224,63 @@ class ScenarioDetailsRow(BaseModel):
     error_type: str = ''
     error_message: str = ''
 
+    @computed_field
+    @property
+    def non_flat_signals(self) -> Optional[int]:
+        """
+        The decisions that asked to buy or sell.
 
-class DataBrokerRow(BaseModel):
+        Returns:
+            The buy and sell signals together; None where the decisions were not counted
+        """
+        if self.buy_signals is None or self.sell_signals is None:
+            return None
+        return self.buy_signals + self.sell_signals
+
+    @computed_field
+    @property
+    def non_flat_signal_pct(self) -> Optional[float]:
+        """
+        The decisions that asked to buy or sell, per pass — an algo pass or a heartbeat logic's
+        pass between ticks, each deciding at most once (#460).
+
+        Returns:
+            In percent of the passes; 0.0 without a pass, None where the decisions were not counted
+        """
+        if self.non_flat_signals is None:
+            return None
+        passes = self._pass_count()
+        return (self.non_flat_signals / passes * 100) if passes else 0.0
+
+    @computed_field
+    @property
+    def trades_requested_pct(self) -> Optional[float]:
+        """
+        The trades the decisions requested, per pass — algo and heartbeat (#460).
+
+        Returns:
+            In percent of the passes; 0.0 without a pass, None where the decisions were not counted
+        """
+        if self.trades_requested is None:
+            return None
+        passes = self._pass_count()
+        return (self.trades_requested / passes * 100) if passes else 0.0
+
+    def _pass_count(self) -> int:
+        """
+        The passes the per-pass shares divide by: every pass that can decide, an algo pass and a
+        heartbeat logic's pass between ticks alike.
+
+        Returns:
+            The algo and heartbeat passes; the ticks in a record written before passes were
+            counted, where each tick was one pass
+        """
+        if self.algo_passes is None:
+            return self.ticks_processed
+        return self.algo_passes + (self.ghost_passes or 0)
+
+
+class DataBrokerRow(ServedModel):
     """
     One data broker a run read ticks from, with what that broker IS and what was read over it.
 
@@ -964,6 +1301,11 @@ class DataBrokerRow(BaseModel):
     scenario_count: int
     symbols: list[str]      # sorted, distinct
     price_bases: str = ''   # distinct, sorted, comma-joined across this broker's scenarios
+    # Whose data the scenarios over this broker read (#647) — the data origin of their input files,
+    # distinct, sorted, comma-joined, as each scenario row already says it. `external` names a
+    # venue's published history; empty where no scenario recorded one (a scenario that failed
+    # before its data was mounted)
+    data_origin_classes: str = ''
 
 
 class ScenarioDetailsReport(RunScopedReport):
@@ -981,6 +1323,39 @@ class ScenarioDetailsReport(RunScopedReport):
     # figures of `portfolio` join onto, on this key.
     keys: dict[str, list[str]] = {'units': ['name'], 'data_brokers': ['data_broker_type']}
 
+    @computed_field
+    @property
+    def scenario_count(self) -> int:
+        """
+        How many scenarios the report lists, a failed one included.
+
+        Returns:
+            The number of unit rows
+        """
+        return len(self.units)
+
+    @computed_field
+    @property
+    def failed_scenario_count(self) -> int:
+        """
+        How many of them did not end in success.
+
+        Returns:
+            The rows whose status is not `success`
+        """
+        return sum(1 for unit in self.units if unit.status != 'success')
+
+    @computed_field
+    @property
+    def completed_scenario_count(self) -> int:
+        """
+        How many of them ended in success.
+
+        Returns:
+            All rows less the failed ones
+        """
+        return self.scenario_count - self.failed_scenario_count
+
 
 class RunReporting(StrEnum):
     """
@@ -991,6 +1366,21 @@ class RunReporting(StrEnum):
     """
     EXPECTED = 'expected'
     NONE = 'none'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return RUN_REPORTING_LABELS[self]
+
+
+RUN_REPORTING_LABELS: Dict[RunReporting, str] = {
+    RunReporting.EXPECTED: 'Reports expected',
+    RunReporting.NONE: 'No reports',
+}
 
 
 class ParentKind(StrEnum):
@@ -1011,8 +1401,23 @@ class ParentKind(StrEnum):
     SWEEP = 'sweep'
     DEPLOYMENT = 'deployment'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
 
-class DataWindow(BaseModel):
+        Returns:
+            The label
+        """
+        return PARENT_KIND_LABELS[self]
+
+
+PARENT_KIND_LABELS: Dict[ParentKind, str] = {
+    ParentKind.SWEEP: 'Sweep',
+    ParentKind.DEPLOYMENT: 'Deployment',
+}
+
+
+class DataWindow(ServedModel):
     """
     The market window one unit of a run was DECLARED to cover — the date filter's axis.
 
@@ -1020,114 +1425,190 @@ class DataWindow(BaseModel):
     scenario actually processed is on `scenario-details` (`first_tick_time` / `last_tick_time`).
     One window per unit and never one span over all of them — a span over several scenarios would
     cover the gaps between them and claim a run touched a week none of its scenarios read.
-
-    Args:
-        unit_name: The unit the window belongs to (scenario name, or the session's unit name)
-        start_date: Where the window starts, ISO-8601 UTC
-        end_date: Where it ends, ISO-8601 UTC; None when it is open — a tick-limited scenario, or
-            a venue session, whose window is recorded at its start and stays open on the record
     """
+
     unit_name: str
+    """
+    The unit this entry belongs to. A scenario's name in a backtest; a session is one unit, named
+    after its profile, or after its symbol where the profile has no name.
+    """
+
     start_date: str
+    """When the declared window starts, in UTC."""
+
     end_date: Optional[str] = None
+    """
+    When the declared window ends, in UTC. Null while it is open: a scenario limited by a tick count
+    has no declared end, and a session on a live feed records its window at its start and never
+    closes it on the record.
+    """
 
 
-class RunHeader(BaseModel):
+class RunHeader(ServedModel):
     """
     What a run IS — written once, at the run's START, into its own directory.
 
     The single source of truth for a run's identity. Everything else that answers "which run is
-    this" is derived from it: the index, and every consumer that used to reconstruct the answer
-    from the directory path. Directories stay human-navigable (§36) but stop carrying meaning.
+    this" is derived from it.
 
     Written at the START, not the end, for one reason that decides the design: a run that
-    crashes is exactly the run somebody needs to identify. An artifact produced on the way out
+    crashes is exactly the run somebody needs to identify. A record produced on the way out
     is missing whenever it matters most.
-
-    Args:
-        run_id: The run's identity — also its directory name
-        start_time: When the run began (UTC, tz-aware)
-        run_type: Its category, the same value the API serves as `RunInfo.group`
-        run_name: The owning scenario set (sim) or profile (AutoTrader)
-        parent_id: What this run belongs to, or None when it stands alone — a sweep's id for one
-            of its combinations, a deployment's id for one of its sessions. Named `parent_id`
-            and not `parent_run_id` on purpose: neither parent is itself a run (a sweep has no
-            header — it is defined by the runs naming it). One field, several kinds of parent,
-            and the name has to stay true for all of them
-        parent_kind: WHICH kind of parent `parent_id` names. Written together with it and never
-            apart: the id alone is an untagged union, so a consumer that has to treat the kinds
-            differently can only guess. None on a standalone run — and also on a run written
-            before this field existed, which is why nothing refuses the pair
-        config_snapshot: File name of the config this run was commissioned with
-        config_id: The registered identity of that configuration (#538) — SHA256 over its
-            normalised content, so two runs naming the same id were given the same file and a
-            changed file mints a new one. Empty on a run that started before the store existed,
-            and on one whose config could not be registered. It names the INPUT to the cascade —
-            what the run was given, not what it ran with
-        rendered_config_id: What the run RAN with (#547): the run-config store's id of its
-            rendered configuration — for an AutoTrader session the rendered profile, for a
-            backtest the rendered scenario set with a section per scenario; either way the
-            `app_config` layer merged in, every schema default filled, the broker's
-            `market_config` entry beside it. Rendered before this header is written, so a run
-            that dies at its first tick still names it. Empty on a run written before the field
-            existed — for a backtest, one recorded before backtests rendered theirs — and on one
-            whose configuration could not be rendered or frozen, which its log then says
-        app_version: The app version that produced it
-        git_commit: The commit it ran from, when the working tree exposes one
-        reporting: Whether this run was COMMISSIONED to write report artifacts. Declared at
-            the start, by the caller that decides it — not read from config, because there is
-            no config for it: the sim test path simply never builds a report coordinator.
-            Without this field an empty artifact list means three different things — the run is
-            still going, it CRASHED before reporting, or it was never meant to report — and a
-            crashed run is then indistinguishable from an intentionally silent one. It also
-            makes cleanup decidable: `none` is the machine-checkable statement "there is
-            nothing here anyone wants to look at"
-        origin: Who or what started the run, for whom, and on which installation (#551). None
-            on a run written before the field existed — read as unknown, never as a guess
-        code_identity: Which code ran — this repository, every other repository a component
-            came from, and one entry per component (#551). Captured only for a run that is
-            COMMISSIONED to report: the capture costs a `git status` (~1.8 s on this tree,
-            §42), which the ledger used to pay at the end anyway and now reads from here
-        ticks_from: Where its ticks came from, from the RESOLVED configuration. None on a run
-            written before the field existed — unknown, never guessed from a profile file that
-            may have changed since
-        orders_to: Where its orders went, from the RESOLVED dry-run rule. None as above, and on
-            a session whose profile the dry-run rule refuses (it never trades)
-        data_windows: The market window each unit was declared to cover; None as above
-        run_purpose: What the run is FOR (#576), from its configuration's declaration — absent
-            there means REGULAR, so every run started since the field exists carries a value. A
-            header written before that takes its configuration's current declaration; None where
-            that configuration is gone or cannot be read
-        report_contract: The API contract the run's reports were written under (#576) — the
-            contract version of the code that started it. A later contract can add a figure that
-            an older run serves as 0 or null; this is what tells such a run apart from a wrong
-            one. None on a header written before the field existed
     """
+
     run_id: str
+    """A run's identity, made of a timestamp and a hash."""
+
     start_time: datetime
-    run_type: str
+    """When the run started, in UTC."""
+
+    run_type: RunType
+    """
+    Which pipeline ran the run. `simulation` is a backtest, `autotrader` an AutoTrader session. The run
+    list serves the same value as `group`.
+    """
+
     run_name: str
+    """What the run ran, by name: the scenario set of a backtest, the profile of a session."""
+
+    # Not `parent_run_id`: neither kind of parent is a run, and the name has to hold for both
     parent_id: Optional[str] = None
+    """
+    The sweep or the deployment a run belongs to. Null where the run stands alone. Read it together
+    with `parent_kind`: from the id alone the two cannot be told apart.
+    """
+
     parent_kind: Optional[ParentKind] = None
+    """
+    What kind of parent the parent id names. Null where the run stands alone; beside a `parent_id` it
+    is null on a run recorded before the field existed, whose parent kind is unknown.
+    """
+
     config_snapshot: str = ''
+    """
+    The name of the configuration file alone, without its folder. Two files may share it;
+    `configuration_name` tells them apart.
+    """
+
+    configuration_name: Optional[str] = None
+    """
+    The configuration file, named by its path in the project. For a file outside the project it is the
+    file name alone. Null on a run recorded before the field existed; the run list may still name the
+    file, found through `config_id`.
+    """
+
     config_id: str = ''
+    """
+    The identity of the content of the configuration a run was given. Two runs naming one id were given
+    the same configuration. It is what the run was given, not what it ran with. Empty on a run from
+    before configurations were registered, and where the registration failed.
+    """
+
     rendered_config_id: str = ''
+    """
+    The identity of the configuration a run ran with, every default filled in. For a session it is the
+    rendered profile, for a backtest the rendered scenario set. It is written before the first tick, so
+    a run that died at once still names it. Empty on a run recorded before the field existed, and where
+    the configuration could not be rendered or kept.
+    """
+
+    rendered_config_layers_id: Optional[str] = None
+    """
+    The identity of the record that says which layer set each value of the rendered configuration. It
+    has the rendered configuration's shape with a layer at each value. Null on a run recorded before
+    the field existed, and where the record could not be built or kept.
+    """
+
+    composite_definition_id: Optional[str] = None
+    """
+    The identity of the composite definition the run started under. The definition says which settings
+    two accounts must share before their results add up. Null on a run recorded before the field
+    existed, and where the definition could not be loaded or kept.
+    """
+
+    composite_definition_fingerprint: Optional[str] = None
+    """
+    The fingerprint of the composite rules that apply to this kind of run. Two runs with the same one
+    group their results by the same rules. It is not `composite_definition_id`, which covers the rules
+    of every kind of run. Null on a run recorded before the field existed, and where the definition
+    could not be loaded.
+    """
+
+    composite_key_version: Optional[int] = None
+    """
+    Which version of the method the run's composite keys are made with. Keys of two versions are never
+    compared. Null on a run recorded before the field existed, and where the definition could not be
+    loaded.
+    """
+
+    twin_pairing: Optional[TwinPairingRecord] = None
+    """
+    How the session's strategy compares with the backtest its profile names. Null on a backtest, and on
+    a session recorded before the field existed.
+    """
+
     app_version: str = ''
+    """The version of the application. On a run it is the version that produced it."""
+
     git_commit: Optional[str] = None
+    """The commit the code came from. Null where it could not be read."""
+
+    # Declared by the caller: no configuration says it, the simulation test path never builds a
+    # report coordinator
     reporting: RunReporting = RunReporting.EXPECTED
+    """
+    Whether the run was meant to write reports. It tells a run that crashed before its report from one
+    that was never meant to write any.
+    """
+
     origin: Optional[RunOrigin] = None
+    """
+    Who started the run, for whom, and where. Null on a run recorded before the block existed: unknown,
+    never a guess.
+    """
+
+    # Captured only for a run that is meant to report, because the capture costs a `git status`
     code_identity: Optional[CodeIdentity] = None
+    """
+    Which code ran. Null on a run recorded before the block existed, on one that was not meant to write
+    reports, and where the code could not be read.
+    """
+
     ticks_from: Optional[TicksFrom] = None
+    """Where the run's ticks came from. Null on a run recorded before the field existed."""
+
     orders_to: Optional[OrdersTo] = None
+    """
+    Where the run's orders went. `venue` is the only value that means real money. Null on a run
+    recorded before the field existed, and on a session whose dry-run setting was refused.
+    """
+
     data_windows: Optional[list[DataWindow]] = None
+    """
+    The market window each unit was declared to cover. Null on a run recorded before the field existed.
+    """
+
     run_purpose: Optional[RunPurpose] = None
-    # The order features this backtest was allowed beyond what its venue's API holds (#625);
-    # empty for every other run, None on a run recorded before the field existed.
+    """
+    What a run is for, as its configuration declares it. For a run older than the field it was filled in
+    from the current declaration of its configuration; null where that could not be read.
+    """
+
     features_beyond_venue: Optional[list[OrderFeature]] = None
+    """
+    The order features a scenario set allows beyond what its venue's API holds. Empty for every run
+    whose configuration declares none. Null on a run recorded before the field existed.
+    """
+
     report_contract: Optional[int] = None
+    """
+    The API contract the run's reports were written under. A run older than a contract that added a
+    figure serves that figure as 0 or null: compare this number with the server's own to tell an old
+    run from a wrong one. Null on a run from before the field.
+    """
 
 
-class RunConfigSnapshot(BaseModel):
+class RunConfigSnapshot(ServedModel):
     """
     The configuration a run was commissioned with, served beside the run that used it.
 
@@ -1141,7 +1622,9 @@ class RunConfigSnapshot(BaseModel):
     because every other route on this API answers with a model, and because a consumer comparing
     two runs wants the difference in the VALUES rather than in the whitespace. It is the SOURCE
     the run was given; what an AutoTrader session ran with is the rendered profile its header
-    names under `rendered_config_id` (#547), which this route does not serve.
+    names under `rendered_config_id` (#547), served as `RunRenderedConfig`. A stress variant
+    run's source is the variant file with its base embedded under `base_scenario_set_content`
+    (#674), so one `config_id` names the two.
     """
     run_id: str
     # The file name the run's header DECLARED, which is not always a configuration the store
@@ -1149,21 +1632,85 @@ class RunConfigSnapshot(BaseModel):
     # snapshot nothing can resolve. That case is a 404 naming the snapshot, never a 404 naming
     # the run.
     config_snapshot: str
+    # Which file that was, as the run list names it; None where it is not known.
+    configuration_name: Optional[str] = None
     # The content fingerprint the run-config store minted (#538). Served so a consumer can
     # assert the bytes it received are the ones the index attributes to this run, rather than
     # trusting the join. Empty for a run that predates the store.
     config_id: str
+    # An absolute path in it is served without the machine's layout, so it can differ there from
+    # the content `config_id` was made over.
     config: Dict[str, Any]
 
 
-class RunResultFigures(BaseModel):
+class RunRenderedConfig(ServedModel):
+    """
+    The configuration a run ran with, and which configuration layer set each of its values (#674).
+
+    Both are documents frozen at the run's start and named by its header. They have one shape, so
+    one path reaches a value in `rendered_config` and its layer in `rendered_config_layers`; a layer
+    that stands above a value holds for everything under it.
+    """
+
+    run_id: str
+    """The run this configuration was served for."""
+
+    rendered_config_id: str
+    """The id the run's header names the document by, made over the document as it was recorded."""
+
+    rendered_config: Dict[str, Any]
+    """
+    What the run ran with: every default filled in, every layer merged. An absolute path in it is
+    served without the machine's layout.
+    """
+
+    rendered_config_layers_id: Optional[str] = None
+    """
+    The id the run's header names the layers by. Null where the run recorded none: it is older than
+    the record, or the layers could not be built or kept.
+    """
+
+    rendered_config_layers: Optional[Dict[str, Any]] = None
+    """
+    The layer that set each value, at the value's own path. Null where the run recorded none, and
+    where the recorded document is gone or describes another configuration.
+    """
+
+
+class RunResultFigures(ServedModel):
     """What one run earned and did in ONE account currency, folded from its booking periods."""
+
     currency: str
+    """The account currency the amounts are in. Amounts in two currencies are never added."""
+
     net_pnl: float
+    """
+    The realised profit or loss after fees. What is still open is not in it; here it covers the
+    trading days the run has booked so far.
+    """
+
     total_trades: int
+    """
+    How many trades closed. A position that is still open is not counted; here it covers the
+    trading days the run has booked so far.
+    """
 
 
-class RunListFigures(BaseModel):
+def succeeded_units(total_units: int, failed_count: int) -> int:
+    """
+    How many of a run's units did not fail — the one rule every surface that serves it applies.
+
+    Args:
+        total_units: The run's units: its scenarios in a backtest, the session in live
+        failed_count: How many of them failed
+
+    Returns:
+        The units that did not fail
+    """
+    return total_units - failed_count
+
+
+class RunListFigures(ServedModel):
     """
     What a run DID, as the run-results ledger recorded it at the run's close — the part of a run
     list row that comes from the ledger rather than from the run index.
@@ -1171,173 +1718,351 @@ class RunListFigures(BaseModel):
     Each figure is folded from the run's booking periods by the ledger's own declared reductions
     (`COLUMN_REDUCTION`), never summed here, and never across currencies.
     """
-    # One entry per account currency. EMPTY when the run closed without figures — every scenario
-    # refused before it ran leaves only the ledger's one figureless error row.
     results: list[RunResultFigures] = Field(default_factory=list)
-    # How the run ended and what its channels held; None on a row recorded before contract 15 —
-    # not recorded, never a clean run.
+    """
+    What the run earned, one entry per account currency. Empty where it closed without figures, such as
+    a backtest whose every scenario was refused before it ran.
+    """
+
     run_outcome: Optional[RunOutcome] = None
+    """How the run ended. Null where it was not recorded, which is never a clean run."""
+
     error_count: Optional[int] = None
+    """How many errors the run logged. Null where it was not recorded, which is not the same as none."""
+
     warning_count: Optional[int] = None
+    """
+    How many warnings the validators raised about the run. Null where it was not recorded, which is
+    not the same as none.
+    """
+
     log_warning_count: Optional[int] = None
-    # The market time the run processed, overlap counted once (contract 17); None where not
-    # recorded.
+    """
+    How many warnings the run logged. Null where it was not recorded, which is not the same as none.
+    """
+
     tick_timespan_seconds: Optional[float] = None
+    """
+    The market time the processed ticks cover, in seconds. A stretch two scenarios share counts once.
+    Null where it was not recorded.
+    """
+
+    total_units: Optional[int] = None
+    """
+    How many units the run had. Null where it is not known: a run recorded before contract 56, and one
+    that still goes on.
+    """
+
+    failed_count: Optional[int] = None
+    """How many of the units failed. Null where it is not known, as for `total_units`."""
 
 
-class RunInfo(BaseModel):
+class RunInfo(ServedModel):
     """One discoverable run in the report store — identity, plus what the ledger says it did."""
     run_id: str
-    # The run's TYPE, which is also where its logs live (file_logging.run_logs):
-    # 'simulation' (a backtest — standalone, or one combination of a sweep) | 'autotrader' (an
-    # AutoTrader session: mock, dry run or real orders). Nesting is NOT part of the type:
-    # `parent_id` carries it.
-    group: str
-    name: str               # scenario-set name (sim) | profile name (AutoTrader)
-    # Every report artifact this run persisted, by file name — 'portfolio.json',
-    # 'trade_history.csv', … The two pipelines produce DIFFERENT sets (an AutoTrader session has no
-    # scenario_details / profiling / run_meta / aggregated_portfolio), so a consumer that
-    # guessed would get a 404 for the difference. Empty = the run exists as logs alone, which
-    # a test session legitimately does; such a run is listed rather than hidden, because an
-    # index that silently omits runs is its own surprise.
+    """A run's identity, made of a timestamp and a hash."""
+
+    group: RunType
+    """
+    Which pipeline ran the run. `simulation` is a backtest, standalone or one combination of a sweep;
+    `autotrader` is an AutoTrader session: mock, dry run or real orders. It never says whether the run
+    is nested, which is what `parent_id` is for.
+    """
+
+    name: str
+    """
+    The name of what the row describes. On a run it is the scenario set it ran, or the profile an
+    AutoTrader session ran.
+    """
+
     artifacts: list[str] = Field(default_factory=list)
-    # The STREAMS the run wrote while it ran, by file name — 'order_events.jsonl' (#362). Kept
-    # apart from `artifacts` on purpose: a live session writes its stream from its first order,
-    # so a session that died before its report HAS one, and counting it as an artifact would make
-    # that session read as reported. A stream is served while the run is still going.
+    """
+    The report files the run wrote, by file name. The two pipelines write DIFFERENT sets, so ask only
+    for what is listed: anything else is a 404. Empty means the run exists as logs alone; it is listed
+    all the same, because an index that silently leaves runs out misleads.
+    """
+
     stream_files: list[str] = Field(default_factory=list)
-    # Whether the session still records its state (#611): the verdict the latest-state-frame route
-    # gives, judged from the stream each time the list is served and never stored. None where the
-    # run records no state frames, has written none yet, replays recorded data before its end, or
-    # its stream cannot be read.
+    """
+    The run's stream files, by file name, such as its order events. Kept apart from `artifacts`: a live
+    session writes them from its first order, so a session that died before its report has them, and
+    counted as artifacts they would make it read as reported. They are served while the run goes on.
+    """
+
     recording: Optional[RecordingState] = None
-    # Straight from the run's header (#475) — the list answers "what was this run" on its own,
-    # instead of making a consumer open each run to find out.
-    start_time: str = ''
-    # The run this one belongs to: a sweep for one of its combinations, a deployment for one of
-    # its sessions. None means it stands alone. `parent_kind` says WHICH of those the id is; read the
-    # two together, because the ids are indistinguishable by shape. None on a row indexed before
-    # the discriminator existed, where the kind is genuinely unknown rather than absent.
+    """
+    Whether a unit still records its state, judged when the answer is made. On a run it is the verdict
+    the route for the latest state frame gives; it is never stored. Null where the run records no state
+    frames or has written none yet, replays recorded data before its end, or its stream cannot be read.
+    """
+
+    start_time: datetime
+    """When the run started, in UTC."""
+
     parent_id: Optional[str] = None
+    """
+    The sweep or the deployment a run belongs to. Null where the run stands alone. Read it together
+    with `parent_kind`: from the id alone the two cannot be told apart.
+    """
+
     parent_kind: Optional[ParentKind] = None
-    # The registered identity of the configuration file this run was given (#538). Two runs
-    # naming the same id were given the same file; empty on a run from before the store existed.
+    """
+    What kind of parent the parent id names. Null where the run stands alone; beside a `parent_id` it
+    is null on a run indexed before the field existed, whose parent kind is unknown.
+    """
+
     config_id: str = ''
+    """
+    The identity of the content of the configuration a run was given. Two runs naming one id were given
+    the same configuration. Empty on a run from before configurations were registered, and where the
+    registration failed.
+    """
+
     app_version: str = ''
+    """The version of the application. On a run it is the version that produced it."""
+
     git_commit: Optional[str] = None
+    """The commit the code came from. Null where it could not be read."""
+
     config_snapshot: str = ''
-    # Whether the run was COMMISSIONED to report. Read it together with `artifacts`: empty +
-    # 'expected' means the run is still going or died before reporting, empty + 'none' means
-    # it was never meant to. Without the pair a crashed run looks like a deliberately silent
-    # one, and a consumer cannot tell an incomplete run from an intentional one.
+    """
+    The name of the configuration file alone, without its folder. Two files may share it;
+    `configuration_name` tells them apart.
+    """
+
+    configuration_name: Optional[str] = None
+    """
+    The configuration file, named by its path in the project. For a run older than the field it is
+    found through `config_id`; null where that names no file of the project, so the run belongs to no
+    row of the configuration directory.
+    """
+
     reporting: RunReporting = RunReporting.EXPECTED
-    # Bytes on disk, stamped once when the run finished rather than measured when asked.
-    # 0 on a row written before the column existed AND on a run still in flight — the two are
-    # indistinguishable here on purpose, because both mean "no figure was recorded", and a
-    # consumer showing it says UNKNOWN rather than inventing an empty run.
+    """
+    Whether the run was meant to write reports. Read it together with `artifacts`: empty and `expected`
+    means the run still goes on or died before it reported, empty and `none` means it was never meant
+    to. Without the pair a crashed run looks like a deliberately silent one.
+    """
+
     size_bytes: int = 0
-    # WHICH KIND of run this is, as the run recorded it at its start (contract 12): where its
-    # ticks came from and where its orders went. With `group` the two separate a backtest, a
-    # mock session, a dry run and a real-money session without a consumer deriving anything.
-    # None on a run indexed before the fields existed — unknown, never a guess.
+    """
+    How much the run holds on disk, in bytes. Stamped once when the run finished, not measured when
+    asked. 0 means that no figure was recorded, because the run still goes on or is older than the
+    field: show it as unknown, never as an empty run.
+    """
+
     ticks_from: Optional[TicksFrom] = None
+    """
+    Where the run's ticks came from. With `group` and `orders_to` it separates a backtest, a mock
+    session, a dry run and a real-money session. Null on a run indexed before the field existed:
+    unknown, never a guess.
+    """
+
     orders_to: Optional[OrdersTo] = None
-    # The market window each unit was DECLARED to cover — what a date filter asks, where
-    # `start_time` is only when the run was executed. None as above.
+    """
+    Where the run's orders went. `venue` is the only value that means real money. Null on a run
+    indexed before the field existed, and on a session whose dry-run setting was refused.
+    """
+
     data_windows: Optional[list[DataWindow]] = None
-    # What the run is FOR (contract 24, #576): `regular`, `fixture` — a test's run or one a
-    # consumer pins, its numbers built rather than earned — or `certificate`. Stamped at the
-    # start. For a run older than the field, filled in when the index is rebuilt from the CURRENT
-    # declaration of its configuration where that configuration can still be read, else None.
+    """
+    The market window each unit was declared to cover. That is what a date filter asks, where
+    `start_time` is only when the run was executed. Null on a run indexed before the field existed.
+    """
+
     run_purpose: Optional[RunPurpose] = None
-    # The API contract the run's reports were written under (contract 24). A run older than a
-    # contract that added a figure serves that figure as 0 or null — compare this with
-    # `/api/v1/contract` to tell an old run from a wrong one. None on a run from before the field.
+    """
+    What a run is for, as its configuration declares it. Stamped at the start. For a run older than the
+    field it is filled in when the index is rebuilt, from the CURRENT declaration of its configuration;
+    null where that configuration can no longer be read.
+    """
+
     report_contract: Optional[int] = None
-    # WHO started the run (contract 26, #582) — the header's `origin` block, flattened so a
-    # list can be filtered by it: how it was started, the client that did it, the principal it
-    # acted for — `operator` or an account, a person or a service — and the installation it ran
-    # on. The one meaning the word `origin` keeps. None on a run from before the block (#551).
+    """
+    The API contract the run's reports were written under. A run older than a contract that added a
+    figure serves that figure as 0 or null: compare this number with the server's own to tell an old
+    run from a wrong one. Null on a run from before the field.
+    """
+
     origin_channel: Optional[RunChannel] = None
+    """
+    How it was started. The four `origin_` fields are the header's `origin` block, flattened so that a list can be
+    filtered by them. Null on a run from before the block.
+    """
+
     origin_client: Optional[str] = None
+    """The caller's name. Null on a run from before the header recorded its origin."""
+
     origin_principal: Optional[str] = None
+    """On whose behalf it was started. Null on a run from before the header recorded its origin."""
+
     origin_host: Optional[str] = None
-    # Whether a run of the fixture catalog is NOT the current fixture of its entry (contract 25,
-    # #576) — derived from the catalog's production record each time the list is served, never
-    # written into the run. True: an older catalog production made it, or one that failed its
-    # check. False: the entry's current one made it. None: no catalog production made this run.
+    """The installation it was started on. Null on a run from before the header recorded its origin."""
+
     fixture_superseded: Optional[bool] = None
-    # What the run DID, joined from the run-results ledger (contract 15) so the list needs no
-    # request per run. `results` has THREE states: None — the ledger holds nothing for this run
-    # (still going, died before its close, or never commissioned to report; read it with
-    # `reporting`); [] — it closed without figures; a list — one entry per account currency,
-    # keyed by `currency`. The outcome and the counts are None where not recorded.
+    """
+    Whether this run of the fixture catalog is no longer its entry's current one. Derived each time the
+    list is served, never written into the run. True: an older catalog production made it, or one that
+    failed its check. False: the entry's current one made it. Null: no catalog production made this run.
+    """
+
     results: Optional[list[RunResultFigures]] = None
+    """
+    What the run earned, one entry per account currency. It has THREE states. Null: the ledger holds
+    nothing for this run, because it still goes on, died before it booked a day, or was never meant to
+    report. Empty: it closed without figures. A list: its entries, keyed by `currency`.
+    """
+
     run_outcome: Optional[RunOutcome] = None
-    error_count: Optional[int] = None       # ERROR records in the error pot
-    warning_count: Optional[int] = None     # Tier-1 findings (validator-produced)
-    log_warning_count: Optional[int] = None # Tier-2 WARNING records in the log pot
-    # The market time the run processed — its units' tick timespans covered together, so a
-    # stretch two scenarios share counts once (contract 17). None where not recorded.
+    """How the run ended. Null where it was not recorded."""
+
+    error_count: Optional[int] = None
+    """How many errors the run logged. Null where it was not recorded, which is not the same as none."""
+
+    warning_count: Optional[int] = None
+    """
+    How many warnings the validators raised about the run. Null where it was not recorded, which is
+    not the same as none.
+    """
+
+    log_warning_count: Optional[int] = None
+    """
+    How many warnings the run logged. Null where it was not recorded, which is not the same as none.
+    """
+
     tick_timespan_seconds: Optional[float] = None
+    """
+    The market time the processed ticks cover, in seconds. A run's units are covered together, so a
+    stretch two scenarios share counts once. Null where it was not recorded.
+    """
+
+    total_units: Optional[int] = None
+    """
+    How many units the run had. They are its scenarios in a backtest, the session itself in live. Null
+    where it is not known: a run recorded before contract 56, one that still goes on, one that died
+    before its close.
+    """
+
+    failed_count: Optional[int] = None
+    """How many of the units failed. Null where it is not known, as for `total_units`."""
+
+    @computed_field
+    @property
+    def succeeded_count(self) -> Optional[int]:
+        """
+        How many of the units did not fail. It is what "2 of 3" reads.
+
+        Returns:
+            The units that did not fail; null where either count is not known
+        """
+        if self.total_units is None or self.failed_count is None:
+            return None
+        return succeeded_units(self.total_units, self.failed_count)
 
     @computed_field
     @property
     def has_reports(self) -> bool:
         """
-        Whether this run persisted any report artifact.
-
-        Derived rather than stored, so it cannot drift from the list it summarises.
+        Whether the run wrote any report file. Derived from `artifacts`, so the two never disagree.
 
         Returns:
-            True when the run carries at least one artifact
+            True where the run lists at least one artifact
         """
         return bool(self.artifacts)
 
 
-class RunListResponse(BaseModel):
+class RunListResponse(ServedModel):
     """
     The run index every other report route is addressed by (#391).
 
     `key` is what makes one row unique. Every list this API serves declares it: an unordered
     list of objects says nothing about its own identity, and a consumer keying on the obvious
-    field folds rows together silently, in the direction that loses data (§49).
+    field folds rows together silently, in the direction that loses data.
     """
     key: list[str] = ['run_id']
-    # What makes one entry of a run's `results` unique — a run with two account currencies has
-    # two entries, and they must never be folded into one.
+    """What makes one row unique."""
+
     results_key: list[str] = ['currency']
+    """
+    What makes one entry of a run's `results` unique. A run with two account currencies has two
+    entries, and they must never be folded into one.
+    """
+
     runs: list[RunInfo]
+    """The runs, newest first."""
+
     count: int
+    """How many runs the answer holds."""
 
 
-class RunSummaryCurrency(BaseModel):
+class RunSummaryCurrency(ServedModel):
     """
     Run-wide KPIs for ONE account currency (#390 prework). Composed once from the per-section
     aggregates (portfolio roll-up + trade analytics) — never re-derived. Per currency so the
     P&L-denominated fields never mix currencies.
     """
     currency: str
+    """The account currency the amounts are in. Amounts in two currencies are never added."""
+
     net_pnl: float          # ← PortfolioAggregateRow.net_profit
+    """The realised profit or loss after fees. What is still open is not in it."""
+
     profit_factor: float | None  # ← PortfolioAggregateRow (None = no losing trade)
+    """
+    What the winning trades won, divided by what the losing trades lost. Null where no trade lost,
+    so a zero always means that nothing was won.
+    """
+
     win_rate: float         # ← PortfolioAggregateRow.win_rate
+    """
+    The share of the closed trades that won, between 0 and 1. A zero beside no closed trade means
+    that nothing was measured.
+    """
+
     # ← PortfolioAggregateRow.account_max_drawdown. None only on a booking period sealed before
     # the account's equity curve had its first valuation: nothing was measured, and a zero
     # would say a decline was measured as none (#476).
     account_max_drawdown: float | None
+    """
+    The account's deepest drawdown so far, as an amount in its currency. Over several accounts it
+    is the deepest of them, never a sum.
+    """
+
     # The peak it fell from and the share it was, from the SAME unit as the amount. The
     # percentage is not derivable from the other two — it was measured against the peak
     # standing at the time — and the ledger is the one record that has to carry it, because
     # a live row is cumulative over its deployment and a reader comparing rows needs both.
     # None on the same terms as the amount.
     max_equity: float | None = 0.0
+    """
+    The highest value the account's equity reached. Over several accounts it is the peak of the one
+    with the deepest drawdown, not the highest of all.
+    """
+
     account_max_dd_pct: float | None = 0.0
+    """
+    The account's deepest drawdown, in percent of the peak it fell from. It is measured against the
+    peak standing at the time, so it need not be the amount divided by the highest equity.
+    """
+
     # ← PortfolioAggregateRow.account_max_drawdown_unit; '' on a booking period, which is one
     # unit's own row.
     account_max_drawdown_unit: str = ''
+    """
+    The unit whose account had the deepest drawdown. Empty on a booking period, which belongs to
+    one unit.
+    """
+
     total_fees: float       # ← PortfolioAggregateRow.total_fees (closed trades)
+    """
+    What closed trades cost in commission and swap. The fees of a position still open are not in
+    it.
+    """
+
     # ← PortfolioAggregateRow.fees_charged; None on a booking period, whose costs are its trades'
     fees_charged: float | None = None
+    """Everything the run was charged in commission and swap, open positions included."""
+
     # The two halves `profit_factor` is the quotient OF. Carried because a rate cannot be
     # folded out of two rows while its COMPONENTS can be summed on any level: without these,
     # a session's profit factor is not recoverable from its booking periods and a
@@ -1345,42 +2070,127 @@ class RunSummaryCurrency(BaseModel):
     # already had this property through winning_trades / total_trades; this gives it to the
     # second rate. Appended, so older fragments read back as 0.0.
     gross_profit: float = 0.0   # ← PortfolioAggregateRow.total_profit (Σ of winning trades)
+    """
+    The net results of the winning trades, added up. Together with the losing side it lets a profit
+    factor be formed over several rows.
+    """
+
     gross_loss: float = 0.0     # ← PortfolioAggregateRow.total_loss  (Σ of losing trades, positive)
+    """The net results of the losing trades, added up and stated as a positive amount."""
+
     total_trades: int
+    """How many trades closed. A position that is still open is not counted."""
+
     winning_trades: int
+    """How many closed trades ended with a net result above zero."""
+
     losing_trades: int
+    """How many closed trades ended with a net result below zero."""
+
     # #492 — realised and valued, kept apart. A sweep that ranks on net_pnl alone puts a
-    # variant still HOLDING a winner below one that closed it, which is the same distortion
+    # combination still HOLDING a winner below one that closed it, which is the same distortion
     # the force-close used to cause in the other direction.
     unrealized_pnl: float = 0.0
+    """
+    The profit or loss of what is still open, valued at the last price. It is never part of the net
+    result.
+    """
+
     # The closing equity of ONE account — a booking period's always, the run's only when it has
     # one account in this currency, None otherwise. The sum over several accounts is
     # `total_final_equity`; how many there were is `unit_count` (None on a booking period).
     final_equity: float | None = 0.0
+    """
+    What the account was worth at the end, open positions included. It belongs to one account, so
+    it is null where the row covers several.
+    """
+
     total_final_equity: float | None = None
+    """What all accounts were worth at the end, added up. No single account ever held the sum."""
+
     total_initial_balance: float | None = None
+    """
+    The cash the accounts started with, added up. An asset an account held at the start is not in
+    it.
+    """
+
     unit_count: int | None = None
+    """How many units the figures come from. Here those with an account in this currency."""
+
     open_position_count: int = 0
+    """How many positions were still open at the end."""
+
     expectancy: float | None    # ← TradeAnalytics.expectancy (None = no R-defined trade)
+    """
+    The average result of a trade, measured in what it risked (R). Only trades with a stop loss
+    count, because without one nothing says what was risked.
+    """
+
     avg_win_r: float | None     # ← TradeAnalytics (None = no R-defined winner)
+    """The average result of the winning trades, measured in what they risked (R)."""
+
     avg_loss_r: float | None    # ← TradeAnalytics (None = no R-defined loser)
+    """The average result of the losing trades, measured in what they risked (R)."""
+
     r_trade_count: int      # ← TradeAnalytics.r_trade_count
+    """
+    How many closed trades carried a stop loss, so that their result can be stated in R. The R
+    figures rest on these trades alone.
+    """
+
     r_win_count: int = 0
+    """How many of the trades with an R won."""
+
     r_loss_count: int = 0
+    """How many of the trades with an R lost."""
+
     # The excursion, duration and streak figures (#537) — the same shape TradeAnalytics computes,
     # carried here so a booking period and a whole run describe themselves with one vocabulary.
     # They are cheap: one pass over the records the analytics already walked.
     avg_mae_winners: float = 0.0
+    """
+    How far the winning trades stood in loss at their worst moment, on average. An amount before
+    fees and negative, as a loss is; large beside the wins, it says the stop is tight.
+    """
+
     avg_mae_losers: float = 0.0
+    """
+    How far the losing trades stood in loss at their worst moment, on average. An amount before
+    fees and negative, as a loss is.
+    """
+
     avg_mfe_losers: float = 0.0
+    """
+    How far the losing trades stood in profit at their best moment, on average. An amount before
+    fees: what was within reach and not taken.
+    """
+
     largest_mae: float = 0.0
+    """
+    The furthest any one trade stood in loss while it was open. An amount before fees, stated as a
+    positive number.
+    """
+
     largest_mfe: float = 0.0
+    """The furthest any one trade stood in profit while it was open. An amount before fees."""
+
     avg_trade_duration_s: float = 0.0
+    """How long a trade was open on average, in seconds."""
+
     max_consecutive_wins: int = 0
+    """
+    The most winning trades one account closed in a row. The streaks of several accounts are never
+    joined.
+    """
+
     max_consecutive_losses: int = 0
+    """
+    The most losing trades one account closed in a row. The streaks of several accounts are never
+    joined.
+    """
 
 
-class BookingPeriodRow(BaseModel):
+class BookingPeriodRow(ServedModel):
     """
     One booking period as the report renders it — the booking-periods table, one line per entry.
 
@@ -1412,9 +2222,12 @@ class BookingPeriodRow(BaseModel):
     modelled_spread_cost: float | None = None
     win_rate: float
     profit_factor: float | None
-    # What the account stood at when the period OPENED — the previous period's close, or a
-    # unit's first observed value. None where it was not recorded.
     opening_equity: float | None = None
+    """
+    What the account was worth when the booking period or the run unit began. For a period the close
+    of the one before it, or the unit's first observed value.
+    """
+
     # None where the account could not be valued at the seal — a spot holding before the first
     # tick priced it (#476); a zero would be an equity nobody measured
     final_equity: float | None = None
@@ -1424,7 +2237,9 @@ class BookingPeriodRow(BaseModel):
     # did not record them.
     min_equity: float | None = None
     max_equity: float | None = None
-    max_drawdown: float | None = None
+    period_max_drawdown: float | None = None
+    """The deepest decline within one booking period, in the account's currency. Here this row's own."""
+
     # What the period CARRIES rather than what it did (contract 35): the account's decline since
     # its equity curve began — a backtest's scenario start; for an AutoTrader session the curve it
     # continues wherever its profile carries risk history over (`cold_start.enabled` and
@@ -1437,7 +2252,7 @@ class BookingPeriodRow(BaseModel):
     open_position_count: int | None = None
 
 
-class BookingUnitTotalRow(BaseModel):
+class BookingUnitTotalRow(ServedModel):
     """
     One unit's booking periods folded into its total, by the ledger's own declared reductions.
 
@@ -1522,8 +2337,43 @@ class BookingPeriodsReport(RunScopedReport):
     # of several. None when a unit's closing equity was not recorded.
     total_final_equity: float | None = None
 
+    @computed_field
+    @property
+    def period_count(self) -> int:
+        """
+        How many periods the report lists.
 
-class AbsentUnitRow(BaseModel):
+        Returns:
+            The number of period rows
+        """
+        return len(self.periods)
+
+    @computed_field
+    @property
+    def period_unit_count(self) -> int:
+        """
+        How many units booked the listed periods.
+
+        Returns:
+            The number of distinct unit names among the periods
+        """
+        return len({row.unit_name for row in self.periods})
+
+    @computed_field
+    @property
+    def reconciliation_difference(self) -> Optional[float]:
+        """
+        How far the periods' total lies from the run's own figure.
+
+        Returns:
+            The periods' net P&L less the run's; None where the run reports no figure
+        """
+        if self.run_net_pnl is None:
+            return None
+        return self.total_net_pnl - self.run_net_pnl
+
+
+class AbsentUnitRow(ServedModel):
     """
     One unit a run ATTEMPTED that produced nothing — and the reason, so the absence speaks.
 
@@ -1571,46 +2421,124 @@ class RunSummary(RunScopedReport):
     """
     currencies: list[RunSummaryCurrency]
     orders_submitted: int = 0
+    """How many orders were sent to the venue, to open and to close."""
+
     orders_adopted: int = 0
+    """How many orders the session took over from the one before it. A backtest starts with none."""
+
     orders_executed: int = 0
+    """How many orders were executed, to open and to close."""
+
     orders_denied: int = 0
+    """
+    How many orders were refused before anything was sent. Reasons are the lot size, the funds or a
+    check of the run itself.
+    """
+
     orders_rejected: int = 0
+    """How many orders the venue refused."""
+
     orders_cancelled: int = 0
+    """How many orders were cancelled, on request or by the venue."""
+
     orders_expired: int = 0
+    """How many orders ran out of time. In a backtest that includes the end of its data."""
+
     orders_undelivered: int = 0
+    """How many orders the venue confirmed it never received."""
+
     orders_unaccounted: int = 0
+    """
+    How many orders the session stopped asking about without an answer. The venue may still hold
+    them.
+    """
+
     sl_tp_triggered: int = 0
+    """How many positions were closed because a stop loss or take profit level was reached."""
+
     unit_count: int = 0     # sim: N scenarios | live: 1
-    # The market time the run processed, as its units' TICK TIMESPANS: covered together (a
-    # stretch two scenarios share counts once) and summed (the work, each scenario simulating
-    # its own). None where no unit recorded one.
+    """
+    How many units the figures come from. Here all of the run: the scenarios of a backtest, 1 in a
+    session.
+    """
+
+    # The market time the run processed, as its units' TICK TIMESPANS covered together: a stretch
+    # two scenarios share counts once. None where no unit recorded one.
     tick_timespan_seconds: float | None = None
+    """
+    The market time the processed ticks cover, in seconds. A stretch two scenarios share counts
+    once. Null where no unit recorded it.
+    """
+
     tick_timespan_total_seconds: float | None = None
+    """
+    The market time of the run's units added up, in seconds. It measures the work, each scenario
+    simulating its own stretch: one that two scenarios share counts twice.
+    """
+
     # Which units are MISSING from the figures above, and why (contract 6). Before these, a run
     # of ten scenarios with two rejected read as a run of eight, with nothing on the response
     # saying so. `units_declared == units_disabled + len(units_absent) + unit_count` wherever
     # they are stated. None = NOT STATED: a run recorded before contract 6 never counted them,
     # and a 0 there would be a figure the equation then disproves (contract 9).
     units_declared: int | None = None
+    """How many units the configuration names, switched-off ones included."""
+
     units_disabled: int | None = None
+    """How many units were switched off and never attempted."""
+
     units_absent: list[AbsentUnitRow] | None = None
+    """The units that were attempted and produced nothing, each with its reason."""
+
     # Weakest SIGNAL channel of the run (#433): min fresh ratio over all usages. None = no
     # SIGNAL worker was involved — deliberately NOT 1.0, which would claim a perfect feed.
     # Rides into the run-results ledger so a sweep/robustness ranking carries the data
     # quality its rows were produced under.
     signal_fresh_ratio: float | None = None
+    """
+    The share of ticks the weakest signal source was fresh for, between 0 and 1. It is the lowest
+    over the run's signal sources, never their average.
+    """
+
     # Feed disturbance totals (#451) — the executive line reads these, it does not re-scan
     # the episodes. Zero everywhere = the run saw no outage in either staleness domain.
     disturbance_episode_count: int = 0
+    """
+    How many times a feed went stale during the run. An outage two units saw counts for each of them.
+    """
+
     disturbance_stale_seconds: float = 0.0
+    """
+    How long feeds were stale, all episodes added up, in seconds. Two feeds stale at the same time
+    count twice, and so does one outage that two units saw.
+    """
+
     disturbance_source_count: int = 0
+    """
+    How many data sources went stale at least once. The market data and a signal source count apart.
+    """
+
     disturbance_stress_injected: int = 0
+    """How many of the stale episodes a stress test caused on purpose."""
+
     # What makes one row of each list unique (§49). An absent unit is keyed like every other
     # per-unit row, so it can be matched against the roster in `scenario-details`.
     keys: dict[str, list[str]] = {'currencies': ['currency'], 'units_absent': ['name']}
 
+    @computed_field
+    @property
+    def execution_rate_pct(self) -> float:
+        """
+        The share of the handled orders that executed, in percent. The aggregated portfolio's formula
+        over the run's counts, read from them wherever the summary is read.
 
-class RunResultRow(BaseModel):
+        Returns:
+            Executed over sent plus adopted, in percent; 0.0 when no order was handled
+        """
+        return execution_rate_pct(self.orders_executed, self.orders_submitted, self.orders_adopted)
+
+
+class RunResultRow(ServedModel):
     """
     One run-results ledger row (#390), typed. The parsed projection of the parquet `LEDGER_COLUMNS`:
     the JSON columns (`worker_versions`, `symbols`, `sweep_params`, `code_stand`) are parsed back to structured types
@@ -1649,25 +2577,46 @@ class RunResultRow(BaseModel):
     # the columns existed still parses.
     input_plane: str = ''
     data_format_versions: str = ''
-    origin_classes: str = ''
-    origin_evidence_grades: str = ''
+    data_origin_classes: str = ''
+    data_origin_evidence_grades: str = ''
     input_files: int | None = None
+    # The files whose origin no stamp attests (evidence grade other than `stamped`), whatever their
+    # class. On a row of `logic_version` 21 or older: the files not production-and-stamped, so
+    # there every stamped external file counted.
     unstamped_input_files: int | None = None
     price_bases: str = ''
     # Order features this backtest was allowed beyond what its venue's API holds (#625)
     features_beyond_venue: str = ''
+    # The server clock rules the run's tick files were converted with (#562), comma-joined, e.g.
+    # 'America/New_York+7h'. Empty when no file read stated a rule — a stream session, or a file
+    # imported before the rule was written down. On a row of `logic_version` 21 or older: not recorded
+    server_clock_rules: str = ''
+    # The bar timeframes whose warmup reached back into a venue's published history (#561),
+    # comma-joined. Empty when none did; on a row of `logic_version` 21 or older: not recorded
+    external_warmup_timeframes: str = ''
     deployment_id: str = ''
     # The bot's DECLARED identity (#538) — live only, and the one identity on this row that does
     # not move. `scenario_set_name` is what the profile is CALLED, `deployment_id` is minted per
     # deployment; only this answers "is this the same bot as the row above" across both.
     bot_id: str = ''
     profile_hash: str = ''
-    # 'simulation' | 'autotrader'; '' on a fragment written before the column existed, which means
-    # UNKNOWN and never a guess.
-    run_type: str = ''
+    # None on a fragment written before the column existed, which means UNKNOWN and never a guess.
+    run_type: Optional[RunType] = None
     # Where the run's orders went — `venue` is real money and nothing else (#362). None on a
     # fragment written before the column existed: not recorded.
     orders_to: OrdersTo | None = None
+    # When the session's start found its account's declared exclusivity false on its own
+    # instrument and held its entries (#499), ISO-8601 UTC — its start. The money figures on the
+    # row stand, but their denominator is not provably the bot's own. None where the start found
+    # nothing, on every backtest, and on a row of `logic_version` 22 or older: not recorded.
+    exclusivity_violated_at: str | None = None
+    # The five deepest drawdown periods of the account's curve at the seal, and when that curve
+    # began (#529) — on period rows, read back for the deployment history. Not served on this row:
+    # the sweep detail serves run-summary rows, which span accounts and hold none. None on a
+    # run-summary row, before the curve's first valuation and on a row of `logic_version` 23 or
+    # older: not recorded
+    account_drawdown_periods: list[DrawdownPeriodRow] | None = Field(default=None, exclude=True)
+    drawdown_started_at: str | None = Field(default=None, exclude=True)
     # What the run ran with (#547, on every row since #476): the run-config store ids of its
     # rendered configuration and of its frozen broker configuration — comma-joined where a
     # backtest traded under several. '' on a fragment written before the columns existed, and
@@ -1693,6 +2642,14 @@ class RunResultRow(BaseModel):
     warning_count: int | None = None        # Tier-1 findings (validator-produced)
     log_warning_count: int | None = None    # Tier-2 WARNING records in the log pot
     tick_timespan_seconds: float | None = None   # the run's covered market time (contract 17)
+    # How many units the run had and how many failed, from the same outcome (#666)
+    total_units: int | None = None
+    failed_count: int | None = None
+    # What the run's accounts in this currency held at its end and started with, each summed
+    # (#32-E) — what a sweep ranks by when it asks for the end equity, since `final_equity` is one
+    # account's. None on a fragment written before the columns existed and while a session runs
+    total_final_equity: float | None = None
+    total_initial_balance: float | None = None
     # WHEN this row's run directory was deleted by a prune, empty while it was not. The row
     # outlives its evidence on purpose; this is what stops it from silently claiming its figures
     # can still be checked against the records they came from (§48).
@@ -1710,6 +2667,11 @@ class RunResultRow(BaseModel):
     period_max_equity: float | None = None
     period_min_equity: float | None = None
     period_max_drawdown: float | None = None
+    """
+    The deepest decline within one booking period, in the account's currency. On a row that stands for a
+    whole run, the deepest of its periods.
+    """
+
     # How many ticks the period applied (#476) — 0 a trading day the run never heard from
     period_tick_count: int | None = None
     period_opening_equity: float | None = None
@@ -1728,10 +2690,14 @@ class RunResultRow(BaseModel):
     max_consecutive_losses: int | None = None
     currency: str = ''
     # KPIs (the rankable objective fields)
-    net_pnl: float = 0.0
+    # A figure here with a number for its default reads None on the row of a run that measured
+    # nothing — an error row without a currency, whose figures the ledger reader keeps empty
+    # (#646; `COLUMN_NULL_MEANING` names each). The default stays for a fragment written before
+    # the column existed.
+    net_pnl: float | None = 0.0
     expectancy: float | None = None     # None = not measured (no R-defined trade)
     profit_factor: float | None = None  # None = undefined (no losing trade)
-    win_rate: float = 0.0
+    win_rate: float | None = 0.0
     # None where no drawdown was measured — a session whose every sealed day came before its
     # account's first valuation — never a zero, for the reason the block below gives
     account_max_drawdown: float | None = None
@@ -1746,18 +2712,18 @@ class RunResultRow(BaseModel):
     unrealized_pnl: float | None = None
     final_equity: float | None = None
     open_position_count: int | None = None
-    total_fees: float = 0.0
+    total_fees: float | None = 0.0
     # None, never 0.0: 499 fragments on disk predate these two columns, and a fabricated zero
     # would assert "this run won nothing and lost nothing" where the truth is "nobody wrote it
     # down". Same convention as `logic_version` and `signal_fresh_ratio` above.
     gross_profit: float | None = None
     gross_loss: float | None = None
-    total_trades: int = 0
-    winning_trades: int = 0
-    losing_trades: int = 0
+    total_trades: int | None = 0
+    winning_trades: int | None = 0
+    losing_trades: int | None = 0
     avg_win_r: float | None = None
     avg_loss_r: float | None = None
-    r_trade_count: int = 0
+    r_trade_count: int | None = 0
     # In LEDGER_COLUMNS since #389 and missing here for the same reason as the block above —
     # declared on disk, dropped on the way in.
     r_win_count: int | None = None
@@ -1793,7 +2759,7 @@ class RunResultRow(BaseModel):
         Returns:
             'sweep' | 'continuous' | 'single_run', or '' when the pipeline itself is unknown
         """
-        if not self.run_type:
+        if self.run_type is None:
             return ''
         if self.sweep_id:
             return 'sweep'
@@ -1801,8 +2767,48 @@ class RunResultRow(BaseModel):
             return 'continuous'
         return 'single_run'
 
+    @computed_field
+    @property
+    def succeeded_count(self) -> Optional[int]:
+        """
+        How many of the run's units did not fail — the run list's third count, under the same
+        name and by the same rule (#666).
 
-class SweepSummary(BaseModel):
+        Returns:
+            The units that did not fail; None where either count is not known
+        """
+        if self.total_units is None or self.failed_count is None:
+            return None
+        return succeeded_units(self.total_units, self.failed_count)
+
+    def measured_nothing(self) -> bool:
+        """
+        Whether this is the row of a run that measured nothing (#646).
+
+        A run that errored after it produced figures keeps them, under its currency; only the row
+        of a run that failed before it measured anything — status 'error' and no currency —
+        holds no figure at all.
+
+        Returns:
+            True for an error row without a currency
+        """
+        return self.status == 'error' and not self.currency
+
+
+class SweepBestCombination(ServedModel):
+    """
+    A sweep's first-ranked combination in one account currency (#666) — the head of what
+    `GET /sweeps/{sweep_id}` ranks, by the same rule, so a list can show it without the detail.
+    """
+    currency: str
+    run_id: str
+    # The combination's value for the sweep's objective; None only where the objective is a
+    # figure the run did not measure — such a run is never ranked first
+    objective_value: Optional[float] = None
+    sweep_params: dict[str, Any] | None = None   # the parameter values this combination ran with
+
+
+class SweepSummary(ServedModel):
     """
     One sweep's at-a-glance line, derived from its ledger rows (#390).
 
@@ -1813,8 +2819,8 @@ class SweepSummary(BaseModel):
     started: Optional[datetime] = None   # earliest run start in the sweep (UTC)
     duration_s: float = 0.0              # last - first run start (no per-run end in the ledger)
     run_count: int = 0                   # distinct combinations (run_ids)
-    ok_count: int = 0
-    error_count: int = 0
+    ok_run_count: int = 0
+    errored_run_count: int = 0
     decision_logic_type: str = ''
     decision_version: str = ''
     base_config: str = ''                # the swept scenario set (sweep tag stripped)
@@ -1822,16 +2828,21 @@ class SweepSummary(BaseModel):
     objective: str = ''
     maximize: bool = True
     features_beyond_venue: str = ''      # what its set allowed beyond the venue (comma-joined)
+    # Its first-ranked combination in each account currency, by its own objective (#666); a
+    # currency in which no combination carries a value for the objective has none
+    best_combinations: list[SweepBestCombination] = []
 
 
-class SweepListResponse(BaseModel):
+class SweepListResponse(ServedModel):
     """Every recorded sweep, newest first."""
     key: list[str] = ['sweep_id']
+    # A sweep's best combinations are one per account currency
+    best_combinations_key: list[str] = ['currency']
     sweeps: list[SweepSummary]
     count: int
 
 
-class SweepDetailResponse(BaseModel):
+class SweepDetailResponse(ServedModel):
     """
     One sweep's combinations, ranked by its own objective.
 
@@ -1872,7 +2883,7 @@ class CodeChangeDirection(StrEnum):
     REMOVED = 'removed'
 
 
-class DeploymentCodeChange(BaseModel):
+class DeploymentCodeChange(ServedModel):
     """
     One repository whose code differs from the previous session's (#559).
 
@@ -1898,73 +2909,136 @@ class DeploymentCodeChange(BaseModel):
     subject: Optional[str] = None
 
 
-class DeploymentSessionRow(BaseModel):
+class SessionBookingState(StrEnum):
+    """
+    Whether a deployment session's figures exist, and if not, why — the reason its `net_pnl` and
+    `currency` can be None.
+
+    BOOKED: its ledger rows carry figures
+    FAILED: it failed before it measured anything — its ledger row is an error row without a
+        currency (#646)
+    NOT_BOOKED_YET: no ledger row names it yet — it runs before its first seal, or ended before
+        reaching it (#645)
+    """
+    BOOKED = 'booked'
+    FAILED = 'failed'
+    NOT_BOOKED_YET = 'not_booked_yet'
+
+    def has_booked_figures(self) -> bool:
+        """
+        Whether a session in this state carries booked figures — the line between a deployment's
+        booked rows and the sessions counted beside them.
+
+        Returns:
+            True for BOOKED only
+        """
+        return self is SessionBookingState.BOOKED
+
+
+class DeploymentSessionRow(ServedModel):
     """
     One session of a deployment, as the history reads it (#497).
 
     Args:
-        index: Position in the deployment, 1-based
+        index: Position in its series, 1-based — the sessions of one account currency, or the
+            sessions without booked figures, which follow them oldest first
         run_id: The session's own run identity
         started: Its start, parsed from the run timestamp
-        net_pnl: Realised P&L of that session
-        max_drawdown: The CUMULATIVE account drawdown as of that session — a live row carries
-            the running figure against the inherited peak, never that session's own. None where
-            the session's rows carry none
-        max_drawdown_pct: Its share of the peak standing at the time — None where the session's
-            rows carry none: rows written before the column existed, or a session whose every
+        net_pnl: Realised P&L of that session — None on a session without booked figures, and
+            `booking_state` says why: it failed before it measured anything (#646), or the run
+            index registered it at its start and no ledger row names it yet, because it runs
+            before its first seal or ended before reaching it (#645)
+        max_drawdown_pct: `max_drawdown` as a share of the peak standing at the time — None where
+            the session's rows carry none: rows written before the column existed, or a session whose every
             sealed day came before its account curve began
-        bot: Which bot ran it — the AutoTrader profile's name, which the ledger stores in
-            `scenario_set_name` for a live row. Carried so the OVERVIEW can show that two
-            deployments belong to the same bot: `--new-deployment` mints a fresh identity and
-            records no link back, so without the name a deliberate restart reads as two
-            unrelated bots
         bot_id: The DECLARED identity, and the only one that does not move. `bot` is what the
             profile is CALLED and an operator improves that; `deployment_id` is minted per
             deployment. A reader asking *is this the same bot as the row above* has no other
             column to ask, and it is what the carry-over state is filed under. Empty on a
-            profile that declares none
-        currency: The row's account currency
+            profile that declares none, and on a session that has booked nothing yet: the run
+            index does not carry it, only a ledger row does
+        currency: The row's account currency — None on a session without booked figures: a
+            currency is known only from a ledger row that measured something
+        booking_state: Whether the session's figures exist, and if not, why — `booked`, `failed`
+            (it failed before it measured anything) or `not_booked_yet`
         ended: When the row of its close was written, i.e. when it stopped — None while the
             ledger holds no such row: the session is still running or died before its close,
             and its sealed trading days are rows already (#476); also None on a row written
             before the stamp existed
-        ran_hours: How long it ran, None when its end is unknown. Derived from the two
-            stamps rather than stored: the row is written as the session closes, so this is
-            the session's length plus the seconds its reports took
-        gap_hours: Hours the bot was NOT running before this session, None for the first
-        gap_between_starts: True when the gap could only be measured from one START to the
-            next, because the predecessor's row predates `recorded_at_utc`. That figure
-            contains the predecessor's whole runtime and overstates the downtime, so it is
-            marked rather than quietly shown as the same measure
         strategy_changed: True when `param_hash` differs from the previous session's
         operation_changed: True when `profile_hash` differs from the previous session's
         orders_to: Where the session's orders went — `venue` is real money, `simulated` a
             rehearsal; None on a session recorded before the field existed
         orders_to_changed: True when `orders_to` differs from the previous session's — a
             deployment that went from a rehearsal to real money, or back
+        exclusivity_violated_at: When the session's start found its account's declared
+            exclusivity false on its own instrument (#499) — it held its entries, or an operator
+            had accepted those orders at an earlier start — its start,
+            ISO-8601 UTC. Its money figures stand, but their denominator is not provably the
+            bot's own. None where the start found nothing, and on a session recorded before
+            the field existed
         code_changes: What moved in the code since the previous session, one entry per repository
             that did. Empty when nothing moved, on the first session of a series, and on a session
             recorded before the field existed, which is no change: the sessions on either side of
             it are compared with each other
+        account_drawdown_periods: The five deepest drawdown periods of the account's curve as the
+            session read them at its last seal (#529), deepest first. The curve is carried across
+            a restart, so the newest session of a currency holds the deployment's five since
+            `drawdown_started_at`. None where the session recorded none: before its curve's first
+            valuation, without booked figures, or recorded before the field existed
+        drawdown_started_at: When that curve began, ISO-8601 UTC — the span the five cover. A
+            session that started a curve of its own begins it anew, and the deployment's deepest
+            drawdown over all its sessions can then lie in an earlier one. None on the same terms
     """
     index: int
     run_id: str
     started: Optional[datetime]
-    net_pnl: float
+    net_pnl: Optional[float]
     max_drawdown: Optional[float]
+    """
+    The account's deepest drawdown so far, as an amount in its currency. Cumulative as of this
+    session, against the peak it inherited, and never the session's own.
+    """
+
     max_drawdown_pct: Optional[float]
-    currency: str
+    currency: Optional[str]
+    booking_state: SessionBookingState
+    # The ledger stores it as `scenario_set_name` on a live row. Carried so the overview can show
+    # that two deployments belong to one bot: `--new-deployment` records no link back
     bot: str = ''
+    """
+    The bot's name, which is the name of the AutoTrader profile that ran it. An operator can change
+    it; `bot_id` is the identity that does not move.
+    """
+
     bot_id: str = ''
     ended: Optional[datetime] = None
+    # Derived from the two stamps rather than stored
     ran_hours: Optional[float] = None
+    """
+    How long the session ran, in hours. The seconds its reports took are part of it, because its row
+    is written as it closes.
+    """
+
     gap_hours: Optional[float] = None
+    """How many hours the bot was not running before the session."""
+
+    # Set where the predecessor's row has no `recorded_at_utc` to measure from
     gap_between_starts: bool = False
+    """
+    Whether the gap could only be measured from one start to the next. It then contains the whole
+    runtime of the session before and overstates the downtime.
+    """
+
     strategy_changed: bool = False
     operation_changed: bool = False
     orders_to: Optional[OrdersTo] = None
     orders_to_changed: bool = False
+    exclusivity_violated_at: Optional[str] = None
     code_changes: list[DeploymentCodeChange] = []
+    account_drawdown_periods: Optional[list[DrawdownPeriodRow]] = None
+    account_drawdown_periods_key: list[str] = ['rank']
+    drawdown_started_at: Optional[str] = None
 
 
 class DeploymentCaption(BaseModel):
@@ -1975,13 +3049,15 @@ class DeploymentCaption(BaseModel):
         session_count: How many sessions it holds: distinct runs, not rows
         first_started: The earliest start any row can name, None when none can
         currencies: The account currencies of its rows, sorted; empty when no row produced a figure
+        bot_id: The bot id the first session that names one names; '' when none does
     """
     session_count: int
     first_started: Optional[datetime] = None
     currencies: list[str] = []
+    bot_id: str = ''
 
 
-class DeploymentComparabilityAdvisory(BaseModel):
+class DeploymentComparabilityAdvisory(ServedModel):
     """
     A deployment whose sessions were not all produced by the same profile — the same strategy
     parameters, the same operational settings, the same place the orders went. The code each
@@ -2016,7 +3092,7 @@ class DeploymentComparabilityAdvisory(BaseModel):
     orders_to: list[OrdersTo] = []
 
 
-class DeploymentCodeSummary(BaseModel):
+class DeploymentCodeSummary(ServedModel):
     """
     How often a deployment's code moved, and when it last did (#559).
 
@@ -2038,7 +3114,7 @@ class DeploymentCodeSummary(BaseModel):
     age_days: Optional[int] = None
 
 
-class DeploymentSummary(BaseModel):
+class DeploymentSummary(ServedModel):
     """
     One deployment's at-a-glance line, for the list view.
 
@@ -2046,70 +3122,109 @@ class DeploymentSummary(BaseModel):
     scanning a dozen deployments wants to know which one to open, not what happened inside it.
 
     Args:
-        deployment_id: The identity its sessions name
-        sessions: How many sessions it holds
+        sessions: How many sessions the row stands for — on a booked row the sessions in its
+            currency, on the row of a deployment that has booked nothing all of its sessions
+        sessions_without_figures: How many of the deployment's sessions have no booked figures —
+            failed before they measured anything, or not booked yet. They have no currency, so
+            they stand on every row of their deployment as this count rather than in a row of
+            their own; on a deployment that books in two currencies the count repeats on each row
+            and is never added across rows
+        sessions_failed: How many of those failed before they measured anything
         first_started: When the deployment began
         last_started: When its most recent session began
-        net_pnl: Realised P&L summed over its sessions — this one DOES add up
-        max_drawdown: The deepest decline, which is the LARGEST of the rows and never a sum:
-            a live row carries the running figure against the inherited peak. None where no
-            session carries one
-        max_drawdown_pct: That decline as a share of the peak standing when it happened — None
+        net_pnl: Realised P&L summed over its sessions — this one DOES add up. None on the row of
+            the sessions without booked figures (see `currency`)
+        max_drawdown_pct: `max_drawdown` as a share of the peak standing when it happened — None
             where the deepest session carries no share
-        bot: The AutoTrader profile that ran it
-        bot_id: Its DECLARED identity — see `DeploymentSessionRow.bot_id`. Two deployments
+        bot_id: The bot's DECLARED identity — see `DeploymentSessionRow.bot_id`. Two deployments
             sharing one `bot_id` are one bot restarted with `--new-deployment`
-        currency: The account currency the figures are in
-        longest_gap_hours: The longest stretch the bot was not running
-        changed: True when the sessions did not all run alike: the configuration moved, the code
-            moved, or both
+        currency: The account currency the figures are in. None only on the row of a deployment
+            that has booked nothing: its sessions failed before they measured anything (#646) or
+            no ledger row names them yet, and a currency is known only from a ledger row that
+            measured something. Such a row carries no figure at all
         configuration_changed: True when the configuration moved, the advisory's question alone.
             False with `changed` true means only the code moved, and the advisory is null
         code_summary: How often the code moved and when it last did, None under two code stands
         orders_to: Where its sessions' orders went, each value once — `["venue"]` is a
             real-money deployment, `["simulated"]` a rehearsal, both a deployment that mixes the
             two (then `changed` is true as well). Empty when no session recorded it
+        account_drawdown_periods: The deployment's five deepest drawdown periods in this
+            currency (#529) — those of its newest session that recorded them, deepest first,
+            derived here once so no reader repeats the choice. None where no session recorded them
+        drawdown_started_at: When the curve those periods belong to began — the span they cover.
+            A session that began a curve of its own begins it anew, and `max_drawdown`, taken over
+            all sessions, can then lie in an earlier one
     """
     deployment_id: str
+    """The id of the deployment, which all its sessions share."""
+
     sessions: int
+    sessions_without_figures: int
+    sessions_failed: int
     first_started: Optional[datetime]
     last_started: Optional[datetime]
-    net_pnl: float
+    net_pnl: Optional[float]
     max_drawdown: Optional[float]
+    """
+    The account's deepest drawdown so far, as an amount in its currency. The largest of the
+    sessions' figures and never their sum, because each carries the running one against the peak it
+    inherited.
+    """
+
     max_drawdown_pct: Optional[float]
-    currency: str
+    currency: Optional[str]
     bot: str = ''
+    """
+    The bot's name, which is the name of the AutoTrader profile that ran it. An operator can change
+    it; `bot_id` is the identity that does not move.
+    """
+
     bot_id: str = ''
     longest_gap_hours: Optional[float] = None
+    """The longest stretch the bot was not running between two sessions, in hours."""
+
     changed: bool = False
+    """
+    Whether the sessions did not all run alike. The configuration moved, the code moved, or both.
+    """
+
     configuration_changed: bool = False
     code_summary: Optional[DeploymentCodeSummary] = None
     orders_to: list[OrdersTo] = []
+    account_drawdown_periods: Optional[list[DrawdownPeriodRow]] = None
+    account_drawdown_periods_key: list[str] = ['rank']
+    drawdown_started_at: Optional[str] = None
 
 
-class DeploymentListResponse(BaseModel):
+class DeploymentListResponse(ServedModel):
     """
-    Every recorded deployment, newest first (#539).
+    Every deployment, newest first (#539) — from its first session's start, not from its first
+    sealed day (#645): the run index says which sessions a deployment holds, the ledger what they
+    booked.
 
     One entry per (deployment x account currency), because a P&L column added up over two
     currencies is not a number — the same split the summary rows carry. Which is exactly why
-    `key` names BOTH: a consumer keying on `deployment_id` alone folds two rows into one.
+    `key` names BOTH: a consumer keying on `deployment_id` alone folds two rows into one. The
+    sessions without booked figures — failed before they measured anything, or not booked yet —
+    have no currency: they are counted on the deployment's booked rows, and stand in an entry
+    whose `currency` is None only where the deployment has booked nothing.
     """
     key: list[str] = list(DEPLOYMENT_KEY)
     deployments: list[DeploymentSummary]
     count: int
 
 
-class DeploymentDetailResponse(BaseModel):
+class DeploymentDetailResponse(ServedModel):
     """
     One deployment's sessions, oldest first — a life reads forwards.
 
-    `unfinished` is the count of this deployment's runs that never reached their close. The
-    sessions are built from the LEDGER, which holds a session's sealed trading days while it
-    runs and the row of its close only at the end (#476): such a run is in the list without an
-    `ended` when it sealed a day, and absent from it when it died before its first seal. So the
-    two overlap and are never added — and without the count a short list would be a number
-    the reader has no reason to doubt.
+    `unfinished` is the count of this deployment's runs that never reached their close. Which
+    sessions the deployment holds is the run index's answer, and what they booked the LEDGER's,
+    which holds a session's sealed trading days while it runs and the row of its close only at
+    the end (#476): such a run is in the list without an `ended` when it sealed a day, and with no
+    currency and no figures when it sealed none yet (#645). So every run the count names is in
+    the list, and the two are never added — without the count, a session that died would read
+    like one still running.
 
     There is deliberately NO reconciliation line here, and there cannot be one: over many runs
     no single run summary exists to sum against, so the second, independent derivation that
@@ -2148,7 +3263,7 @@ class DeploymentBookingPeriodRow(BookingPeriodRow):
     run_id: str = ''
 
 
-class DeploymentBookingPeriodsResponse(BaseModel):
+class DeploymentBookingPeriodsResponse(ServedModel):
     """
     One deployment's booking periods, across every session it holds (#539).
 
@@ -2168,8 +3283,9 @@ class DeploymentBookingPeriodsResponse(BaseModel):
     out: a missing check read as a passed one is the more expensive mistake.
 
     `sessions_without_periods` is what keeps a short list honest. A session whose ledger row
-    predates the booking journal books nothing, so it contributes no bar — and without the
-    count an incomplete history is indistinguishable from a quiet one.
+    predates the booking journal books nothing, and neither has a session that has not sealed
+    its first trading day yet (#645) — both contribute no bar, and without the count an
+    incomplete history is indistinguishable from a quiet one.
     """
     key: list[str] = list(BOOKING_PERIOD_KEY)
     deployment_id: str
@@ -2180,13 +3296,44 @@ class DeploymentBookingPeriodsResponse(BaseModel):
     sessions_without_periods: int = 0
 
 
+class PerformanceTracking(StrEnum):
+    """
+    Which of a backtest's two performance-tracking layers carried data (#137, #557).
+
+    A description of the run's configuration, not a verdict: worker tracking is off in a default
+    backtest, so most runs report `worker_off`.
+    """
+    BOTH_ON = 'both_on'             # worker statistics and event-loop profiling
+    WORKER_OFF = 'worker_off'       # event-loop profiling only
+    PROFILING_OFF = 'profiling_off' # worker statistics only
+    ALL_OFF = 'all_off'             # neither
+
+    @classmethod
+    def of(cls, worker_on: bool, profiling_on: bool) -> 'PerformanceTracking':
+        """
+        The class two layer flags describe.
+
+        Args:
+            worker_on: Whether any scenario carried worker statistics
+            profiling_on: Whether any scenario carried event-loop profiling
+
+        Returns:
+            The class
+        """
+        if worker_on and profiling_on:
+            return cls.BOTH_ON
+        if not worker_on and not profiling_on:
+            return cls.ALL_OFF
+        return cls.WORKER_OFF if not worker_on else cls.PROFILING_OFF
+
+
 class RunMetaReport(RunScopedReport):
     """
-    Run-level execution facts the orchestrator measures primarily (sim): scenario identity +
-    the wall-clock timing split. These are the run-level values the executive / basic-stats read
-    straight from `BatchExecutionSummary` today — projected once at DERIVE so PRESENT stays
-    model-fed. NOT re-derived facts (status comes from the warnings/errors outcome, ticks from
-    the profiling aggregate) — only the primary measurements live here.
+    Run-level execution facts of a backtest (sim): scenario identity, the wall-clock timing
+    split, the parallelism it ran with and the machine it ran on — projected once at DERIVE so
+    PRESENT stays model-fed. Beside them, the run's throughput: derived from that timing together
+    with the scenario details, the profiling aggregate and the run summary, once all of them
+    exist (#557). The status is the warnings/errors outcome's, never repeated here.
     """
     scenario_count: int = 0     # all scenarios in the run (incl. failed / disabled)
     disabled_count: int = 0
@@ -2199,9 +3346,94 @@ class RunMetaReport(RunScopedReport):
     tickrun_time_s: float = 0.0
     pickle_time_s: float = 0.0
     pickle_sample_mb: float = 0.0
-    # #137 performance-tracking layer presence (any scenario): A = worker stats, B = tick-loop profiling
+    # #137 performance-tracking layer presence (any scenario): A = worker stats, B = event-loop profiling
     worker_tracking_on: bool = False
     profiling_tracking_on: bool = False
+    # The parallelism the batch was configured with: whether scenarios ran side by side, and at
+    # most how many at once
+    parallel_scenarios: bool = False
+    max_parallel_scenarios: int = 0
+    # A Profile Run's generator profiles: how many, and their modes, sorted; none otherwise
+    generator_profile_count: int = 0
+    generator_profile_modes: list[str] = []
+    # The machine the run ran on, read once when its report was derived: the processors that
+    # bind (a cgroup quota may be fractional) and the memory limit and its use. None where
+    # nothing was read
+    machine_cpu_count: Optional[float] = None
+    machine_memory_limit_bytes: Optional[int] = None
+    machine_memory_used_bytes: Optional[int] = None
+    # The throughput. The algo path's ticks summed over the scenarios; the ticks the loop
+    # iterated — the clipping total where a tick budget clipped, the algo ticks otherwise —
+    # and whether those two differ
+    total_ticks_processed: int = 0
+    loop_ticks: int = 0
+    has_clipping: bool = False
+    # The loop's ticks per second of tick run; the market time processed over the tick run;
+    # the loop's ticks per hour of market time processed (its density); and the market hours
+    # processed per scenario. 0.0 where the time they divide by is zero
+    ticks_per_second: float = 0.0
+    speedup: float = 0.0
+    ticks_per_hour: float = 0.0
+    avg_hours_per_unit: float = 0.0
+
+    @computed_field
+    @property
+    def performance_tracking(self) -> PerformanceTracking:
+        """
+        Which performance-tracking layers carried data.
+
+        Returns:
+            The class the two layer flags describe
+        """
+        return PerformanceTracking.of(self.worker_tracking_on, self.profiling_tracking_on)
+
+    @computed_field
+    @property
+    def symbol_count(self) -> int:
+        """
+        How many symbols the run's scenarios traded.
+
+        Returns:
+            The number of distinct symbols
+        """
+        return len(self.symbols)
+
+    @computed_field
+    @property
+    def concurrent_scenarios(self) -> int:
+        """
+        How many scenarios ran at once: up to the parallel limit, one when sequential.
+
+        Returns:
+            The smaller of the limit and the scenario count when parallel, else 1
+        """
+        if not self.parallel_scenarios:
+            return 1
+        return min(self.max_parallel_scenarios, self.scenario_count)
+
+    @computed_field
+    @property
+    def tickrun_execution_time_s(self) -> float:
+        """
+        The tick run without the time spent pickling results back.
+
+        Returns:
+            The tick run time less the pickle time
+        """
+        return self.tickrun_time_s - self.pickle_time_s
+
+    @computed_field
+    @property
+    def machine_memory_available_bytes(self) -> Optional[int]:
+        """
+        The memory still free under the limit when the run's report was derived.
+
+        Returns:
+            The limit less what was in use, never below zero; None where nothing was read
+        """
+        if self.machine_memory_limit_bytes is None or self.machine_memory_used_bytes is None:
+            return None
+        return max(self.machine_memory_limit_bytes - self.machine_memory_used_bytes, 0)
 
 
 class BlockSplittingSymbolRow(BaseModel):
@@ -2243,7 +3475,7 @@ class BlockSplittingReport(RunScopedReport):
     agg_disposition_pct: float = 0.0
 
 
-class WorkerStatRow(BaseModel):
+class WorkerStatRow(ServedModel):
     """Per-worker timing within a unit (#398). call_count = actual computes (#420)."""
     worker_type: str
     worker_name: str
@@ -2257,11 +3489,14 @@ class WorkerStatRow(BaseModel):
     # Cadence, derived here so every surface reads the same figure. Null where it is not
     # defined: no tick processed (no ratio), a worker that never computed (no idle distance),
     # and on the run-level totals, which span several units' tick counts
-    compute_ratio_pct: Optional[float] = None   # call_count / the unit's ticks_processed
+    compute_ratio_pct: Optional[float] = None   # call_count / the unit's algo passes (#460)
     ticks_idle: Optional[int] = None            # ticks since the last real compute
+    # On the run-level totals only: the mean of the units' own mean call times — every unit
+    # weighs the same, whatever its calls. Null on a unit's row
+    unit_mean_time_ms: Optional[float] = None
 
 
-class WorkerDecisionUnitRow(BaseModel):
+class WorkerDecisionUnitRow(ServedModel):
     """
     Per-unit worker + decision performance (#398, **unified** — sim scenario / AutoTrader
     session). Coordination fields included: both pipelines' orchestrators count the ticks that
@@ -2290,26 +3525,163 @@ class WorkerDecisionUnitRow(BaseModel):
     decision_max_time_ms: Optional[float] = None
     # coordination (both pipelines)
     ticks_processed: int = 0
+    # The algo's passes and the heartbeat passes (#460), as the scenario details count them; None
+    # in a record written before contract 57, where they were not counted
+    algo_passes: Optional[int] = None
+    ghost_passes: Optional[int] = None
     parallel_workers: bool = False
     parallel_time_saved_ms: float = 0.0
     parallel_avg_saved_per_tick_ms: float = 0.0     # parallel_time_saved_ms / ticks_processed
     # per-worker timing
     workers: list[WorkerStatRow] = []
 
+    # The unit's own sums are computed fields: read from its rows wherever the row is read, so a
+    # record written before they existed answers them too (#557)
+    @computed_field
+    @property
+    def timed_worker_count(self) -> int:
+        """
+        How many workers the unit timed — 0 where it did not track them; the configured count is
+        the scenario details' `worker_count`.
+
+        Returns:
+            The number of worker rows
+        """
+        return len(self.workers)
+
+    @computed_field
+    @property
+    def worker_call_count(self) -> int:
+        """
+        The unit's worker calls together.
+
+        Returns:
+            The workers' calls summed
+        """
+        return sum(worker.call_count for worker in self.workers)
+
+    @computed_field
+    @property
+    def worker_time_ms(self) -> float:
+        """
+        The unit's worker time together.
+
+        Returns:
+            The workers' time summed
+        """
+        return sum(worker.total_time_ms for worker in self.workers)
+
+    @computed_field
+    @property
+    def algo_time_ms(self) -> Optional[float]:
+        """
+        The algo path's own time: the workers and the decision logic.
+
+        Returns:
+            The worker time and the decision time; None where the decisions were not timed
+        """
+        if self.decision_total_time_ms is None:
+            return None
+        return self.worker_time_ms + self.decision_total_time_ms
+
+    @computed_field
+    @property
+    def algo_avg_per_tick_ms(self) -> Optional[float]:
+        """
+        The algo path's own time per tick processed.
+
+        Returns:
+            The algo time over the ticks; 0.0 without a tick, None where it is not timed
+        """
+        if self.algo_time_ms is None:
+            return None
+        return self.algo_time_ms / self.ticks_processed if self.ticks_processed > 0 else 0.0
+
+    @computed_field
+    @property
+    def algo_avg_per_pass_ms(self) -> Optional[float]:
+        """
+        The algo path's own time per pass: the algo's passes and the heartbeat passes, each of
+        which runs it once (#460) — a slice of ticks that arrived in one millisecond is one pass.
+
+        Returns:
+            The algo time over the passes; 0.0 without a pass, None where it is not timed or the
+            record was written before contract 57
+        """
+        if self.algo_time_ms is None or self.algo_passes is None:
+            return None
+        passes = self.algo_passes + (self.ghost_passes or 0)
+        return self.algo_time_ms / passes if passes > 0 else 0.0
+
+    @computed_field
+    @property
+    def non_flat_signals(self) -> Optional[int]:
+        """
+        The decisions that asked to buy or sell.
+
+        Returns:
+            The buy and the sell signals together; None where they were not counted
+        """
+        if self.buy_signals is None or self.sell_signals is None:
+            return None
+        return self.buy_signals + self.sell_signals
+
+
+class DecisionTotals(ServedModel):
+    """
+    The decision logic's figures over the units that tracked their decisions (#557).
+
+    The time is the units' times added up; the mean decision is rebuilt from it, and the mean of
+    the units' own means — every unit weighing the same — stands beside it.
+    """
+    total_ticks: int = 0
+    total_decisions: int = 0
+    total_non_flat_signals: int = 0
+    decision_total_time_ms: float = 0.0
+    decision_avg_time_ms: float = 0.0           # total time over the decisions; 0.0 without one
+    decision_unit_mean_time_ms: float = 0.0     # mean of the units' means; 0.0 without a unit
+
+
+class WorkerDecisionBottlenecks(ServedModel):
+    """
+    The slowest performers over the units that tracked their decisions (#557) — measurements,
+    each null where nothing qualifies; whether one deserves a warning is a validator's verdict.
+
+    The slowest unit by its algo time per tick, and the slowest worker and decision logic by the
+    mean of their per-unit mean call times, each counted only above zero and the first among
+    equals; the slowest worker's worst unit beside it. The worst parallel unit is the one whose
+    parallel workers saved the least time — the first among equals, and possibly below zero.
+    """
+    slowest_algo_unit: Optional[str] = None
+    slowest_algo_unit_avg_per_tick_ms: Optional[float] = None
+    slowest_algo_unit_time_ms: Optional[float] = None
+    slowest_worker: Optional[str] = None
+    slowest_worker_mean_ms: Optional[float] = None
+    slowest_worker_worst_unit: Optional[str] = None
+    slowest_worker_worst_unit_ms: Optional[float] = None
+    slowest_decision_logic: Optional[str] = None
+    slowest_decision_logic_mean_ms: Optional[float] = None
+    worst_parallel_unit: Optional[str] = None
+    worst_parallel_time_saved_ms: Optional[float] = None
+
 
 class WorkerDecisionReport(RunScopedReport):
     """
     Per-unit worker + decision stats (#398, unified): one row per scenario/session, plus the
-    per-worker timing totals rolled up across units. The coordination-overhead % breakdown
-    (worker / decision / coordination split) is profiling-derived and stays with the Profiling
-    section — it is NOT part of this report.
+    per-worker timing totals rolled up across units, the decision logic's totals and the slowest
+    performers — the last two over the units that tracked their decisions. The
+    coordination-overhead % breakdown (worker / decision / coordination split) is
+    profiling-derived and stays with the Profiling section — it is NOT part of this report.
     """
     units: list[WorkerDecisionUnitRow]
     worker_totals: list[WorkerStatRow] = []     # per-worker timing summed across units
+    # Null where no unit tracked its decisions — and on a record written before contract 52
+    decision_totals: Optional[DecisionTotals] = None
+    bottlenecks: Optional[WorkerDecisionBottlenecks] = None
 
 
-class ProfilingOperationRow(BaseModel):
-    """One tick-loop operation's timing within a unit (#399)."""
+class ProfilingOperationRow(ServedModel):
+    """One event-loop operation's timing within a unit (#399)."""
     operation: str
     total_time_ms: float = 0.0
     avg_time_ms: float = 0.0
@@ -2317,7 +3689,7 @@ class ProfilingOperationRow(BaseModel):
     pct: float = 0.0            # share of the unit's total_per_tick time
 
 
-class InterTickStatsRow(BaseModel):
+class InterTickStatsRow(ServedModel):
     """Inter-tick interval distribution for a unit (#399) — market-side time between ticks."""
     min_ms: float = 0.0
     p5_ms: float = 0.0
@@ -2330,7 +3702,7 @@ class InterTickStatsRow(BaseModel):
     threshold_s: float = 0.0
 
 
-class ClippingRow(BaseModel):
+class ClippingRow(ServedModel):
     """Tick-clipping (budget filter) stats for a unit (#399) — sim-only."""
     ticks_total: int = 0
     ticks_kept: int = 0
@@ -2339,13 +3711,19 @@ class ClippingRow(BaseModel):
     budget_ms: float = 0.0
 
 
-class ProfilingUnitRow(BaseModel):
-    """Per-unit tick-loop profiling (#399, sim-only): operation timing + inter-tick + clipping."""
+class ProfilingUnitRow(ServedModel):
+    """Per-unit event-loop profiling (#399, sim-only): operation timing + inter-tick + clipping."""
     name: str
     symbol: str
     total_ticks: int = 0
     avg_per_tick_ms: float = 0.0
     total_ms: float = 0.0                   # total_per_tick across all operations
+    # The instants the algo computed in, one pass each (#460): how many, their time, and the time
+    # of one — what a processing budget is held to. Null on a record written before contract 57;
+    # the average also where the algo never computed
+    algo_passes: Optional[int] = None
+    algo_pass_ms: Optional[float] = None
+    avg_per_algo_pass_ms: Optional[float] = None
     bottleneck_operation: str = ''          # the highest-share operation
     bottleneck_pct: float = 0.0
     operations: list[ProfilingOperationRow] = []
@@ -2353,13 +3731,36 @@ class ProfilingUnitRow(BaseModel):
     clipping: ClippingRow | None = None
 
 
-class WarmupPhaseRow(BaseModel):
+class WarmupPhaseRow(ServedModel):
     """One warmup phase (#399, run-level)."""
     name: str
     duration_s: float = 0.0
+    # Share of the whole warmup; 0.0 when it took no time, null on a record written before
+    # contract 52
+    pct: Optional[float] = None
 
 
-class ProfilingBottleneckRow(BaseModel):
+class WorkerDecisionBreakdownRow(ServedModel):
+    """
+    Where one unit's `worker_decision` operation time went (#399): its workers, its decision
+    logic, and the coordination between them — the profiled total less the two, never below 0.
+
+    Built where both tracking layers measured the unit: the operation's total from the event-loop
+    profiling, the workers' and the decision's time from the worker/decision statistics. The
+    shares are of that total; whether the coordination share is too high is a validator's verdict.
+    """
+    name: str
+    total_time_ms: float = 0.0
+    total_ticks: int = 0
+    worker_execution_ms: float = 0.0
+    decision_logic_ms: float = 0.0          # 0.0 where the unit did not track its decisions
+    coordination_overhead_ms: float = 0.0
+    worker_execution_pct: float = 0.0
+    decision_logic_pct: float = 0.0
+    coordination_overhead_pct: float = 0.0
+
+
+class ProfilingBottleneckRow(ServedModel):
     """Cross-scenario bottleneck frequency for one operation (#399)."""
     operation: str
     scenario_count: int = 0     # in how many scenarios this op was the bottleneck
@@ -2368,20 +3769,26 @@ class ProfilingBottleneckRow(BaseModel):
     status: str = ''            # display class only: 'expected' (hot path) | 'infra' | 'none'
 
 
-class ProfilingAggregate(BaseModel):
+class ProfilingAggregate(ServedModel):
     """Run-level profiling roll-up (#399) — composed from the unit rows by the aggregator."""
     scenarios: int = 0
     total_ticks: int = 0
     total_time_s: float = 0.0
     avg_per_tick_ms: float = 0.0
+    # The units' algo passes and the time of one, from their summed time (#460). Null on a
+    # record written before contract 57; the average also where no algo computed
+    total_algo_passes: Optional[int] = None
+    avg_per_algo_pass_ms: Optional[float] = None
     most_common_bottleneck: str = ''
     most_common_bottleneck_pct: float = 0.0
     p5_min_ms: float = 0.0      # P5 range across scenarios
     p5_max_ms: float = 0.0
+    # The P95 of the units' time per algo pass (#460) — per tick on a record written before
+    # contract 57, as it was computed then
     p95_processing_ms: float = 0.0
     suggested_budget_ms: float = 0.0    # P95 + 10% margin
     budget_active: bool = False
-    # How many scenarios processed a tick slower than their own fastest 5% of tick intervals.
+    # How many scenarios took longer per algo pass than their own fastest 5% of tick intervals.
     # A COUNT, not a verdict — whether that warrants a warning is decided by PostRunValidator
     # (_check_budget). The console reads it only to know whether a budget hint is worth showing.
     scenarios_over_p5: int = 0
@@ -2392,20 +3799,118 @@ class ProfilingAggregate(BaseModel):
     clipping_budgets: list[float] = []          # distinct budget values across scenarios
     avg_operation_times: list[ProfilingOperationRow] = []   # per op, cross-scenario avg (avg_time_ms)
     bottlenecks: list[ProfilingBottleneckRow] = []
+    # The profiled units' summed operation time: its mean, and the slowest unit with its time and
+    # how far above that mean it lies. Null where no unit was profiled, the deviation also where
+    # the mean is not above zero — and all four on a record written before contract 52
+    profiled_unit_mean_ms: Optional[float] = None
+    slowest_profiled_unit: Optional[str] = None
+    slowest_profiled_unit_ms: Optional[float] = None
+    slowest_profiled_unit_deviation_pct: Optional[float] = None
+
+    @computed_field
+    @property
+    def clipping_budget_count(self) -> int:
+        """
+        How many distinct tick budgets the units ran with.
+
+        Returns:
+            The number of distinct budgets
+        """
+        return len(self.clipping_budgets)
+
+    @computed_field
+    @property
+    def clipping_rate_pct(self) -> float:
+        """
+        The share of the clipping total the budget clipped.
+
+        Returns:
+            The clipped ticks over the clipping total in percent; 0.0 without a clipping total
+        """
+        if self.clipping_total_ticks <= 0:
+            return 0.0
+        return self.clipping_total_clipped / self.clipping_total_ticks * 100
 
 
 class ProfilingReport(RunScopedReport):
     """
-    Per-unit tick-loop profiling + run-level roll-up + warmup (#399, **sim-only**). Closes the
+    Per-unit event-loop profiling + run-level roll-up + warmup (#399, **sim-only**). Closes the
     #398 residual: the `worker_decision` operation Total now lives here, so the worker/decision
     breakdown reads it from the model instead of the profiling map.
     """
     units: list[ProfilingUnitRow]
     aggregate: ProfilingAggregate = ProfilingAggregate()
     warmup_phases: list[WarmupPhaseRow] = []
+    # One row per unit both tracking layers measured, in the profiling's unit order; null on a
+    # record written before contract 52
+    worker_decision_breakdowns: Optional[list[WorkerDecisionBreakdownRow]] = None
+    # What makes one row of each list unique (§49)
+    keys: dict[str, list[str]] = {
+        'units': ['name'], 'warmup_phases': ['name'], 'worker_decision_breakdowns': ['name']}
+
+    # The whole warmup and its slowest phase are computed fields over `warmup_phases`, so a
+    # record written before they existed answers them too (#557)
+    @computed_field
+    @property
+    def warmup_total_s(self) -> float:
+        """
+        The whole warmup.
+
+        Returns:
+            The phases' durations summed
+        """
+        return sum(phase.duration_s for phase in self.warmup_phases)
+
+    def _slowest_phase(self) -> Optional[WarmupPhaseRow]:
+        """
+        The slowest warmup phase — the first among equals.
+
+        Returns:
+            The phase; None without one
+        """
+        return max(self.warmup_phases, key=lambda phase: phase.duration_s, default=None)
+
+    @computed_field
+    @property
+    def warmup_slowest_phase(self) -> Optional[str]:
+        """
+        The slowest warmup phase's name.
+
+        Returns:
+            The name; None without a phase
+        """
+        slowest = self._slowest_phase()
+        return slowest.name if slowest else None
+
+    @computed_field
+    @property
+    def warmup_slowest_s(self) -> Optional[float]:
+        """
+        The slowest warmup phase's duration.
+
+        Returns:
+            The duration; None without a phase
+        """
+        slowest = self._slowest_phase()
+        return slowest.duration_s if slowest else None
+
+    @computed_field
+    @property
+    def warmup_slowest_pct(self) -> Optional[float]:
+        """
+        The slowest warmup phase's share of the whole warmup.
+
+        Returns:
+            The share in percent; 0.0 when the warmup took no time, None without a phase
+        """
+        slowest = self._slowest_phase()
+        if slowest is None:
+            return None
+        total = self.warmup_total_s
+        return (slowest.duration_s / total * 100) if total > 0 else 0.0
 
 
-class BrokerSymbolRow(BaseModel):
+class BrokerSymbolRow(ServedModel):
     """Static symbol specification (one row of the TRADED SYMBOLS table)."""
     symbol: str
     volume_min: float = 0.0
@@ -2416,10 +3921,21 @@ class BrokerSymbolRow(BaseModel):
     base_currency: str = ''
     quote_currency: str = ''
     swap_long: float = 0.0
+    """
+    The overnight rate a long position pays or earns past rollover. Its unit is the broker's swap
+    mode, which this row does not name, so it is no amount of money. 0.0 where the venue charges no
+    swap.
+    """
+
     swap_short: float = 0.0
+    """
+    The overnight rate a short position pays or earns past rollover. Its unit is the broker's swap
+    mode, which this row does not name, so it is no amount of money. 0.0 where the venue charges no
+    swap.
+    """
 
 
-class BrokerInfoRow(BaseModel):
+class BrokerInfoRow(ServedModel):
     """One broker's static configuration plus its scenario list and traded symbols."""
     broker_type: str
     market_type: str = ''
@@ -2447,6 +3963,23 @@ class BrokerInfoRow(BaseModel):
     # session — false in a dry run, whose fills are simulated — and false in a backtest, which
     # has no venue. Null on an older record, and where a session never built its executor
     venue_fee_expected: Optional[bool] = None
+    # How the venue decides its resting orders, as the broker's adapter declares it (#605): the
+    # price that fires a stop, and what proves a resting limit filled. The backtest and a dry run
+    # fill by it, so it is what a backtest's stops and limits were simulated on. Null on a record
+    # from before contract 68
+    stop_trigger_basis: Optional[StopTriggerBasis] = None
+    limit_fill_evidence: Optional[LimitFillEvidence] = None
+
+    @computed_field
+    @property
+    def scenario_count(self) -> int:
+        """
+        How many scenarios traded with the broker.
+
+        Returns:
+            The number of scenarios
+        """
+        return len(self.scenarios)
 
 
 class BrokerReport(RunScopedReport):
@@ -2535,6 +4068,44 @@ class ColdStartPositionRow(BaseModel):
     status: str = ''
 
 
+class ColdStartBootFillRow(BaseModel):
+    """
+    One closed order of ours with a fill that the start's boot read found, and how it was filed (#652).
+
+    Args:
+        client_order_id: The wire key it was sent under
+        broker_ref: The venue's reference
+        symbol: Its instrument
+        direction: LONG (a buy) / SHORT (a sell)
+        lots: The size it was sent with
+        filled_lots: What of it the venue executed
+        closed_at: When the venue closed it, ISO-8601 UTC; '' where the venue reported none
+        fill_class: accounted_for / unbooked_entry / unbooked_close / unclear / in_flight — what the
+            read FOUND; a fill the start booked keeps its class
+        reason: Why it was filed so, in a few words; for an entry the start did not book, also why not
+        average_fill_price: The venue's average execution price; None where it reported none
+        reported_fee: The venue's total fee for what it executed, in the quote currency; None where it
+            reported none
+        booked_position_id: The position the start booked the fill as, from the venue's execution
+            (#652-B) — what the start DID; None for a fill it did not book. A booked fill holds no entries
+        adopted_order_id: The order id the start adopted an order in flight under, to follow it to its
+            end (#652-D) — what the start DID; None for an entry it did not adopt
+    """
+    client_order_id: str = ''
+    broker_ref: str = ''
+    symbol: str = ''
+    direction: str = ''
+    lots: float = 0.0
+    filled_lots: float = 0.0
+    closed_at: str = ''
+    fill_class: str = ''
+    reason: str = ''
+    average_fill_price: Optional[float] = None
+    reported_fee: Optional[float] = None
+    booked_position_id: Optional[str] = None
+    adopted_order_id: Optional[str] = None
+
+
 class ColdStartReport(RunScopedReport):
     """
     What the session found at boot, and what was decided about it (#355 / #493).
@@ -2566,6 +4137,14 @@ class ColdStartReport(RunScopedReport):
         decision_logic_accounted_for: What it answered; None when it was not asked or answered
             wrongly
         decision_logic_note: Its reason, in its own words
+        boot_read_done: Whether the start read the venue's closed orders since the carry-over (#652)
+            — False for a first start and at margin
+        boot_read_written_at: The write its book was measured against, ISO-8601 UTC; '' unread
+        boot_read_from: Where the read began, ISO-8601 UTC; '' unread
+        boot_read_to: Where it ended, ISO-8601 UTC; '' unread
+        boot_read_complete: Whether it reached the end of its range; None unread
+        boot_read_incomplete_reason: Why not, in a few words; '' when it did or was not made
+        boot_fills: Every closed order of ours with a fill inside the range, each filed
     """
     symbol: str = ''
     applied: bool = False
@@ -2581,6 +4160,57 @@ class ColdStartReport(RunScopedReport):
     decision_logic_class: str = ''
     decision_logic_accounted_for: Optional[bool] = None
     decision_logic_note: str = ''
+    boot_read_done: bool = False
+    boot_read_written_at: str = ''
+    boot_read_from: str = ''
+    boot_read_to: str = ''
+    boot_read_complete: Optional[bool] = None
+    boot_read_incomplete_reason: str = ''
+    boot_fills: list[ColdStartBootFillRow] = []
+
+    @computed_field
+    @property
+    def adopted_count(self) -> int:
+        """
+        How many resting orders the boot adopted, or would have.
+
+        Returns:
+            The number of adopted rows
+        """
+        return len(self.adopted)
+
+    @computed_field
+    @property
+    def boot_fill_count(self) -> int:
+        """
+        How many closed orders of ours with a fill the boot read found (#652).
+
+        Returns:
+            The number of boot fill rows
+        """
+        return len(self.boot_fills)
+
+    @computed_field
+    @property
+    def restored_count(self) -> int:
+        """
+        How many positions the boot restored, or would have.
+
+        Returns:
+            The number of restored rows
+        """
+        return len(self.restored_positions)
+
+    @computed_field
+    @property
+    def skipped_count(self) -> int:
+        """
+        How many orders the boot left alone.
+
+        Returns:
+            The number of skipped rows
+        """
+        return len(self.skipped)
 
 
 class SafetyLimits(BaseModel):
@@ -2649,6 +4279,32 @@ class SafetyDayRow(BaseModel):
     limit_hit: bool = False
 
 
+class EntryHoldRow(BaseModel):
+    """
+    One time the session held its entries (#499): it managed and closed what was its own and opened
+    nothing new, from its start to its end.
+
+    A reason can hold twice in one session — lifted, and found again — so a row is its reason and
+    its start together. Both instants are on the session's clock, which begins with its first
+    market data; what the start found before then is dated by nothing rather than by a wall-clock
+    reading a replay could never repeat.
+
+    Args:
+        reason: Why the entries were held
+        held_at: When the hold began, ISO-8601 UTC; None — from the session's start, before its
+            clock began
+        detail: What held them, as the operator was told
+        lifted_at: When it ended, ISO-8601 UTC; None while it stood at the end, and for a hold
+            lifted at the start
+        lifted_by: How it ended; None — still held when the session ended
+    """
+    reason: EntryHoldReason
+    held_at: Optional[str] = None
+    detail: str = ''
+    lifted_at: Optional[str] = None
+    lifted_by: Optional[EntryHoldLift] = None
+
+
 class SafetyReport(RunScopedReport):
     """
     The risk denominator this session ran against, and how far it moved (#356 / #314).
@@ -2711,6 +4367,8 @@ class SafetyReport(RunScopedReport):
             the venue and nobody has confirmed otherwise
         flatten_kept: Spot holdings the hard stop kept on purpose (spot_liquidate_to_quote
             off): open at the venue by decision, not by failure
+        entry_holds: Every time the session held its entries (#499), in the order they began
+        entry_holds_key: What makes one of those rows unique
     """
     symbol: str = ''
     enabled: bool = False
@@ -2738,9 +4396,44 @@ class SafetyReport(RunScopedReport):
     flatten_outcome: Optional[FlattenOutcome] = None
     flatten_unconfirmed: list[str] = []
     flatten_kept: list[str] = []
+    entry_holds: list[EntryHoldRow] = []
+    entry_holds_key: list[str] = ['reason', 'held_at']
+
+    @computed_field
+    @property
+    def day_count(self) -> int:
+        """
+        How many trading days the session measured against its daily limit.
+
+        Returns:
+            The number of day rows
+        """
+        return len(self.days)
+
+    @computed_field
+    @property
+    def entry_hold_count(self) -> int:
+        """
+        How often the session held its entries.
+
+        Returns:
+            The number of entry-hold rows
+        """
+        return len(self.entry_holds)
+
+    @computed_field
+    @property
+    def entries_held_at_end(self) -> bool:
+        """
+        Whether a hold still stood when the session ended.
+
+        Returns:
+            True when any row was never lifted
+        """
+        return any(row.lifted_by is None for row in self.entry_holds)
 
 
-class SignalUsageRow(BaseModel):
+class SignalUsageRow(ServedModel):
     """
     One scenario's use of a signal source: its window (archive plane) plus what the
     strategy actually decided on in that window (runtime plane, #433 Part C).
@@ -2772,7 +4465,7 @@ class SignalUsageRow(BaseModel):
     max_clamp_correction_ms: float = 0.0
 
 
-class SignalSourceRow(BaseModel):
+class SignalSourceRow(ServedModel):
     """
     One signal source: its archive provenance + measured cadence, plus one usage row per
     scenario bound to it. Empty provenance means UNKNOWN, never a positive assertion; a
@@ -2781,10 +4474,10 @@ class SignalSourceRow(BaseModel):
     source: str
     series_kind: str = 'archive'            # 'archive' (analysable for continuity) or
     #                                         'feed' (received live — no archive plane at
-    #                                         all). Deliberately not named *_origin: the
-    #                                         row already carries data_origin, which means
-    #                                         the producer's provenance, not the reader's.
-    data_origin: str = ''                   # 'live' / 'synthetic' / 'mixed' / '' = unknown
+    #                                         all)
+    # Whether the producer's output was real or generated — its envelope's `data_origin`, named
+    # apart here because a data ORIGIN is whose data it is (`data_origin_class`)
+    data_nature: str = ''                   # 'live' / 'synthetic' / 'mixed' / '' = unknown
     config_fingerprint: str = ''            # producer input-config hash; '' = pre-contract
     prompt_version: str = ''                # producer prompt generation; 'mixed' means the
     #                                         run spans a prompt change — more than one series,
@@ -2803,6 +4496,17 @@ class SignalSourceRow(BaseModel):
     trigger_unknown: int = 0                # envelopes with no reason (producer pre-contract)
     usages: list[SignalUsageRow] = []
 
+    @computed_field
+    @property
+    def usage_count(self) -> int:
+        """
+        How many worker usages read the source.
+
+        Returns:
+            The number of usage rows
+        """
+        return len(self.usages)
+
 
 class SignalReport(RunScopedReport):
     """
@@ -2813,7 +4517,7 @@ class SignalReport(RunScopedReport):
     units: list[SignalSourceRow]
 
 
-class FeedStabilityEpisodeRow(BaseModel):
+class FeedStabilityEpisodeRow(ServedModel):
     """
     One observed outage span of a data source (#451).
 
@@ -2825,11 +4529,11 @@ class FeedStabilityEpisodeRow(BaseModel):
     stale_from: str = ''            # ISO-8601 UTC
     stale_to: str = ''              # ISO-8601 UTC ('' = never recovered)
     duration_seconds: float = 0.0   # measured (live: wall axis, sim: canonical axis)
-    origin: str = 'live-real'       # 'live-real' | 'stress-injected'
+    disturbance_origin: DisturbanceOrigin = DisturbanceOrigin.LIVE_REAL
     label: str = ''                 # the stress event's label ('' for a real outage)
 
 
-class FeedStabilitySourceRow(BaseModel):
+class FeedStabilitySourceRow(ServedModel):
     """
     One data source's stability over the run: its episodes plus the per-tick counters
     of its domain (#451).
@@ -2842,11 +4546,23 @@ class FeedStabilitySourceRow(BaseModel):
     domain: str = 'tick'            # 'tick' (market data) | 'signal' (a SIGNAL source)
     stale_seconds: float = 0.0      # summed episode duration
     episode_count: int = 0
-    origins: list[str] = []         # distinct origins across the episodes
+    disturbance_origins: list[DisturbanceOrigin] = []   # distinct, across the episodes
     fresh_ticks: int = 0
     stale_ticks: int = 0
     blind_ticks: int = 0            # signal domain only (nothing resolvable)
     episodes: list[FeedStabilityEpisodeRow] = []
+
+    @computed_field
+    @property
+    def fresh_tick_pct(self) -> Optional[float]:
+        """
+        The share of the source's counted ticks that were fresh.
+
+        Returns:
+            In percent of fresh, stale and blind together; None where no tick was counted
+        """
+        total = self.fresh_ticks + self.stale_ticks + self.blind_ticks
+        return (self.fresh_ticks / total * 100) if total else None
 
 
 class FeedStabilityReport(RunScopedReport):
@@ -2876,7 +4592,7 @@ class WarningTier(StrEnum):
     LOGGER_PRODUCED = 'minor'       # Tier 2 — the log pot: an observation nobody adjudicated
 
 
-class WarningRow(BaseModel):
+class WarningRow(ServedModel):
     """One warning notice (#395). See docs/architecture/warnings_errors_tiers.md."""
     tier: WarningTier = WarningTier.VALIDATOR_PRODUCED
     scope: str = 'run'              # 'run' (batch-global) | unit name (per-scenario / session)
@@ -2888,7 +4604,7 @@ class WarningRow(BaseModel):
     domain: str = ''
 
 
-class LogEntryRow(BaseModel):
+class LogEntryRow(ServedModel):
     """
     One entry from a logger's pot, with the fields the record carries.
 
@@ -2904,7 +4620,7 @@ class LogEntryRow(BaseModel):
     event_time: Optional[datetime] = None
 
 
-class UnitErrorRow(BaseModel):
+class UnitErrorRow(ServedModel):
     """Per-unit error record (#395): the villain + validation errors + the logged ERROR pot."""
     name: str
     symbol: str = ''
@@ -2914,8 +4630,30 @@ class UnitErrorRow(BaseModel):
     logged_errors: list[LogEntryRow] = []   # scenario/session logger ERROR pot (§35)
     traceback: str = ''
 
+    @computed_field
+    @property
+    def validation_error_count(self) -> int:
+        """
+        How many validation errors the unit carries.
 
-class WarningsErrorsOutcome(BaseModel):
+        Returns:
+            The number of validation errors
+        """
+        return len(self.validation_errors)
+
+    @computed_field
+    @property
+    def logged_error_count(self) -> int:
+        """
+        How many ERROR records the unit's log pot holds.
+
+        Returns:
+            The number of logged errors
+        """
+        return len(self.logged_errors)
+
+
+class WarningsErrorsOutcome(ServedModel):
     """Run-level outcome (#395) — the Executive headline reads this, it does not re-scan."""
     # The canonical grading (#372), stamped once at DERIVE from the pipeline's own result object.
     # Every surface — console, artifact, API — reads this instead of re-deriving a verdict from the
@@ -2924,11 +4662,17 @@ class WarningsErrorsOutcome(BaseModel):
     failed_count: int = 0
     total_units: int = 0
     failed_unit_names: list[str] = []
-    first_failure_name: str = ''
-    first_failure_error: str = ''
-    emergency_reason: str = ''      # live villain
-    shutdown_mode: str = ''         # live outcome ('normal' | 'emergency'); '' on sim (not applicable)
-    # An operator Ctrl+C also arrives as shutdown_mode='emergency', so the mode alone cannot
+    first_failure_name: Optional[str] = None    # None where no unit failed
+    first_failure_error: Optional[str] = None   # None also where the failed unit left no message
+    emergency_reason: Optional[str] = None      # live villain; None on a backtest and where none was given
+    shutdown_mode: Optional[ShutdownMode] = None
+    """
+    How a live session ended, `normal` or `emergency`; null on a backtest. Null means not
+    applicable, never unknown. An operator's stop also reads `emergency`, and `operator_interrupted`
+    tells it from a crash.
+    """
+
+    # An operator Ctrl+C also arrives as `emergency`, so the mode alone cannot
     # separate a deliberate stop from a crash — this flag is the discriminator get_outcome() uses.
     operator_interrupted: bool = False
     # A live session that could not complete its warmup history at its first tick also ends as
@@ -2944,6 +4688,78 @@ class WarningsErrorsOutcome(BaseModel):
     error_count: int | None = None          # ERROR records in the error pot
     warning_count: int | None = None        # Tier-1 findings (validator-produced)
     log_warning_count: int | None = None    # Tier-2 WARNING records in the log pot
+
+    @computed_field
+    @property
+    def succeeded_count(self) -> int:
+        """
+        The units that did not fail.
+
+        Returns:
+            All units less the failed ones
+        """
+        return succeeded_units(self.total_units, self.failed_count)
+
+    @computed_field
+    @property
+    def success_rate_pct(self) -> float:
+        """
+        The units that did not fail, in percent of all units.
+
+        Returns:
+            The share; 0.0 over no unit
+        """
+        return (self.succeeded_count / self.total_units * 100) if self.total_units > 0 else 0.0
+
+    @computed_field
+    @property
+    def batch_status(self) -> BatchStatus:
+        """
+        Whether none, some or all of the units failed — a description of the two counts, not a
+        grading: that is `run_outcome`.
+
+        Returns:
+            The status the counts describe
+        """
+        return BatchStatus.of_counts(self.failed_count, self.total_units)
+
+    @computed_field
+    @property
+    def first_failure_messages(self) -> list[str]:
+        """
+        The first failure's message, line by line, as far as it says something.
+
+        A validation failure opens with a line that only names the scenario as having failed
+        validation; that line is left out, and so is every empty one.
+
+        Returns:
+            The message lines; empty without a first failure
+        """
+        lines = [line.strip() for line in (self.first_failure_error or '').split('\n') if line.strip()]
+        return [line for line in lines
+                if not (line.startswith("Scenario '") and 'failed validation:' in line)]
+
+    @computed_field
+    @property
+    def first_failure_more_messages(self) -> int:
+        """
+        The first failure's message lines beyond the first one.
+
+        Returns:
+            The meaningful lines less one, never below zero
+        """
+        return max(len(self.first_failure_messages) - 1, 0)
+
+    @computed_field
+    @property
+    def other_failed_count(self) -> int:
+        """
+        The failed units besides the first one named.
+
+        Returns:
+            The failed count less one, never below zero
+        """
+        return max(self.failed_count - 1, 0)
 
 
 class WarningsErrorsReport(RunScopedReport):
@@ -2962,8 +4778,19 @@ class WarningsErrorsReport(RunScopedReport):
     # same text — keyed on anything but position, they would fold into one.
     keys: dict[str, list[str]] = {'errors': ['name'], 'warnings': []}
 
+    @computed_field
+    @property
+    def error_unit_count(self) -> int:
+        """
+        How many units carry an error — not how many errors were logged.
 
-class AggregatedPortfolioSpotScenarioRow(BaseModel):
+        Returns:
+            The number of error rows
+        """
+        return len(self.errors)
+
+
+class AggregatedPortfolioSpotScenarioRow(ServedModel):
     """Per-scenario spot dual-balance view (the executive spot block, #397)."""
     scenario_name: str
     quote_currency: str = ''
@@ -2978,7 +4805,7 @@ class AggregatedPortfolioSpotScenarioRow(BaseModel):
     has_base_holdings: bool = False
 
 
-class AggregatedPortfolioRow(BaseModel):
+class AggregatedPortfolioRow(ServedModel):
     """
     Full per-currency (or per-mode, for mixed batches) aggregate — the rich detail view that
     `PortfolioAggregator` used to feed inline (#397). Composes the lean `PortfolioAggregateRow`
@@ -3048,8 +4875,50 @@ class AggregatedPortfolioRow(BaseModel):
     spot_total_est_initial: float = 0.0
     spot_has_base_holdings: bool = False
 
+    # Read from the row's own fields, so a record written before they existed answers them too
+    @computed_field
+    @property
+    def total_costs(self) -> float:
+        """
+        Every cost category added up: the spread, the modelled spread, commission, swap, maker
+        and taker. The spread is measured inside the gross P&L and is no fee, so this is not
+        `total_fees`; an unmeasured spread is left out of it.
 
-class AggregatedPortfolioCurrency(BaseModel):
+        Returns:
+            The categories together, in the order they stand
+        """
+        return ((self.total_spread_cost or 0.0) + self.total_modelled_spread_cost
+                + self.total_commission + self.total_swap + self.maker_fee + self.taker_fee)
+
+    @computed_field
+    @property
+    def spot_total_est_pnl(self) -> Optional[float]:
+        """
+        The estimated value's move over the run.
+
+        Returns:
+            The current estimate less the initial one; None where no unit held a base asset it
+            could value, or the estimate started at nothing — the balance P&L is then the whole
+            statement
+        """
+        if not self.spot_has_base_holdings or self.spot_total_est_initial <= 0:
+            return None
+        return self.spot_total_est_current - self.spot_total_est_initial
+
+    @computed_field
+    @property
+    def spot_total_est_pnl_pct(self) -> Optional[float]:
+        """
+        The estimated value's move in percent of where it started.
+
+        Returns:
+            The percentage; None where the move is
+        """
+        pnl = self.spot_total_est_pnl
+        return None if pnl is None else pnl / self.spot_total_est_initial * 100
+
+
+class AggregatedPortfolioCurrency(ServedModel):
     """
     One currency group (#397). `combined` feeds the "AGGREGATED PORTFOLIO" section (margin+spot
     together, as `PortfolioAggregator` grouped by currency only); `margin`/`spot` feed the executive
@@ -3128,11 +4997,53 @@ class RobustnessRegimeRow(BaseModel):
     pct_profitable: float = 0.0
 
 
+class WalkForwardClass(StrEnum):
+    """
+    Where the Walk-Forward Efficiency lies against the run's thresholds (#367, #557).
+
+    One classification for every reader: the robustness report serves it, and the post-run
+    validator's insufficient-bucket and OVERFIT advisories fire on it.
+    """
+    INCONCLUSIVE = 'inconclusive'   # a bucket holds fewer windows than the minimum
+    UNDEFINED = 'undefined'         # no efficiency: the in-sample mean was not profitable
+    ROBUST = 'robust'               # at or above the robust threshold
+    MODERATE = 'moderate'           # between the two thresholds
+    OVERFIT = 'overfit'             # below the overfit threshold
+
+    @classmethod
+    def of(cls, in_sample_windows: int, out_of_sample_windows: int, min_windows: int,
+           efficiency: Optional[float], robust_threshold: float,
+           overfit_threshold: float) -> 'WalkForwardClass':
+        """
+        The class an efficiency falls into, given the windows it rests on.
+
+        Args:
+            in_sample_windows: The in-sample bucket's windows
+            out_of_sample_windows: The out-of-sample bucket's windows
+            min_windows: The fewest windows a bucket may hold for the efficiency to count
+            efficiency: The Walk-Forward Efficiency; None where undefined
+            robust_threshold: At or above it, robust
+            overfit_threshold: Below it, overfit
+
+        Returns:
+            The class
+        """
+        if in_sample_windows < min_windows or out_of_sample_windows < min_windows:
+            return cls.INCONCLUSIVE
+        if efficiency is None:
+            return cls.UNDEFINED
+        if efficiency >= robust_threshold:
+            return cls.ROBUST
+        if efficiency < overfit_threshold:
+            return cls.OVERFIT
+        return cls.MODERATE
+
+
 class RobustnessReport(RunScopedReport):
     """
-    Multi-window robustness + IS/OOS validation (#367, sim-only). PURE FACTS — the
-    ROBUST/OVERFIT verdict is a decision and lives in `PostRunValidator`, not in this model.
-    The renderer applies only a display class; the verdict warning fires from the validator.
+    Multi-window robustness + IS/OOS validation (#367, sim-only). The facts, and the class the
+    efficiency falls into — derived here once; the advisories it warrants fire from
+    `PostRunValidator`, which reads the same class.
     """
     enabled: bool = False
     metric: str = 'net_pnl'                 # the primary metric name
@@ -3154,3 +5065,30 @@ class RobustnessReport(RunScopedReport):
     robust_wfe_threshold: float = 0.8
     disposition_trust_pct: float = 25.0
     min_windows: int = 3
+
+    @computed_field
+    @property
+    def walk_forward_class(self) -> WalkForwardClass:
+        """
+        Where the Walk-Forward Efficiency lies against the report's thresholds.
+
+        Returns:
+            The class, inconclusive where a bucket is missing or below the minimum
+        """
+        return WalkForwardClass.of(
+            self.in_sample.window_count if self.in_sample else 0,
+            self.out_of_sample.window_count if self.out_of_sample else 0,
+            self.min_windows, self.walk_forward_efficiency,
+            self.robust_wfe_threshold, self.overfit_wfe_threshold)
+
+    @computed_field
+    @property
+    def drift_count(self) -> int:
+        """
+        How many windows ran with parameters other than the first window's.
+
+        Returns:
+            The number of drifting windows
+        """
+        return len(self.drifting_windows)
+

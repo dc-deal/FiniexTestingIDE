@@ -56,18 +56,26 @@ Null where no grading was stamped — see [nulls](/api/v1/docs/nulls).
 `failed_count` out of `total_units`, `failed_unit_names`, and `first_failure_name` /
 `first_failure_error` describe which units failed and what the first one said. A live session is
 one unit, so `total_units` is 1 there, and `failed_count` is 1 only where an emergency reason was
-recorded.
+recorded. The two are null where nothing failed, and `first_failure_error` also where the failed unit
+left no message.
+
+Derived from those, on the outcome: `succeeded_count` and `success_rate_pct` (of all units, 0.0
+over none); `batch_status` — `success`, `partial` or `failed` as none, some or all units failed, a
+description of the counts and not a grading; `first_failure_messages`, the first failure's message
+line by line without the line that only names the scenario as failed in validation, with
+`first_failure_more_messages` counting the lines beyond the first; and `other_failed_count`, the
+failed units besides the first one named.
 
 ## An emergency is not always a failure
 
-`shutdown_mode` reads `normal` or `emergency` on a live session, and is empty on a backtest, where
+`shutdown_mode` reads `normal` or `emergency` on a live session, and is null on a backtest, where
 it means *not applicable* and never *unknown* — [run kinds](/api/v1/docs/run-kinds) is how you tell
 which of the two you are holding. An operator pressing Ctrl+C also arrives as `emergency`, so the
 mode alone cannot separate a deliberate stop from a crash.
 
 `operator_interrupted` is the discriminator. Only a deliberate interrupt sets it. Read the pair,
 not the mode: `emergency` beside `operator_interrupted: true` is somebody stopping a session, and
-`emergency_reason` carries the sentence where one was attached.
+`emergency_reason` carries the sentence where one was attached, and is null otherwise.
 
 `refused_at_first_tick` separates a second kind of `emergency` from a crash. A live session reads
 the bars its strategy starts from before its first trade arrives, and completes them when that
@@ -90,7 +98,7 @@ log name it.
 A `major` row is not necessarily more urgent than a `minor` one. It is more *attributable*:
 somebody wrote the rule that fired, and `GET /api/v1/validation-checks` serves what every check id
 means — its title and a sentence. `check` and `domain` are also empty on artifacts written before a
-warning carried its origin.
+warning named the check that raised it.
 
 `scope` is `run` for a run-wide notice, or the unit's name. The unit's name is the join into every
 other section — see [row keys](/api/v1/docs/row-keys).

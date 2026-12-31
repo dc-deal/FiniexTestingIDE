@@ -8,9 +8,10 @@ logs, and a listing must do none of that — it is read on every page load and a
 is broken for minutes at a time. So this reads what a file DECLARES and says so honestly: a row is
 `readable` or `unreadable`, never "valid". Validation stays where it has always been, at run start.
 
-The one rule it shares with the loader is the per-scenario strategy cascade, and it is shared by
-calling the loader's own `ScenarioCascade.merge_strategy_config` rather than by restating it — so
-the decision logic and the workers a row names are the ones a run would resolve.
+What it shares with the loader it shares by calling the same code rather than by restating it: the
+per-scenario strategy cascade (`BacktestCascade.merge_strategy_config`), so the decision logic and the
+workers a row names are the ones a run would resolve; and the checks one file can be held to by itself
+(`config_file_validator`), so a row names what the loader would refuse (#674).
 """
 
 import json
@@ -18,8 +19,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from python.configuration.cascade.backtest_cascade import BacktestCascade
+from python.configuration.config_name_resolver import configuration_name
 from python.configuration.market_config_manager import MarketConfigManager
-from python.framework.types.api.directory_types import DirectoryRow, DirectoryScenario
+from python.framework.constants.scenario_set_constants import VARIANT_KIND_KEY, VARIANT_MARKER
+from python.framework.exceptions.config_conflict_errors import ConfigConflictError
+from python.framework.types.api.directory_types import (
+    ConfigConflict,
+    DirectoryRow,
+    DirectoryScenario,
+)
 from python.framework.types.autotrader_types.autotrader_config_types import AutoTraderConfig
 from python.framework.types.config_directory_types import (
     ConfigKind,
@@ -27,8 +36,14 @@ from python.framework.types.config_directory_types import (
     ConfigReadStatus,
     DiscoveredConfigFile,
 )
+from python.framework.types.config_types.config_variant_types import VariantKind
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
-from python.scenario.scenario_cascade import ScenarioCascade
+from python.framework.validators.config_file_validator import (
+    is_sweep_spec,
+    profile_conflicts,
+    read_stress_variant,
+    scenario_set_conflicts,
+)
 
 # The key that makes a JSON file a scenario set — the one the scenario-set finder always used.
 SCENARIO_SET_MARKER = 'scenario_set_name'
@@ -78,51 +93,108 @@ def read_config_file(candidate: DiscoveredConfigFile, market_type_of: MarketType
         market_type_of: Broker type → market type
 
     Returns:
-        The row; `not_a_config` for JSON carrying neither marker, `unreadable` with the reason
-        for a file that cannot be parsed or has a marker with the wrong shape
+        The row; `not_a_config` for JSON carrying no marker and for a sweep spec, `unreadable` with
+        the reason for a file that cannot be parsed or has a marker with the wrong shape. A variant's
+        row holds what its own file says, its base as the file names it — `config_variant_rows` reads
+        the base
     """
-    base = dict(file=candidate.path.name, origin=candidate.origin, folder=candidate.folder,
-                modified_at=_iso(candidate.mtime))
+    base = dict(configuration_name=configuration_name(candidate.path), config_origin=candidate.origin,
+                modified_at=_changed_at(candidate.mtime))
     try:
         data = _load(candidate.path)
         if not isinstance(data, dict):
-            return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
+            return DirectoryRow(read_status=ConfigReadStatus.NOT_A_CONFIG, **base)
         user_owned = candidate.origin is not ConfigOrigin.CONFIGS
+        # Asked first, as the loader does: a file naming a base is a variant whatever else it holds
+        if VARIANT_MARKER in data:
+            # A sweep's runs are runs of its base: its row would count none, ever
+            if is_sweep_spec(data):
+                return DirectoryRow(read_status=ConfigReadStatus.NOT_A_CONFIG, **base)
+            return DirectoryRow(read_status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
+                                **base, **_variant_fields(data, candidate.path))
         if SCENARIO_SET_MARKER in data:
-            return DirectoryRow(status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
+            return DirectoryRow(read_status=ConfigReadStatus.READABLE, kind=ConfigKind.SCENARIO_SET,
                                 **base, **_scenario_set_fields(data, market_type_of),
+                                config_conflicts=scenario_set_conflicts(data, candidate.path.name),
                                 **_declared_fields(data, candidate.path.name, user_owned))
         if PROFILE_MARKERS <= data.keys():
-            return DirectoryRow(status=ConfigReadStatus.READABLE,
+            return DirectoryRow(read_status=ConfigReadStatus.READABLE,
                                 kind=ConfigKind.AUTOTRADER_PROFILE,
                                 **base, **_profile_fields(data, market_type_of),
+                                config_conflicts=profile_conflicts(data),
                                 **_declared_fields(data, candidate.path.name, user_owned))
-        return DirectoryRow(status=ConfigReadStatus.NOT_A_CONFIG, **base)
+        return DirectoryRow(read_status=ConfigReadStatus.NOT_A_CONFIG, **base)
     except ConfigFileUnreadable as error:
-        return DirectoryRow(status=ConfigReadStatus.UNREADABLE, reason=str(error), **base)
+        return DirectoryRow(read_status=ConfigReadStatus.UNREADABLE, reason=str(error), **base)
 
 
 def config_kind_of(path: Path) -> Optional[ConfigKind]:
     """
-    Which kind of configuration a file is, by the same markers the directory reads.
+    Whether a file is a scenario set or a profile, by their markers. A variant is neither: it names a
+    set, and the directory lists it as one because the scenario-set run starts it.
 
     Args:
         path: The file
 
     Returns:
-        Its kind, or None for a file that does not parse or carries neither marker
+        Its kind, or None for a file that does not parse, carries neither marker or names a base
     """
     try:
         data = _load(path)
     except ConfigFileUnreadable:
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or VARIANT_MARKER in data:
         return None
     if SCENARIO_SET_MARKER in data:
         return ConfigKind.SCENARIO_SET
     if PROFILE_MARKERS <= data.keys():
         return ConfigKind.AUTOTRADER_PROFILE
     return None
+
+
+def variant_kind_of(path: Path) -> Optional[VariantKind]:
+    """
+    Which kind of variant a file is (#674): a file naming a base scenario set is a variant, of the
+    kind it declares, and a sweep where it declares none — a sweep spec has always named its base
+    and never a kind.
+
+    Args:
+        path: The file
+
+    Returns:
+        Its kind, or None for a file that does not parse, names no base or declares an unknown kind
+    """
+    try:
+        data = _load(path)
+    except ConfigFileUnreadable:
+        return None
+    if not isinstance(data, dict) or VARIANT_MARKER not in data:
+        return None
+    declared = data.get(VARIANT_KIND_KEY)
+    if declared is None:
+        return VariantKind.SWEEP
+    try:
+        return VariantKind(declared)
+    except ValueError:
+        return None
+
+
+def names_a_base(path: Path) -> bool:
+    """
+    Whether a file names a base scenario set, and so is a variant whatever kind it declares (#674) —
+    a kind nobody declared included, which `variant_kind_of` cannot name.
+
+    Args:
+        path: The file
+
+    Returns:
+        True for a file that parses and carries the variant marker
+    """
+    try:
+        data = _load(path)
+    except ConfigFileUnreadable:
+        return False
+    return isinstance(data, dict) and VARIANT_MARKER in data
 
 
 def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectoryScenario]:
@@ -139,7 +211,7 @@ def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectorySc
     """
     try:
         data = _load(path)
-        if not isinstance(data, dict) or SCENARIO_SET_MARKER not in data:
+        if not isinstance(data, dict) or SCENARIO_SET_MARKER not in data or VARIANT_MARKER in data:
             return []
         global_strategy, scenarios = _scenario_parts(data)
     except ConfigFileUnreadable:
@@ -152,7 +224,7 @@ def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectorySc
             name=_text(scenario.get('scenario_name')),
             symbol=_text(scenario.get('symbol')),
             data_broker_type=data_broker_type,
-            market_type=market_type_of(data_broker_type) if data_broker_type else '',
+            market_type=market_type_of(data_broker_type) if data_broker_type else None,
             start=_text(scenario.get('start_date')),
             end=_text(scenario.get('end_date')),
             max_ticks=max_ticks if isinstance(max_ticks, int) else None,
@@ -160,6 +232,30 @@ def read_scenarios(path: Path, market_type_of: MarketTypeOf) -> List[DirectorySc
             decision_logic=_text(strategy.get('decision_logic_type')),
         ))
     return entries
+
+
+def _variant_fields(data: Dict[str, Any], path: Path) -> Dict[str, Any]:
+    """
+    The row fields a stress variant's own file declares — what it runs is its base's to say.
+
+    Args:
+        data: The parsed file
+        path: The file
+
+    Returns:
+        The fields; for a file the loader would refuse, the refusal and no kind and no base, unless
+        the file still names them
+    """
+    fields: Dict[str, Any] = dict(name=path.stem, config_description=_description(data))
+    try:
+        fields['variant_kind'] = read_stress_variant(data, path.name).variant_kind
+    except ConfigConflictError as error:
+        fields['config_conflicts'] = [ConfigConflict(conflict_id=error.conflict_id, message=str(error))]
+        if data.get(VARIANT_KIND_KEY) == VariantKind.STRESS_VARIANT.value:
+            fields['variant_kind'] = VariantKind.STRESS_VARIANT
+    if isinstance(data[VARIANT_MARKER], str):
+        fields['base_configuration_name'] = data[VARIANT_MARKER]
+    return fields
 
 
 def _scenario_set_fields(data: Dict[str, Any], market_type_of: MarketTypeOf) -> Dict[str, Any]:
@@ -181,7 +277,7 @@ def _scenario_set_fields(data: Dict[str, Any], market_type_of: MarketTypeOf) -> 
     strategies = [_merged_strategy(global_strategy, scenario) for scenario in enabled]
     data_broker_types = _distinct(scenario.get('data_broker_type') for scenario in enabled)
     return dict(
-        name=name,
+        name=_text(name),
         scenarios_declared=len(scenarios),
         scenarios_enabled=len(enabled),
         symbols=_distinct(scenario.get('symbol') for scenario in enabled),
@@ -248,7 +344,23 @@ def _declared_fields(data: Dict[str, Any], file_name: str, user_owned: bool) -> 
         # The same refusal a run would meet at its start; here it makes the row unreadable,
         # exactly like a marker with the wrong shape.
         raise ConfigFileUnreadable(str(error)) from None
-    return dict(run_purpose=run_purpose, config_description=data.get('description'))
+    return dict(run_purpose=run_purpose, config_description=_description(data))
+
+
+def _description(data: Dict[str, Any]) -> Optional[str]:
+    """
+    Why a configuration exists, as its file says.
+
+    Args:
+        data: The parsed file
+
+    Returns:
+        Its `description`, None when it has none
+    """
+    description = data.get('description')
+    if description is not None and not isinstance(description, str):
+        raise ConfigFileUnreadable('`description` is not a string')
+    return description
 
 
 def _scenario_parts(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -267,7 +379,7 @@ def _scenario_parts(data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str
     global_strategy = global_block.get('strategy_config') or {}
     if not isinstance(global_strategy, dict):
         raise ConfigFileUnreadable('`global.strategy_config` is not an object')
-    scenarios = data.get('scenarios') or []
+    scenarios = data.get('scenarios', [])
     if not isinstance(scenarios, list) or not all(isinstance(s, dict) for s in scenarios):
         raise ConfigFileUnreadable('`scenarios` is not a list of objects')
     return global_strategy, scenarios
@@ -288,7 +400,7 @@ def _merged_strategy(global_strategy: Dict[str, Any], scenario: Dict[str, Any]) 
     if not isinstance(override, dict):
         raise ConfigFileUnreadable(f"scenario '{scenario.get('scenario_name')}': `strategy_config` is "
                                    f'not an object')
-    return ScenarioCascade.merge_strategy_config(global_strategy, override)
+    return BacktestCascade.merge_strategy_config(global_strategy, override).values
 
 
 def _worker_types(strategy: Dict[str, Any]) -> List[str]:
@@ -318,10 +430,20 @@ def _load(path: Path) -> Any:
         The parsed content
     """
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
+        text = path.read_text(encoding='utf-8')
+        content = json.loads(text)
+        # Half of a character pair parses, and then no answer holding it can be sent
+        if '\\ud' in text.lower():
+            json.dumps(content, ensure_ascii=False).encode('utf-8')
+        return content
     except json.JSONDecodeError as error:
         raise ConfigFileUnreadable(f'line {error.lineno}: {error.msg}') from error
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
+        # Its text names the file by its absolute path, and the reason is served
+        raise ConfigFileUnreadable(error.strerror or type(error).__name__) from error
+    except (ValueError, RecursionError) as error:
+        # Bytes that are no text, half a character pair, a number of thousands of digits, brackets nested
+        # without end
         raise ConfigFileUnreadable(str(error)) from error
 
 
@@ -338,27 +460,27 @@ def _distinct(values) -> List[str]:
     return sorted({value for value in values if isinstance(value, str) and value})
 
 
-def _text(value: Optional[Any]) -> str:
+def _text(value: Optional[Any]) -> Optional[str]:
     """
-    A declared value as text, '' when absent.
+    A declared value as text.
 
     Args:
         value: The value
 
     Returns:
-        Its string form
+        Its string form; None when it is absent or an empty text
     """
-    return '' if value is None else str(value)
+    return None if value is None or value == '' else str(value)
 
 
-def _iso(mtime: float) -> str:
+def _changed_at(mtime: float) -> datetime:
     """
-    A modification time as ISO-8601 UTC.
+    When a file last changed.
 
     Args:
         mtime: Seconds since the epoch
 
     Returns:
-        The timestamp
+        The instant, in UTC
     """
-    return datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(mtime, tz=timezone.utc)

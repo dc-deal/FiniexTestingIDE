@@ -20,6 +20,7 @@ from python.framework.types.live_types.broker_truth_types import BrokerTruthReco
 from python.framework.types.live_types.reconciliation_types import ReconcileTotals
 from python.framework.types.log_level import LogLevel
 from python.framework.types.log_record_types import LogRecord
+from python.framework.types.loop_types.live_intake_stats_types import LiveIntakeStats
 from python.framework.types.performance_types.performance_stats_types import (
     DecisionLogicStats,
     WorkerCoordinatorPerformanceStats,
@@ -28,13 +29,18 @@ from python.framework.types.performance_types.performance_stats_types import (
 from python.framework.types.portfolio_types.portfolio_aggregation_types import PortfolioStats
 from python.framework.types.portfolio_types.portfolio_trade_record_types import TradeRecord
 from python.framework.types.portfolio_types.portfolio_types import Position
-from python.framework.types.run_outcome_types import TRANSIENT_START_EXIT_CODE, RunOutcome
+from python.framework.types.run_outcome_types import (
+    TRANSIENT_START_EXIT_CODE,
+    RunOutcome,
+    ShutdownMode,
+)
 from python.framework.types.run_results_types import BookingPeriod
 from python.framework.types.signal_data_types import SignalResolutionStats
 from python.framework.types.store_member_types import RunEntryMemberId
 from python.framework.types.trading_env_types.active_orders_snapshot_types import (
     ActiveOrdersSnapshot,
 )
+from python.framework.types.trading_env_types.entry_hold_types import EntryHold
 from python.framework.types.trading_env_types.order_event_types import OrderEvent
 from python.framework.types.trading_env_types.order_types import OrderResult
 from python.framework.types.trading_env_types.trading_env_stats_types import ExecutionStats
@@ -51,18 +57,21 @@ class SessionReach:
         order_record_opened: The order-event stream was opened
         capture_opened: An acceptance study's capture was opened
         tick_source_started: The tick source was built and started
-        tick_loop_entered: The state frames were opened and the tick loop was built
-        day_log_opened: A pass of the tick loop opened the trading day's session log
+        event_loop_entered: The state frames were opened and the event loop was built
+        day_log_opened: A pass of the event loop opened the trading day's session log
         algo_state_found: The start found a saved algo state, so it recorded what it found (#476)
+        indicator_series_opened: The indicator series streams were opened — the profile records
+            them and a worker draws (#379)
         sealed_day_records: The day records a seal was due for — the members of every stream
             that was open when a trading day ended (#476)
     """
     order_record_opened: bool = False
     capture_opened: bool = False
     tick_source_started: bool = False
-    tick_loop_entered: bool = False
+    event_loop_entered: bool = False
     day_log_opened: bool = False
     algo_state_found: bool = False
+    indicator_series_opened: bool = False
     sealed_day_records: FrozenSet[RunEntryMemberId] = frozenset()
 
 
@@ -94,6 +103,7 @@ class AutoTraderResult:
             dry run and a session that opened no stream
         active_orders: What was still resting or on its way when the orders were finished
         clipping_summary: Clipping monitor session summary
+        intake_stats: What the session's timeline counted (#461); None when the loop never ran
         decision_statistics: Decision logic execution stats
         worker_statistics: Per-worker performance stats
         coordination_statistics: How many ticks reached the algo path, and what parallel
@@ -102,12 +112,12 @@ class AutoTraderResult:
         signal_statistics: Per-SIGNAL-worker resolution counters (#433)
         disturbance_episodes: Observed outage spans of both staleness domains (#451)
         market_data_tick_stats: Market-data resolution counters (#451 Part 4)
-        shutdown_mode: How the session ended ('normal' or 'emergency')
+        shutdown_mode: How the session ended
         operator_interrupted: Whether the operator requested the stop (SIGINT)
         session_logger_buffer: The session logger's records (level, times, scope, message).
             Mirrors ProcessResult.scenario_logger_buffer, so both pipelines hand the reporting
             stage the same shape and the level filter lives at DERIVE, not here
-        emergency_reason: Fatal cause when shutdown_mode == 'emergency' (None otherwise)
+        emergency_reason: Fatal cause of an emergency shutdown (None otherwise)
         emergency_error_type: The class of the exception that caused it, None when no
             exception did — the cause as a code, beside the sentence
         refused_at_first_tick: The session stopped at its first tick, before that tick's workers
@@ -126,8 +136,10 @@ class AutoTraderResult:
         safety_session: What the circuit breaker measured against the session's risk
             denominators (#356 / #314) — running maxima rather than the value at the end,
             so a session that recovered from a deep excursion is not read as a quiet one.
-            None when the session never built a tick loop. Captured raw; the report model
+            None when the session never built an event loop. Captured raw; the report model
             is derived from it
+        entry_holds: Every time the session held its entries (#499), lifted ones included —
+            empty for a simulation and a session nothing held. Captured raw from the executor
         session_validation_result: Post-run advisory findings (Tier 1) — the live counterpart
             of BatchExecutionSummary.batch_validation_result
         session_reach: How far the session got — what its footprint judges the files that open
@@ -163,13 +175,14 @@ class AutoTraderResult:
     broker_truth: List[BrokerTruthRecord] = field(default_factory=list)
     active_orders: Optional[ActiveOrdersSnapshot] = None
     clipping_summary: ClippingSessionSummary = field(default_factory=ClippingSessionSummary)
+    intake_stats: Optional[LiveIntakeStats] = None
     decision_statistics: Optional[DecisionLogicStats] = None
     worker_statistics: List[WorkerPerformanceStats] = field(default_factory=list)
     coordination_statistics: Optional[WorkerCoordinatorPerformanceStats] = None
     signal_statistics: List[SignalResolutionStats] = field(default_factory=list)
     disturbance_episodes: List[DisturbanceEpisode] = field(default_factory=list)
     market_data_tick_stats: Optional[MarketDataTickStats] = None
-    shutdown_mode: str = 'normal'
+    shutdown_mode: ShutdownMode = ShutdownMode.NORMAL
     operator_interrupted: bool = False
     emergency_reason: Optional[str] = None
     emergency_error_type: Optional[str] = None
@@ -179,6 +192,7 @@ class AutoTraderResult:
     cold_start_situation: Optional[ColdStartSituation] = None
     cold_start_verdict: Optional[ColdStartVerdict] = None
     safety_session: Optional[SafetySessionRecord] = None
+    entry_holds: List[EntryHold] = field(default_factory=list)
     # The session's LEDGER entries (#537) — one per closed booking period. Collected in the
     # loop and written by the report coordinator, so the parquet write stays off the measured
     # path and the simulation's subprocess can carry the same shape back over its bridge.
@@ -207,7 +221,7 @@ class AutoTraderResult:
         Grade this session (#372).
 
         An emergency the operator did not initiate is a failed run — a startup abort, a
-        tick-loop crash, or a safety escalation (#348). An operator Ctrl+C is not: it also
+        event-loop crash, or a safety escalation (#348). An operator Ctrl+C is not: it also
         arrives as 'emergency', and emergency_reason does not separate the two, which is
         why operator_interrupted is explicit. Logged errors re-grade an otherwise clean
         session, closing the §35 asymmetry.
@@ -215,7 +229,7 @@ class AutoTraderResult:
         Returns:
             The classified session outcome
         """
-        if self.shutdown_mode == 'emergency' and not self.operator_interrupted:
+        if self.shutdown_mode == ShutdownMode.EMERGENCY and not self.operator_interrupted:
             return RunOutcome.FAILED
 
         if self.count_logged(LogLevel.ERROR):

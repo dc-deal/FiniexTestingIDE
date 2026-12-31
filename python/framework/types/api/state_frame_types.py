@@ -1,17 +1,17 @@
 """
 FiniexTestingIDE - State Frame Types
 
-What an AutoTrader session held and decided at one moment (#579 part A), one line of its
-`io/state_frames.jsonl`. Only the STATE — what can only be read off the session by computing it:
-the account's value, the open positions, the resting orders, the worker outputs and the decision.
-What stays constant for the run is on its routes (header, configuration, broker), and the event
-lists are too (trades, order events); a cursor selects from those without the frame.
+What a run held and decided at one moment (#579), one line of a session's `io/state_frames.jsonl` or
+of a backtest scenario's `io/state_frames_{scenario}.jsonl`. Only the STATE — what can only be read
+off the session by computing it: the account's value, the open positions, the resting orders, the
+worker outputs and the decision. What stays constant for the run is on its routes (header,
+configuration, broker), and the event lists are too (trades, order events); a cursor selects from
+those without the frame.
 
 A frame is taken on a cadence of the canonical clock, when a bar closes, when the decision sends an
 order, and once at the session's end. The same rows the routes serve are used for its positions and
-orders, so the frame written at shutdown agrees with the report by construction. #611 serves the
-latest frame of each unit of a run with its age, and #579 part B is to record the same frame in the
-simulation.
+orders, so the frame written at shutdown agrees with the report by construction. A session's latest
+frame is served with its age (#611), every unit's frames by time window (#580).
 """
 
 from dataclasses import dataclass
@@ -19,7 +19,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, JsonValue
+from pydantic import JsonValue
 
 from python.framework.types.api.recording_state_types import RecordingState
 from python.framework.types.api.report_types import (
@@ -28,6 +28,7 @@ from python.framework.types.api.report_types import (
     WarningsErrorsOutcome,
 )
 from python.framework.types.decision_logic_types import DecisionLogicAction
+from python.framework.types.served_model import ServedModel
 
 
 class StateFrameCause(StrEnum):
@@ -38,7 +39,7 @@ class StateFrameCause(StrEnum):
     SHUTDOWN = 'shutdown'      # the session's last frame, at the state its report describes
 
 
-class ProcessMemoryRow(BaseModel):
+class ProcessMemoryRow(ServedModel):
     """
     What the session's own process held when the frame was written (#611).
 
@@ -49,7 +50,7 @@ class ProcessMemoryRow(BaseModel):
     private_bytes: Optional[int] = None
 
 
-class StateFrame(BaseModel):
+class StateFrame(ServedModel):
     """
     One recorded moment of a session.
 
@@ -71,6 +72,10 @@ class StateFrame(BaseModel):
     balance: float                              # the account currency's balance
     balances: Optional[Dict[str, float]] = None  # every currency held — spot only
     equity: Optional[float] = None              # the account value every risk measure reads
+    # How far that value lies below the account's running peak, in percent of the peak — the per-tick
+    # peak the drawdown periods are measured against (#529). Not `safety_drawdown_pct`, which is the
+    # circuit breaker's reading against its own baseline
+    account_drawdown_pct: Optional[float] = None
     unrealized_pnl: float = 0.0
     open_positions: List[OpenPositionRow] = []
     active_orders: List[ActiveOrderRow] = []
@@ -112,7 +117,7 @@ class StateFrameStreamEnds:
     truncated_tail: bool
 
 
-class FirstFrameRow(BaseModel):
+class FirstFrameRow(ServedModel):
     """
     A unit's first frame, as far as the check-in needs it: when it was written and what the
     session's process held then — the growth since is one subtraction (#611). Two points are not a
@@ -122,7 +127,7 @@ class FirstFrameRow(BaseModel):
     process_memory: Optional[ProcessMemoryRow] = None
 
 
-class LatestStateFrameUnit(BaseModel):
+class LatestStateFrameUnit(ServedModel):
     """
     One unit's latest state frame, with its age and whether the session still records (#611).
 
@@ -145,7 +150,7 @@ class LatestStateFrameUnit(BaseModel):
     frame: StateFrame
 
 
-class LatestStateFramesResponse(BaseModel):
+class LatestStateFramesResponse(ServedModel):
     """
     The latest state frame of every unit of a run — the check-in on a running session (#611).
 

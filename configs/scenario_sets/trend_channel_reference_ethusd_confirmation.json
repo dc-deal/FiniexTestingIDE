@@ -1,0 +1,59 @@
+{
+  "version": "1.0",
+  "scenario_set_name": "trend_channel_reference_ethusd_confirmation",
+  "created": "2026-12-15T00:00:00+00:00",
+  "description": "Step 3 of the strategy lifecycle for CORE/trend_channel_reference on Kraken ETHUSD: the backtest's strategy with the risk geometry the sweep configs/sweeps/trend_channel_reference_ethusd_grid.json ranks first by net_pnl, run over a week that neither the backtest nor the sweep saw. Copied from the sweep's ranking by hand. Every profile of the chain names this set in deployment.tested_by. Didactic teaching example, NOT a profitable strategy.",
+  "global": {
+    "strategy_config": {
+      "decision_logic_type": "CORE/trend_channel_reference",
+      "worker_instances": {
+        "h1_trend": "CORE/ma_trend",
+        "m15_channel": "CORE/bollinger"
+      },
+      "workers": {
+        "h1_trend": {
+          "periods": {
+            "H1": 50
+          },
+          "ma_type": "ema",
+          "neutral_band": 0.05,
+          "compute_basis": "bar_close"
+        },
+        "m15_channel": {
+          "periods": {
+            "M15": 20
+          },
+          "deviation": 2.0
+        }
+      },
+      "decision_logic_config": {
+        "entry_mode": "limit_pullback",
+        "entry_band_pos": 0.15,
+        "sl_mult": 1.5,
+        "tp_mult": 3.0,
+        "trail_mult": 1.0,
+        "partial_rr": 1.0,
+        "partial_fraction": 0.5,
+        "max_positions": 1,
+        "lot_size": 0.004,
+        "min_entry_capital": 20,
+        "close_at_session_end": true
+      }
+    },
+    "trade_simulator_config": {
+      "balances": {
+        "USD": 100
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "scenario_name": "ETHUSD_w3",
+      "symbol": "ETHUSD",
+      "data_broker_type": "kraken_spot",
+      "start_date": "2026-11-02T00:00:00+00:00",
+      "end_date": "2026-11-06T23:59:00+00:00",
+      "enabled": true
+    }
+  ]
+}

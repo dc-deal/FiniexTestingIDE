@@ -19,13 +19,15 @@ one — so following it needs no agreement with us beyond the HTTP specification
 the API answers with. They are written for somebody integrating against it, not for somebody
 changing it.
 
-## The three routes
+## The routes
 
 | Route | Answers with |
 |---|---|
 | `GET /api/v1/docs` | every document this server carries, with the routes each one describes |
 | `GET /api/v1/docs/search?q=…` | the passages that best answer a question, best first |
 | `GET /api/v1/docs/{name}` | one document in full, as `text/markdown` |
+| `GET /api/v1/docs/terms` | the glossary terms these documents and a screen use, each in one sentence; `?q=…` narrows them |
+| `GET /api/v1/docs/terms/{term_id}` | one of those terms |
 
 The document route is this API's only answer that is not JSON. A document is markdown and is
 served as markdown — wrapping prose in a JSON string would only make you unwrap it.
@@ -65,9 +67,49 @@ as a bad match.
 words are, so the best hit for one query may score three times the best hit for another without
 being three times better.
 
+## The words, one sentence each
+
+A label such as *Drawdown* or *Dry run* is a word with a fixed meaning in this project, and a guess
+from the word alone is often wrong. The terms route explains it in place, without a document to read:
+
+```json
+{"key": ["term_id"], "terms": [
+  {"term_id": "pane", "term_names": ["pane"], "qualifier": "`pane` on an *indicator series*",
+   "definition": "One stacked area of a run's chart with its own scale: `price`, the candles' pane, or one under it named for the series drawn there.",
+   "document": "indicator-series", "heading": "What the fields hold"}
+]}
+```
+
+| field | what it holds |
+|---|---|
+| `term_id` | the term's id: what `/docs/terms/{term_id}` takes, and what `glossary_term` in [fields](/api/v1/docs/fields) holds |
+| `term_names` | the word; several where one entry explains words that belong together, such as *stale* and *blind* |
+| `qualifier` | where the word stands, or which of its meanings this is; null where it needs no telling apart. One word can have two terms, so show the qualifier beside it |
+| `definition` | one sentence, complete on its own |
+| `document` · `heading` | where it is explained: the document at `/api/v1/docs/{document}`, and the heading to jump to |
+
+`qualifier` and `definition` are inline Markdown: code in backticks, and a word in italics is itself a
+term of this list, so it can be a link — look it up by its name in `term_names`.
+
+**`q` narrows the list, it does not rank it.** Every word of it has to stand in the name, the qualifier
+or the definition, in any case and as part of a longer word too; `dry_run` and `dry-run` find *dry
+run*. That is stricter than the search above, because one sentence is all there is to match. Terms
+whose own name holds the query come first, the rest in alphabetical order. No match is an empty list,
+never an error.
+
+**Served are the terms a reader of these answers meets, not the project's whole glossary.** The rest is
+written for people who develop this project or write an algorithm for it. Such a term answers
+`404 term_not_found` like an id nobody uses. Every `glossary_term` that `/fields` names is served.
+
+The routes stand on the `docs` grant with the documents they point into, while `/fields` is open: a
+caller without that grant reads a field's own sentence there and cannot look its term up. On
+`/docs/terms/{term_id}` the name of a grant is the term's id, so `docs:pane` opens that term — and a
+document called `pane`, were there one. In practice the grant is `docs:*`.
+
 ## Errors
 
 An empty `q` is refused with `400 empty_query` rather than answered with everything or with
 nothing. One character is enough to search, so an empty query is an error and not a stage of
 typing. A query longer than the cap is `400 query_too_long`; a name no document goes by is
-`404 document_not_found`. The full vocabulary is in [errors](/api/v1/docs/errors).
+`404 document_not_found`, and an id no served term has is `404 term_not_found`. On the terms route `q`
+may be left out, and is refused in the same two cases when it is sent. The full vocabulary is in [errors](/api/v1/docs/errors).

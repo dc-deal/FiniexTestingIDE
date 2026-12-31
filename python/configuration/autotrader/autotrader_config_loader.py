@@ -7,13 +7,13 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
-from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.cascade.autotrader_cascade import cascade_profile, resolve_start_switches
 from python.framework.config_directory.config_directory_discovery import is_user_owned
 from python.framework.types.autotrader_types.autotrader_config_types import (
+    AdapterType,
     AutoTraderConfig,
     DeploymentConfig,
 )
-from python.framework.types.config_directory_types import ConfigKind
 from python.framework.types.config_types.autotrader_defaults_config_types import (
     ApiMonitorConfig,
     AutotraderExecutionDefaults,
@@ -22,6 +22,7 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     ColdStartDefaults,
     DisplayDefaults,
     DriftAuditConfig,
+    IndicatorSeriesDefaults,
     OrderGuardDefaults,
     ReconciliationDefaults,
     SafetyConfig,
@@ -29,73 +30,30 @@ from python.framework.types.config_types.autotrader_defaults_config_types import
     ShutdownDefaults,
     StateFramesDefaults,
     StatePersistenceDefaults,
+    StorageDefaults,
     TickSourceConfig,
 )
 from python.framework.types.config_types.operator_alerts_config_types import OperatorAlertsConfig
-from python.framework.types.config_types.performance_tracking_config_types import (
-    AutoTraderPerformanceTrackingConfig,
-)
 from python.framework.types.config_types.scenario_settings_config_types import (
     ScenarioSettingsConfig,
 )
-from python.framework.utils.config_merge_utils import (
-    allowlist_from,
-    check_unknown_keys,
-    deep_merge,
-    without_meta_keys,
-)
+from python.framework.utils.config_check_utils import without_meta_keys
 from python.framework.utils.declared_purpose_utils import read_declared_purpose
 from python.framework.validators.adapter_wiring_validator import (
     refuse_live_adapter_on_replayed_ticks,
 )
-from python.framework.validators.config_name_validator import refuse_config_name_conflict
-
-# ============================================
-# Known config keys per profile section
-# ============================================
-# Derived directly from the backing schema classes — single source of truth.
-# Adding a field to a Pydantic model or @dataclass automatically extends the
-# allowlist; no parallel hardcoded list to forget. Mixed support for both
-# Pydantic BaseModel (model_fields) and @dataclass (dataclasses.fields).
-
-# Top-level keys include load-time meta (`config_path`) that must NOT appear
-# in profile JSON. Filter that out so the allowlist matches the JSON surface.
-# `description` (#576) is a key with no field: it is checked on load and served by the
-# configuration directory from the file itself, and nothing that runs reads it.
-_KNOWN_PROFILE_TOP_KEYS: frozenset = (
-    (allowlist_from(AutoTraderConfig) - {'config_path'}) | {'description'}
+from python.framework.validators.config_file_validator import (
+    profile_sections,
+    refuse_unknown_keys,
 )
-_KNOWN_EXECUTION_KEYS: frozenset            = allowlist_from(AutotraderExecutionDefaults)
-_KNOWN_CLIPPING_KEYS: frozenset             = allowlist_from(ClippingMonitorDefaults)
-_KNOWN_DISPLAY_KEYS: frozenset              = allowlist_from(DisplayDefaults)
-_KNOWN_SAFETY_KEYS: frozenset               = allowlist_from(SafetyConfig)
-_KNOWN_ORDER_GUARD_KEYS: frozenset          = allowlist_from(OrderGuardDefaults)
-_KNOWN_DRIFT_AUDIT_KEYS: frozenset          = allowlist_from(DriftAuditConfig)
-_KNOWN_RECONCILIATION_KEYS: frozenset       = allowlist_from(ReconciliationDefaults)
-_KNOWN_API_MONITOR_KEYS: frozenset          = allowlist_from(ApiMonitorConfig)
-_KNOWN_STATE_PERSISTENCE_KEYS: frozenset    = allowlist_from(StatePersistenceDefaults)
-_KNOWN_STATE_FRAMES_KEYS: frozenset         = allowlist_from(StateFramesDefaults)
-_KNOWN_COLD_START_KEYS: frozenset           = allowlist_from(ColdStartDefaults)
-_KNOWN_SESSION_END_KEYS: frozenset          = allowlist_from(SessionEndDefaults)
-_KNOWN_SHUTDOWN_KEYS: frozenset             = allowlist_from(ShutdownDefaults)
-_KNOWN_OPERATOR_ALERTS_KEYS: frozenset      = allowlist_from(OperatorAlertsConfig)
-_KNOWN_CAPITAL_KEYS: frozenset              = allowlist_from(CapitalDefaults)
-_KNOWN_DEPLOYMENT_KEYS: frozenset           = allowlist_from(DeploymentConfig)
-_KNOWN_PERFORMANCE_TRACKING_KEYS: frozenset = allowlist_from(AutoTraderPerformanceTrackingConfig)
-_KNOWN_TICK_SOURCE_KEYS: frozenset          = allowlist_from(TickSourceConfig)
-_KNOWN_SCENARIO_SETTINGS_KEYS: frozenset    = allowlist_from(ScenarioSettingsConfig)
-
 
 def _block(raw: Dict[str, Any], **overrides: Any) -> Dict[str, Any]:
     """
     The keyword arguments for one config block, built from its raw section.
 
-    Two things happen here that every block needs and no block should repeat. The
-    documentation-only keys are dropped: `check_unknown_keys` deliberately ALLOWS `_comment`
-    (it is how a config file explains itself), and the two blocks that are still dataclasses
-    rather than Pydantic models would raise a bare TypeError naming an argument the operator
-    never thinks of as one. And the values resolved before construction — the mock
-    auto-disables — ride on top rather than forcing a second, denser call shape.
+    The values resolved before construction — the mock auto-disables — ride on top rather than
+    forcing a second, denser call shape. The file's comments are gone by now, dropped where it
+    was read.
 
     Args:
         raw: The block's raw section from the merged profile
@@ -104,7 +62,7 @@ def _block(raw: Dict[str, Any], **overrides: Any) -> Dict[str, Any]:
     Returns:
         The keyword arguments, ready to splat into the block's model
     """
-    return {**without_meta_keys(raw), **overrides}
+    return {**raw, **overrides}
 
 def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     """
@@ -119,37 +77,15 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     path = Path(config_path)
     if not path.exists():
         raise FileNotFoundError(f'AutoTrader config not found: {config_path}')
-    # A run records its configuration by file name alone — a scenario set of the same name would
-    # make every record of this session ambiguous.
-    refuse_config_name_conflict(path.name, ConfigKind.AUTOTRADER_PROFILE)
 
     with open(path, 'r') as f:
-        raw_profile_only = json.load(f)
+        raw_profile_only = without_meta_keys(json.load(f))
 
-    # Capture pre-merge provenance signals — needed by the mock auto-disable
-    # logic below. After deep_merge() injects app_config defaults, the merged
-    # `raw` can no longer distinguish between "profile explicitly set X" and
-    # "X came from app_config defaults". Resolve those checks here against
-    # the untouched profile dict.
-    profile_explicitly_set_drift_enabled = (
-        'enabled' in raw_profile_only.get('drift_audit', {})
-    )
-    profile_explicitly_set_reconciliation_enabled = (
-        'enabled' in raw_profile_only.get('reconciliation', {})
-    )
-    profile_explicitly_set_api_monitor_enabled = (
-        'enabled' in raw_profile_only.get('api_monitor', {})
-    )
-    profile_explicitly_set_state_persistence_enabled = (
-        'enabled' in raw_profile_only.get('state_persistence', {})
-    )
-
-    # Cascade: app_config.autotrader defaults → profile (profile wins)
-    app_defaults = AppConfigManager().get_autotrader_defaults()
-    if app_defaults:
-        raw = deep_merge(app_defaults, raw_profile_only, atomic_keys={'balances'})
-    else:
-        raw = raw_profile_only
+    # Cascade: app_config.autotrader defaults → profile (profile wins), each value's layer kept
+    merged = cascade_profile(raw_profile_only)
+    raw = merged.values
+    value_layers = merged.value_layers
+    replaced_values = dict(merged.replaced)
 
     # Parse nested config sections
     scenario_settings_raw = raw.get('scenario_settings', None)
@@ -164,13 +100,14 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
     api_monitor_raw = raw.get('api_monitor', {})
     state_persistence_raw = raw.get('state_persistence', {})
     state_frames_raw = raw.get('state_frames', {})
+    indicator_series_raw = raw.get('indicator_series', {})
     cold_start_raw = raw.get('cold_start', {})
     session_end_raw = raw.get('session_end', {})
     shutdown_raw = raw.get('shutdown', {})
+    storage_raw = raw.get('storage', {})
     operator_alerts_raw = raw.get('operator_alerts', {})
     capital_raw = raw.get('capital', {})
     deployment_raw = raw.get('deployment', None)
-    performance_tracking_raw = execution_raw.get('performance_tracking', {})
 
     # MANDATORY, and the one block with no default to fall back on (#497). Every other
     # section may be omitted because its default is the safe reading; this one has no safe
@@ -196,82 +133,17 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
             f'and ledger row of this profile carries.')
 
     # Structural key validation — profile level (pre-construction, full provenance)
-    check_unknown_keys('profile (top level)', raw,              _KNOWN_PROFILE_TOP_KEYS)
-    check_unknown_keys('execution',           execution_raw,    _KNOWN_EXECUTION_KEYS)
-    check_unknown_keys('execution.performance_tracking', performance_tracking_raw, _KNOWN_PERFORMANCE_TRACKING_KEYS)
-    check_unknown_keys('clipping_monitor',    clipping_raw,     _KNOWN_CLIPPING_KEYS)
-    check_unknown_keys('display',             display_raw,      _KNOWN_DISPLAY_KEYS)
-    check_unknown_keys('safety',              safety_raw,       _KNOWN_SAFETY_KEYS)
-    check_unknown_keys('order_guard',         order_guard_raw,  _KNOWN_ORDER_GUARD_KEYS)
-    check_unknown_keys('drift_audit',         drift_audit_raw,  _KNOWN_DRIFT_AUDIT_KEYS)
-    check_unknown_keys('reconciliation',      reconciliation_raw, _KNOWN_RECONCILIATION_KEYS)
-    check_unknown_keys('api_monitor',         api_monitor_raw,  _KNOWN_API_MONITOR_KEYS)
-    check_unknown_keys('state_persistence',   state_persistence_raw, _KNOWN_STATE_PERSISTENCE_KEYS)
-    check_unknown_keys('state_frames',        state_frames_raw, _KNOWN_STATE_FRAMES_KEYS)
-    check_unknown_keys('cold_start',          cold_start_raw,   _KNOWN_COLD_START_KEYS)
-    check_unknown_keys('session_end',         session_end_raw,  _KNOWN_SESSION_END_KEYS)
-    check_unknown_keys('shutdown',            shutdown_raw,     _KNOWN_SHUTDOWN_KEYS)
-    check_unknown_keys('operator_alerts',     operator_alerts_raw, _KNOWN_OPERATOR_ALERTS_KEYS)
-    check_unknown_keys('capital',             capital_raw,      _KNOWN_CAPITAL_KEYS)
-    check_unknown_keys('deployment',          deployment_raw,   _KNOWN_DEPLOYMENT_KEYS)
-    check_unknown_keys('tick_source',         tick_source_raw,  _KNOWN_TICK_SOURCE_KEYS)
-    if scenario_settings_raw is not None:
-        check_unknown_keys('scenario_settings', scenario_settings_raw, _KNOWN_SCENARIO_SETTINGS_KEYS)
+    refuse_unknown_keys(profile_sections(raw))
 
-    # Drift-audit default depends on adapter_type. Mock adapters produce
-    # synthetic fee/volume figures that don't reflect any real broker — the
-    # FEE-drift comparison would always raise huge deltas (noise, not
-    # actionable). Auto-disable for mock UNLESS the profile sets `enabled`
-    # explicitly. The provenance check uses the pre-merge profile dict
-    # captured above — `raw['drift_audit']['enabled']` would always be `true`
-    # post-merge because app_config.json sets the global default that way.
-    adapter_type_resolved = raw.get('adapter_type', 'mock')
-    if adapter_type_resolved == 'mock' and not profile_explicitly_set_drift_enabled:
-        drift_audit_enabled_resolved = False
-    else:
-        drift_audit_enabled_resolved = drift_audit_raw.get('enabled', True)
-
-    # Reconciliation auto-disables for mock adapters too: the MockBrokerAdapter
-    # does not track submitted orders into its broker-truth state, so any resting
-    # order would read as a false orphan. Auto-disable for mock UNLESS the profile
-    # sets `enabled` explicitly (same provenance pattern as drift_audit). Live
-    # adapters inherit the app_config default (enabled).
-    if adapter_type_resolved == 'mock' and not profile_explicitly_set_reconciliation_enabled:
-        reconciliation_enabled_resolved = False
-    else:
-        reconciliation_enabled_resolved = reconciliation_raw.get('enabled', True)
-
-    # API monitor: same mock-auto-disable rationale — a mock adapter has no real
-    # _fetch_private transport, so the monitor would record nothing useful.
-    if adapter_type_resolved == 'mock' and not profile_explicitly_set_api_monitor_enabled:
-        api_monitor_enabled_resolved = False
-    else:
-        api_monitor_enabled_resolved = api_monitor_raw.get('enabled', True)
-
-    # State persistence auto-disables for mock adapters too: a mock session is a
-    # replay, not a real restart context, and would otherwise write a
-    # state file for a test profile. Auto-disable for mock UNLESS the profile sets
-    # `enabled` explicitly (same provenance pattern as drift_audit/reconciliation).
-    if adapter_type_resolved == 'mock' and not profile_explicitly_set_state_persistence_enabled:
-        state_persistence_enabled_resolved = False
-    else:
-        state_persistence_enabled_resolved = state_persistence_raw.get('enabled', True)
-
-    # Operator alerts and the liveness ping auto-disable for mock adapters too (#235): a mock
-    # session is a replay, and one switched on through user_configs/app_config.json would page
-    # the operator for every test run — and ping the live bot's monitor check. A profile that
-    # sets `enabled` explicitly keeps its own answer (same provenance pattern as above).
-    profile_alerts_raw = raw_profile_only.get('operator_alerts', {})
-    telegram_raw = operator_alerts_raw.get('telegram', {})
-    liveness_raw = operator_alerts_raw.get('liveness', {})
-    if adapter_type_resolved == 'mock' and 'enabled' not in profile_alerts_raw.get('telegram', {}):
-        telegram_enabled_resolved = False
-    else:
-        telegram_enabled_resolved = telegram_raw.get('enabled', False)
-    if adapter_type_resolved == 'mock' and 'enabled' not in profile_alerts_raw.get('liveness', {}):
-        liveness_enabled_resolved = False
-    else:
-        liveness_enabled_resolved = liveness_raw.get('enabled', False)
+    adapter_type_raw = raw.get('adapter_type', AdapterType.MOCK.value)
+    try:
+        adapter_type_resolved = AdapterType(adapter_type_raw)
+    except ValueError:
+        raise ValueError(
+            f"Profile '{path.name}': `adapter_type` is {adapter_type_raw!r}; it must be one of "
+            f'{[adapter.value for adapter in AdapterType]}.') from None
+    # What a mock adapter turns off unless the profile sets it — decided and recorded by the cascade
+    resolved = resolve_start_switches(raw, raw_profile_only, adapter_type_resolved, value_layers, replaced_values)
 
     run_purpose = read_declared_purpose(raw_profile_only, path.name, is_user_owned(path))
     # Read from the PROFILE alone, like the purpose above: a continuation is a statement one
@@ -312,23 +184,28 @@ def load_autotrader_config(config_path: str) -> AutoTraderConfig:
         display=DisplayDefaults(**_block(display_raw)),
         safety=SafetyConfig(**_block(safety_raw)),
         order_guard=OrderGuardDefaults(**_block(order_guard_raw)),
-        drift_audit=DriftAuditConfig(**_block(drift_audit_raw, enabled=drift_audit_enabled_resolved)),
-        reconciliation=ReconciliationDefaults(**_block(reconciliation_raw, enabled=reconciliation_enabled_resolved)),
-        api_monitor=ApiMonitorConfig(**_block(api_monitor_raw, enabled=api_monitor_enabled_resolved)),
+        drift_audit=DriftAuditConfig(**_block(drift_audit_raw, enabled=resolved.drift_audit)),
+        reconciliation=ReconciliationDefaults(**_block(reconciliation_raw, enabled=resolved.reconciliation)),
+        api_monitor=ApiMonitorConfig(**_block(api_monitor_raw, enabled=resolved.api_monitor)),
         cold_start=ColdStartDefaults(**_block(cold_start_raw)),
         session_end=SessionEndDefaults(**_block(session_end_raw)),
         shutdown=ShutdownDefaults(**_block(shutdown_raw)),
+        storage=StorageDefaults(**_block(storage_raw)),
         capital=CapitalDefaults(**_block(capital_raw)),
         operator_alerts=OperatorAlertsConfig(**_block(
             operator_alerts_raw,
-            telegram={**telegram_raw, 'enabled': telegram_enabled_resolved},
-            liveness={**liveness_raw, 'enabled': liveness_enabled_resolved})),
+            telegram={**operator_alerts_raw.get('telegram', {}), 'enabled': resolved.telegram},
+            liveness={**operator_alerts_raw.get('liveness', {}), 'enabled': resolved.liveness})),
         deployment=DeploymentConfig(**_block(deployment_raw)),
-        state_persistence=StatePersistenceDefaults(**_block(state_persistence_raw, enabled=state_persistence_enabled_resolved)),
+        state_persistence=StatePersistenceDefaults(**_block(state_persistence_raw, enabled=resolved.state_persistence)),
         state_frames=StateFramesDefaults(**_block(state_frames_raw)),
+        indicator_series=IndicatorSeriesDefaults(**_block(indicator_series_raw)),
         config_path=path,
+        value_layers=value_layers,
+        replaced_values=replaced_values,
     )
     # On the RESOLVED config: the tick source's type comes from the app_config cascade when a
     # profile does not set it, and its default is the replaying source.
     refuse_live_adapter_on_replayed_ticks(config)
     return config
+

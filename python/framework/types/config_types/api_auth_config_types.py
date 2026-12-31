@@ -106,6 +106,9 @@ class ApiAccount(StrictConfigModel):
         active: Kill switch — a switched-off account refuses the boot of every live token bound
             to it, so a token cannot outlive the account it acts for by accident
         note: One line on who or what this is
+        profile_picture: The id of a picture the server carries (`GET /api/v1/pictures`), shown
+            beside the account; None when it names none. The account loader refuses an id the
+            server does not carry
     """
 
     account_id: str
@@ -113,6 +116,7 @@ class ApiAccount(StrictConfigModel):
     display_name: str
     active: bool = True
     note: str = ''
+    profile_picture: Optional[str] = None
 
     @field_validator('account_id')
     @classmethod
@@ -138,7 +142,8 @@ class ConsumerToken(ConsumerTokenBase):
     names is the thing a route addresses — its first path parameter — so `bars:kraken_spot` is
     one venue's bar data and `deployments:deploy_20260918_091413_a1b2c3d4` is one bot's
     history, while `reports:*` is every run report, because a run id is generated and nobody
-    would write one into a token.
+    would write one into a token. `directory:configs/scenario_sets/my_set.json` is one
+    configuration, whose name is a path and therefore arrives as a query parameter (#674).
 
     The vocabulary is CLOSED on purpose. A grant naming anything else fails when the
     credentials file is parsed, at boot, instead of becoming a denial at request time that

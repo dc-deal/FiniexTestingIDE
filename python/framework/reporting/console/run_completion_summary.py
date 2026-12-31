@@ -46,7 +46,7 @@ def render_unfinished_runs(grouped: Dict[str, List[RunInfo]], indent: str = '  '
             # live deployment (#386).
             _kind = f'{run.parent_kind}=' if run.parent_kind else 'parent='
             parent = f'  {_kind}{run.parent_id}' if run.parent_id else ''
-            print(f'{indent}     {run.run_id}  {run.start_time}  {run.name}{parent}')
+            print(f'{indent}     {run.run_id}  {run.start_time.isoformat()}  {run.name}{parent}')
 
 
 def render_missing_records(rows: List[RunResultRow], indent: str = '  ') -> None:

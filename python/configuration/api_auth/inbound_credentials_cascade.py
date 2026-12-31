@@ -19,7 +19,7 @@ from python.configuration.credentials_cascade import (
     workspace_credentials_dir,
 )
 from python.framework.exceptions.api_errors import ApiConfigurationError
-from python.framework.utils.config_merge_utils import (
+from python.framework.utils.config_check_utils import (
     is_config_isolation_active,
     without_meta_keys,
 )

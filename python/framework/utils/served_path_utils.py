@@ -11,7 +11,7 @@ the activity list share this one rule.
 
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import List, Optional, Tuple
+from typing import AbstractSet, Dict, Iterable, List, Optional, Tuple
 
 # A path written on Windows: a drive letter or a UNC share. Recognised by its shape, because the
 # record may have been written by another machine than the one serving it.
@@ -62,6 +62,38 @@ def relative_served_path(path: Optional[str], roots: List[PurePosixPath]) -> Opt
         if candidate.is_relative_to(root):
             return candidate.relative_to(root).as_posix()
     return candidate.name
+
+
+def distinct_outside_names(outside: Iterable[PurePosixPath],
+                           taken: AbstractSet[str]) -> Dict[PurePosixPath, str]:
+    """
+    A name for each directory that lies under no root, so that two of them never read alike.
+
+    The directory's own name where that is enough; otherwise as much of the end of its path as no
+    other one shares — `a/algos` beside `b/algos`. A path that is itself the end of a longer one
+    keeps its whole length without the leading slash, and the longer one goes on until it differs. A
+    Windows drive counts as a directory without its colon, so no name is an absolute path.
+
+    Args:
+        outside: The directories, each absolute and in one comparable form
+        taken: The names already served for something else; one that still equals its own is marked
+
+    Returns:
+        Directory → name, distinct among themselves and from the names taken
+    """
+    steps = {path: tuple(part.rstrip(':') for part in path.parts if part != path.root)
+             for path in set(outside)}
+    names: Dict[PurePosixPath, str] = {}
+    for path, own in steps.items():
+        others = [parts for other, parts in steps.items() if other != path]
+        name = ''
+        for length in range(1, len(own) + 1):
+            tail = own[-length:]
+            name = '/'.join(tail)
+            if name not in taken and not any(parts[-length:] == tail for parts in others):
+                break
+        names[path] = f'{name} (outside)' if name in taken else name
+    return names
 
 
 def served_command_argument(argument: str, roots: List[PurePosixPath]) -> str:

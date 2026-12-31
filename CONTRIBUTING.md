@@ -47,10 +47,19 @@ Core principles in the meantime:
   by default; check the files you changed with `ruff check --select Q000,I <files>`, run from the
   repository so the configuration applies (ruff's own default is double quotes)
 - **Documentation** is written to the [Documentation Style Guide](docs/documentation_style_guide.md),
-  and a term means what the [Glossary](docs/glossary.md) says — look it up before introducing one
+  and a term means what the [Glossary](docs/glossary.md) says — look it up before introducing one.
+  The glossary is built: a term is edited in `articles/terms/`, see
+  [Documentation Articles](docs/documentation_articles_guide.md)
 - **Old runs stay true** — a run writes down at its start what it uses, and nothing later rewrites
   that record from today's files; a change that gives runs a new input records it the same way —
   see [A run is a record, and an old one stays true](docs/introduction_to_the_ide.md#a-run-is-a-record-and-an-old-one-stays-true)
+- **A merge step names its layer** — configuration is merged through `merge_layer` or `fill_layer`,
+  naming the `ConfigLayer` it lays, never by calling `deep_merge` directly; a test reads the code
+  and holds it to the declared layers — see
+  [The layers, named in the code](docs/config_cascade_guide.md#the-layers-named-in-the-code)
+- **A variant names its base** — a configuration derived from another holds its base's path and the
+  sections its kind may change, never a copy of the rest — see
+  [Variants](docs/config_cascade_guide.md#-variants--a-file-derived-from-a-scenario-set)
 
 ---
 

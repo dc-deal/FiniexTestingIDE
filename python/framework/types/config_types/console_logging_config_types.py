@@ -31,7 +31,6 @@ class ConsoleLoggingConfig(StrictConfigModel):
     """
     enabled: bool
     log_level: LogLevel
-    warn_on_parameter_override: bool
     scenario: ScenarioLoggingConfig
     summary: SummaryLoggingConfig
 

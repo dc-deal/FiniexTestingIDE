@@ -49,7 +49,8 @@ A feed row therefore carries no continuity analysis, and says so by absence rath
 ## One row is one source
 
 `source` names it. Inside the row, `usages` is one entry per scenario's use of that source for one
-symbol — so a scenario reading two symbols from the same source has two entries.
+symbol — so a scenario reading two symbols from the same source has two entries; `usage_count`
+counts them.
 
 `scenario` on a usage carries the unit's name — the scenario in a backtest, the session's unit in a
 live session — which is the join into every other section of the run. This response declares no row
@@ -62,7 +63,7 @@ the producer did not stamp it — never that the value was constant.
 
 | Field | What it says |
 |---|---|
-| `data_origin` | `live` or `synthetic`; `mixed` where the series holds both |
+| `data_nature` | whether the producer's output was real or generated: `live` or `synthetic`; `mixed` where the series holds both |
 | `config_fingerprint` | the producer's input-configuration hash |
 | `prompt_version` | the producer's prompt generation |
 

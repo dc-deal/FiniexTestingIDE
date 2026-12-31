@@ -6,10 +6,17 @@ Centralized app config management
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from python.configuration.cascade.config_merge_walk import trace_layers
 from python.configuration.config_file_loader import ConfigFileLoader
 from python.configuration.data_home import get_data_home, resolve_in_data_home, workspace_path
 from python.framework.types.config_types.app_config_types import AppConfig
 from python.framework.types.config_types.backtesting_config_types import DataValidationConfig
+from python.framework.types.config_types.config_layer_types import (
+    AUTOTRADER_LAYERS,
+    BACKTEST_BLOCK_LAYERS,
+    LayeredValues,
+    MergeRules,
+)
 from python.framework.types.config_types.console_logging_config_types import ConsoleLoggingConfig
 from python.framework.types.config_types.data_origin_config_types import OriginClass
 from python.framework.types.config_types.file_logging_config_types import FileLoggingConfig
@@ -113,6 +120,38 @@ class AppConfigManager:
         """
         return self._app_config.backtesting.default_trade_simulator_config.model_dump()
 
+    def get_scenario_execution_defaults_layered(self, rules: MergeRules) -> LayeredValues:
+        """
+        The scenarios' default execution_config, with the layer each value came from: the shipped
+        app_config.json, its workspace twin, or the model's default where neither sets it.
+
+        Args:
+            rules: The merge rules of the cascade that lays its layers over them
+
+        Returns:
+            The values of get_scenario_execution_defaults() and their layers
+        """
+        return trace_layers(self.get_scenario_execution_defaults(), ConfigFileLoader.get_value_layers(),
+                            ('backtesting', 'execution', 'default_scenario_execution_config'),
+                            BACKTEST_BLOCK_LAYERS['execution_config'], rules,
+                            ConfigFileLoader.get_replaced_values())
+
+    def get_trade_simulator_defaults_layered(self, rules: MergeRules) -> LayeredValues:
+        """
+        The default trade_simulator_config, with the layer each value came from: the shipped
+        app_config.json, its workspace twin, or the model's default where neither sets it.
+
+        Args:
+            rules: The merge rules of the cascade that lays its layers over them
+
+        Returns:
+            The values of get_trade_simulator_defaults() and their layers
+        """
+        return trace_layers(self.get_trade_simulator_defaults(), ConfigFileLoader.get_value_layers(),
+                            ('backtesting', 'default_trade_simulator_config'),
+                            BACKTEST_BLOCK_LAYERS['trade_simulator_config'], rules,
+                            ConfigFileLoader.get_replaced_values())
+
     def get_logging_show_scenario_logging(self) -> bool:
         """
         Check if scenario logging should be shown in console.
@@ -199,10 +238,10 @@ class AppConfigManager:
 
     def get_default_tick_loop_profiling(self) -> bool:
         """
-        Get default tick-loop profiling setting (Layer B).
+        Get default event-loop profiling setting (Layer B).
 
         Returns:
-            True if operation-level timers in the tick loop are enabled by default
+            True if operation-level timers in the event loop are enabled by default
         """
         return self._app_config.backtesting.execution.default_scenario_execution_config.performance_tracking.tick_loop_profiling
 
@@ -214,19 +253,6 @@ class AppConfigManager:
             True if per-component performance trackers are created by default
         """
         return self._app_config.backtesting.execution.default_scenario_execution_config.performance_tracking.worker_decision_tracking
-
-    def should_warn_on_override(self) -> bool:
-        """
-        Check if parameter override warnings are enabled.
-
-        Returns:
-            True if warnings should be shown
-
-        Raises:
-            ValueError: If logging config is invalid (no fallback to defaults)
-        """
-        logging_config = self.get_console_logging_config_object()
-        return logging_config.warn_on_parameter_override
 
     # ============================================
     # Log Level Methods (Validated)
@@ -295,6 +321,15 @@ class AppConfigManager:
             One command per entry, as its argument list; empty when nothing is set up
         """
         return [list(command) for command in self._app_config.docs_search.extra_commands]
+
+    def get_docs_search_snapshot_stamps(self) -> Dict[str, str]:
+        """
+        Where a searched folder records when its contents were fetched.
+
+        Returns:
+            Folder → '<file>::<key>'; empty when no folder is a snapshot
+        """
+        return dict(self._app_config.docs_search.snapshot_stamps)
 
     # ============================================
     # Development Config
@@ -498,6 +533,20 @@ class AppConfigManager:
             autotrader section dict, empty dict if section absent
         """
         return self._app_config.autotrader.model_dump()
+
+    def get_autotrader_defaults_layered(self, rules: MergeRules) -> LayeredValues:
+        """
+        The AutoTrader-wide defaults, with the layer each value came from: the shipped
+        app_config.json, its workspace twin, or the model's default where neither sets it.
+
+        Args:
+            rules: The merge rules of the cascade that lays the profile over them
+
+        Returns:
+            The values of get_autotrader_defaults() and their layers
+        """
+        return trace_layers(self.get_autotrader_defaults(), ConfigFileLoader.get_value_layers(), ('autotrader',),
+                            AUTOTRADER_LAYERS, rules, ConfigFileLoader.get_replaced_values())
 
     def get_generator_output_path(self) -> str:
         """

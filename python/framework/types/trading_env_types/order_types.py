@@ -53,8 +53,28 @@ class OrderType(Enum):
     ICEBERG = 'iceberg'
     UNKNOWN = 'unknown'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
 
-class OrderFeature(Enum):
+        Returns:
+            The label
+        """
+        return ORDER_TYPE_LABELS[self]
+
+
+ORDER_TYPE_LABELS: Dict[OrderType, str] = {
+    OrderType.MARKET: 'Market',
+    OrderType.LIMIT: 'Limit',
+    OrderType.STOP: 'Stop',
+    OrderType.STOP_LIMIT: 'Stop limit',
+    OrderType.TRAILING_STOP: 'Trailing stop',
+    OrderType.ICEBERG: 'Iceberg',
+    OrderType.UNKNOWN: 'Unknown',
+}
+
+
+class OrderFeature(StrEnum):
     """
     What an order or a position carries beyond its type, and a venue's API holds or does not.
 
@@ -67,6 +87,21 @@ class OrderFeature(Enum):
     """
     STOP_LOSS = 'stop_loss'
     TAKE_PROFIT = 'take_profit'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_FEATURE_LABELS[self]
+
+
+ORDER_FEATURE_LABELS: Dict[OrderFeature, str] = {
+    OrderFeature.STOP_LOSS: 'Stop loss',
+    OrderFeature.TAKE_PROFIT: 'Take profit',
+}
 
 
 # Order types that actually REST at a venue — a placed order waiting for a price rather
@@ -89,6 +124,21 @@ class OrderDirection(StrEnum):
     """
     LONG = 'long'
     SHORT = 'short'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_DIRECTION_LABELS[self]
+
+
+ORDER_DIRECTION_LABELS: Dict[OrderDirection, str] = {
+    OrderDirection.LONG: 'Long',
+    OrderDirection.SHORT: 'Short',
+}
 
 
 class OrderSide(StrEnum):
@@ -119,6 +169,21 @@ class OrderAction(Enum):
     """
     OPEN = 'open'
     CLOSE = 'close'
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_ACTION_LABELS[self]
+
+
+ORDER_ACTION_LABELS: Dict[OrderAction, str] = {
+    OrderAction.OPEN: 'Open',
+    OrderAction.CLOSE: 'Close',
+}
 
 
 class CloseType(Enum):
@@ -182,6 +247,18 @@ FAILED_ORDER_STATUSES = frozenset({
 })
 
 
+@dataclass
+class FailedOrderOfReason:
+    """
+    A failed order as the order history counts it: its status and the reason its row names.
+
+    A fold row (#557) — the reason is resolved from the row once, so the failed orders can be
+    grouped by it.
+    """
+    status: OrderStatus
+    reason: str
+
+
 class OrderInitiator(Enum):
     """
     Who ended an order that did not fill — on a cancelled, expired or unaccounted row.
@@ -193,6 +270,22 @@ class OrderInitiator(Enum):
     FRAMEWORK = 'framework'      # We ended it: a timeout, the end of the run
     VENUE = 'venue'              # The venue ended it without being asked
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_INITIATOR_LABELS[self]
+
+
+ORDER_INITIATOR_LABELS: Dict[OrderInitiator, str] = {
+    OrderInitiator.STRATEGY: 'Strategy',
+    OrderInitiator.FRAMEWORK: 'Framework',
+    OrderInitiator.VENUE: 'Venue',
+}
+
 
 class OrderEndReason(Enum):
     """Why an order ended without filling — beside `initiator` on the same row."""
@@ -203,9 +296,32 @@ class OrderEndReason(Enum):
     ORDER_TIMEOUT = 'order_timeout'              # No fill within the order timeout
     RESOLUTION_CEILING = 'resolution_ceiling'    # Its answer was lost, and the venue never named it however long we asked
     SESSION_END = 'session_end'                  # The live session ended with the order still out
+    ENTRIES_HELD = 'entries_held'                # It would have opened a position while the session held its entries (#499)
     SCENARIO_END = 'scenario_end'                # The backtest's data ended with the order still out
     VENUE_CANCELLED = 'venue_cancelled'          # The venue cancelled it on its own
     VENUE_EXPIRED = 'venue_expired'              # The venue let it expire
+
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_END_REASON_LABELS[self]
+
+
+ORDER_END_REASON_LABELS: Dict[OrderEndReason, str] = {
+    OrderEndReason.CANCEL_REQUESTED: 'Cancel requested',
+    OrderEndReason.PROTECTION_RELEASED: 'Protection released',
+    OrderEndReason.ORDER_TIMEOUT: 'Order timeout',
+    OrderEndReason.RESOLUTION_CEILING: 'Resolution ceiling',
+    OrderEndReason.SESSION_END: 'Session end',
+    OrderEndReason.ENTRIES_HELD: 'Entries held',
+    OrderEndReason.SCENARIO_END: 'Scenario end',
+    OrderEndReason.VENUE_CANCELLED: 'Cancelled by the venue',
+    OrderEndReason.VENUE_EXPIRED: 'Expired at the venue',
+}
 
 
 class FillType(Enum):
@@ -255,6 +371,11 @@ class RejectionReason(Enum):
     # sent, neither open nor closed. It may be resting there. New ENTRIES stop while that
     # is true; closing and protecting what is already held do not.
     UNACCOUNTED_ORDER = 'unaccounted_order'
+    # #499 — the session holds its entries: a cause it cannot settle by itself stands, such as
+    # orders of another owner on this bot's instrument on an account declared exclusive. Like
+    # UNACCOUNTED_ORDER a refusal of our own and no broker's answer, so it feeds no cooldown;
+    # closing and protecting the open position stay free.
+    ENTRIES_HELD = 'entries_held'
     # A close for a position this bot does not hold. The simulation's venue also refuses a
     # close whose position was closed while the close was on its way.
     POSITION_NOT_FOUND = 'position_not_found'
@@ -268,6 +389,33 @@ class RejectionReason(Enum):
     # A decision bug, like an invalid lot size, and so it feeds no cooldown.
     ORDER_FEATURE_NOT_DECLARED = 'order_feature_not_declared'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return REJECTION_REASON_LABELS[self]
+
+
+REJECTION_REASON_LABELS: Dict[RejectionReason, str] = {
+    RejectionReason.INSUFFICIENT_MARGIN: 'Insufficient margin',
+    RejectionReason.INSUFFICIENT_FUNDS: 'Insufficient funds',
+    RejectionReason.INVALID_LOT_SIZE: 'Invalid lot size',
+    RejectionReason.SYMBOL_NOT_TRADEABLE: 'Symbol not tradeable',
+    RejectionReason.MARKET_CLOSED: 'Market closed',
+    RejectionReason.INVALID_PRICE: 'Invalid price',
+    RejectionReason.ORDER_TYPE_NOT_SUPPORTED: 'Order type not supported',
+    RejectionReason.BROKER_ERROR: 'Broker error',
+    RejectionReason.REJECTION_COOLDOWN: 'Rejection cooldown',
+    RejectionReason.STALE_MARKET_DATA: 'Stale market data',
+    RejectionReason.UNACCOUNTED_ORDER: 'Unaccounted order',
+    RejectionReason.ENTRIES_HELD: 'Entries held',
+    RejectionReason.POSITION_NOT_FOUND: 'Position not found',
+    RejectionReason.REMAINDER_BELOW_MINIMUM: 'Remainder below minimum',
+    RejectionReason.ORDER_FEATURE_NOT_DECLARED: 'Order feature not declared',
+}
 
 
 class FeeReport(Enum):
@@ -291,11 +439,40 @@ class FeeReport(Enum):
     NOT_REPORTED = 'not_reported'
 
 
+class StopTriggerBasis(Enum):
+    """
+    Which price a venue watches to trigger a stop (#605) — declared per venue, never inferred
+    from its market type.
+
+    LAST: the last traded price. Kraken spot triggers a stop-loss on it by default. On a tick
+        without a traded price the quote answers instead
+    BID_ASK: the quote — a sell stop on the bid, a buy stop on the ask. A quote-driven venue has
+        no traded price, so there the quote is the only evidence
+    """
+    LAST = 'last'
+    BID_ASK = 'bid_ask'
+
+
+class LimitFillEvidence(Enum):
+    """
+    What a venue counts as evidence that a resting limit order filled (#605).
+
+    PUBLIC_TRADE: a public trade THROUGH the limit price — a print below a buy limit, above a sell
+        limit — proves the order was met, while the quote may still stand away from it. The rule
+        of a central order book with price-time priority, Kraken's. The quote crossing the limit
+        fills it too
+    QUOTE: only the quote crossing the limit fills it — a buy limit when the ask falls to it, a
+        sell limit when the bid rises to it
+    """
+    PUBLIC_TRADE = 'public_trade'
+    QUOTE = 'quote'
+
+
 # ============================================
 # Order Capability System
 # ============================================
 
-@dataclass
+@dataclass(frozen=True)
 class OrderCapabilities:
     """
     Runtime capability checks for broker-specific order types.
@@ -342,6 +519,14 @@ class OrderCapabilities:
     # fill is booked: a venue that reports it in the status answer and whose answer comes
     # without one is booked from the estimate, and that is said in the session's log.
     fee_report: FeeReport = FeeReport.NOT_REPORTED
+
+    # Resting orders (#605)
+    # stop_trigger_basis / limit_fill_evidence: which price fires a stop, and what fills a resting limit — see
+    # StopTriggerBasis and LimitFillEvidence. The simulation and a dry run decide by them, so a backtest
+    # fills where the venue would. The defaults are the quote's rule, which is also what applies
+    # on any tick that carries no traded price.
+    stop_trigger_basis: StopTriggerBasis = StopTriggerBasis.BID_ASK
+    limit_fill_evidence: LimitFillEvidence = LimitFillEvidence.QUOTE
 
     # Order features (#625)
     # offered_order_features: what the venue's API holds for a position. Required, so an adapter
@@ -742,7 +927,8 @@ class ModificationResult:
         success: True if modification was accepted (PENDING or SUCCESS).
                  Backward-compatible — algos checking `if result.success`
                  keep working under the post-#318 async path where the
-                 modification is queued and resolves on the next tick / drain.
+                 modification is queued and resolves when it comes due — in a
+                 backtest at its own instant, live on a later drain.
         status: Lifecycle status (PENDING for async-queued, SUCCESS for
                 synchronous fallback or post-resolve, REJECTED on reject). A refusal
                 that states none reads REJECTED: success and status never disagree.

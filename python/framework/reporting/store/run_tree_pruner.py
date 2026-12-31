@@ -34,6 +34,7 @@ from python.framework.store.entry_members.run_entry_members import (
     RUN_ENTRY_SUBDIRS,
     run_member_path,
 )
+from python.framework.store.run_config_store import registered_configuration_names
 from python.framework.types.api.report_types import RunInfo, RunReporting
 from python.framework.types.config_types.file_logging_config_types import RunLogPaths
 from python.framework.types.run_prune_types import (
@@ -44,7 +45,7 @@ from python.framework.types.run_prune_types import (
 )
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.store_member_types import RunEntryMemberId
-from python.framework.utils.time_utils import ensure_utc_aware, parse_datetime
+from python.framework.utils.time_utils import ensure_utc_aware
 
 
 def _declared_purpose(run_dir: Path) -> Optional[str]:
@@ -96,7 +97,8 @@ class RunTreePruner:
         # isolated tree and is rebuilt from its headers alone.
         self._index = RunIndex(
             index_path, self._roots,
-            declared_purposes=None if run_index_path else declared_run_purposes)
+            declared_purposes=None if run_index_path else declared_run_purposes,
+            registered_names=None if run_index_path else registered_configuration_names)
         # The fixture catalog's record lives beside the index it describes runs of (#576).
         self._fixture_record = FixtureProductionStore(index_path.parent / PRODUCTION_RECORD_FILE,
                                                       declared_entries=set(entry_ids()))
@@ -258,6 +260,10 @@ class RunTreePruner:
             if declared == RunPurpose.CERTIFICATE.value:
                 report.kept_certificate.append(candidate)
                 continue
+            # Named by the operator: a run a consumer still reads outside the catalog
+            if run.run_id in selectors.keep_run_ids:
+                report.kept_named.append(candidate)
+                continue
             # What a consumer pins now (#576): no flag releases it. Released together with the
             # superseded ones, a run newer than it in its family would push it past `--keep-last`
             # and delete the very ids the consumer had just moved to.
@@ -265,9 +271,14 @@ class RunTreePruner:
                 report.kept_current_fixture.append(candidate)
                 continue
             # A superseded production — a consumer may still pin it until it has moved, which only
-            # the operator knows.
-            if run.run_id in superseded_fixtures and not selectors.release_fixtures:
-                report.kept_superseded_fixture.append(candidate)
+            # the operator knows. Released, it goes by that flag alone: no other selector decides
+            # about it, and nothing else in its family goes with it.
+            if run.run_id in superseded_fixtures:
+                if selectors.release_fixtures:
+                    report.to_delete_superseded_fixture.append(candidate)
+                    deletable.append(run_dir)
+                else:
+                    report.kept_superseded_fixture.append(candidate)
                 continue
             # Always-on: commissioned to produce nothing, and it produced nothing.
             if run.reporting == RunReporting.NONE and not run.artifacts:
@@ -281,11 +292,7 @@ class RunTreePruner:
             if keepers is not None:
                 verdicts.append(run.run_id not in keepers)
             if selectors.older_than is not None:
-                released = self._is_older_than(run, now, selectors.older_than)
-                if released is None:
-                    report.kept_undated.append(candidate)
-                    continue
-                if not released:
+                if not self._is_older_than(run, now, selectors.older_than):
                     report.kept_recent.append(candidate)
                     continue
                 verdicts.append(True)
@@ -299,10 +306,9 @@ class RunTreePruner:
         return deletable
 
     @staticmethod
-    def _is_older_than(run: RunInfo, now: datetime,
-                       older_than: timedelta) -> Optional[bool]:
+    def _is_older_than(run: RunInfo, now: datetime, older_than: timedelta) -> bool:
         """
-        Whether a run started longer ago than the window — or whether that is unknowable.
+        Whether a run started longer ago than the window.
 
         The age comes from the header's own `start_time`, never from the run id. The id is
         timestamp-SHAPED and sorting by it is fine for "which is newer"; reading a date out
@@ -315,17 +321,9 @@ class RunTreePruner:
             older_than: The window an operator asked to keep
 
         Returns:
-            True when it is older, False when it is not, None when it carries no start time
+            True when it is older
         """
-        if not run.start_time:
-            return None
-        try:
-            started = ensure_utc_aware(parse_datetime(run.start_time))
-        except (ValueError, TypeError, OverflowError):
-            # An unparseable stamp is the same answer as a missing one: not measurable. It
-            # must never read as "old", which is the direction that deletes.
-            return None
-        return now - started > older_than
+        return now - ensure_utc_aware(run.start_time) > older_than
 
     @staticmethod
     def _keep_last_survivors(runs: List[RunInfo], keep_last: Optional[int]) -> Optional[set]:

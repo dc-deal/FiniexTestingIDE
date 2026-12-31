@@ -242,7 +242,7 @@ def _broker_report() -> BrokerReport:
 
 def _signal_report() -> SignalReport:
     return SignalReport(run_id=_RUN_ID, units=[SignalSourceRow(
-        source='crypto_sentiment_mock', data_origin='synthetic',
+        source='crypto_sentiment_mock', data_nature='synthetic',
         config_fingerprint='mock-1e9e9fc4', cadence_seconds=597.0, snapshot_count=1091,
         trigger_reasons={'scheduled': 1008, 'breaking': 83},
         usages=[SignalUsageRow(
@@ -254,11 +254,11 @@ def _feed_stability_report() -> FeedStabilityReport:
     return FeedStabilityReport(run_id=_RUN_ID, 
         units=[FeedStabilitySourceRow(
             source='kraken_spot', domain='tick', stale_seconds=900.0, episode_count=1,
-            origins=['stress-injected'], fresh_ticks=900, stale_ticks=100,
+            disturbance_origins=['stress-injected'], fresh_ticks=900, stale_ticks=100,
             episodes=[FeedStabilityEpisodeRow(
                 unit='btc_run', symbol='BTCUSD',
                 stale_from='2026-04-30T06:15:00+00:00', stale_to='',
-                duration_seconds=900.0, origin='stress-injected', label='w1')])],
+                duration_seconds=900.0, disturbance_origin='stress-injected', label='w1')])],
         episode_count=1, stale_seconds=900.0, stress_injected_count=1, source_count=1)
 
 
@@ -270,12 +270,12 @@ def _booking_periods_report() -> BookingPeriodsReport:
             unit_name='btc_run', period_no=1, opened_at='2026-06-15T00:00:00+00:00',
             closed_at='2026-06-16T00:00:00+00:00', reason='day_boundary', currency='USD',
             trade_count=3, net_pnl=12.0, total_fees=0.6, win_rate=0.667, profit_factor=2.0,
-            final_equity=10012.0, min_equity=9995.0, max_equity=10015.0, max_drawdown=20.0),
+            final_equity=10012.0, min_equity=9995.0, max_equity=10015.0, period_max_drawdown=20.0),
         BookingPeriodRow(
             unit_name='btc_run', period_no=2, opened_at='2026-06-16T00:00:00+00:00',
             closed_at='2026-06-16T09:30:00+00:00', reason='run_end', currency='USD',
             trade_count=2, net_pnl=-4.0, total_fees=0.4, win_rate=0.5, profit_factor=0.8,
-            final_equity=10008.0, min_equity=10004.0, max_equity=10013.0, max_drawdown=9.0),
+            final_equity=10008.0, min_equity=10004.0, max_equity=10013.0, period_max_drawdown=9.0),
     ]
     return BookingPeriodsReport(
         run_id=_RUN_ID, periods=rows, currency='USD',
@@ -569,7 +569,7 @@ def test_feed_stability_returns(client):
     assert response.status_code == 200
     body = response.json()
     assert body['units'][0]['source'] == 'kraken_spot'
-    assert body['units'][0]['episodes'][0]['origin'] == 'stress-injected'
+    assert body['units'][0]['episodes'][0]['disturbance_origin'] == 'stress-injected'
     assert body['episode_count'] == 1
 
 

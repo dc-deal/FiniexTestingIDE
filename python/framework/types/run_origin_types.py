@@ -19,7 +19,9 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from python.framework.types.served_model import ServedModel
 
 
 class RunChannel(StrEnum):
@@ -35,6 +37,22 @@ class RunChannel(StrEnum):
     DIRECT = 'direct'
     API = 'api'
 
+    def label(self) -> str:
+        """
+        What a screen shows for this channel.
+
+        Returns:
+            A few words
+        """
+        return RUN_CHANNEL_LABELS[self]
+
+
+RUN_CHANNEL_LABELS: Dict[RunChannel, str] = {
+    RunChannel.CLI: 'Command line',
+    RunChannel.SWEEP: 'Sweep',
+    RunChannel.DIRECT: 'Direct call',
+    RunChannel.API: 'API',
+}
 
 # The console operator — a principal of its own, and never an account the API can bind a token to.
 OPERATOR_PRINCIPAL = 'operator'
@@ -42,85 +60,132 @@ OPERATOR_PRINCIPAL = 'operator'
 CONSOLE_CLIENT = 'console'
 
 
-class RunOrigin(BaseModel):
-    """
-    Who or what started a run, for whom, and where (#551).
+class RunOrigin(ServedModel):
+    """Who or what started a run, for whom, and where (#551)."""
 
-    Args:
-        channel: How it was started — declared by the entry point
-        client: The caller: `console` at a terminal, the API consumer name for a token
-        principal: On whose behalf the run was started — `operator`, the console's own
-            principal, or the account a token acts for, which may be a person or a service
-        host: The installation's minted identity (`user_configs/host_identity.json`)
-        allow_dirty: Whether the operator explicitly allowed real orders from uncommitted code
-            (`--allow-dirty`); recorded because an override nobody can see afterwards is not one
-        first_start: Whether the operator declared this the bot's first start (`--first-start`) —
-            the one way a session trading real money starts without a carry-over (#598)
-        accept_composite_change: The composite the operator let this one start continue what the
-            venue still held under (`--accept-composite-change <key>`, #626) — recorded as typed,
-            None when not given; the session's own record says whether it let anything through
-    """
     channel: RunChannel
+    """How it was started. The entry point declares it; it is never worked out afterwards."""
+
     client: str
+    """
+    The caller's name. Here the one who started the run: `console` at a terminal, otherwise the API
+    consumer a token belongs to.
+    """
+
     principal: str
+    """
+    On whose behalf it was started. `operator` is the console's own principal; otherwise it is
+    the account a token acts for, which may be a person or a service.
+    """
+
     host: str
+    """
+    The installation it was started on. It is an identity minted once per installation, `h_`
+    and six characters, and neither a machine's name nor its address.
+    """
+
     allow_dirty: bool = False
+    """
+    Whether real orders were explicitly allowed from code that was not committed. Recorded because
+    an override nobody can see afterwards is not one.
+    """
+
     first_start: bool = False
+    """
+    Whether the session was declared the bot's first start. It is the one way a session trading real
+    money starts without a carry-over to continue.
+    """
+
     accept_composite_change: Optional[str] = None
-
-
-class RepositoryState(BaseModel):
     """
-    One repository's contribution to a run's code (#551).
-
-    Args:
-        root: The repository's top-level directory, or the directory a component was loaded from
-            when it lies in no repository (or when git could not say)
-        in_repository: True inside a repository, False when that directory is under no version
-            control — or IGNORED by the repository around it, which no commit can contain either —
-            and None when git itself could not run, so nobody knows. Only True can be a commit
-        commit: Short commit hash, None when unknown
-        branch: The branch checked out AT CAPTURE, read with the commit — so a ledger row written
-            at the end of a thirty-day session never pairs the start's commit with the branch
-            that happens to be checked out at its end
-        dirty: Whether the working tree differs from the commit (untracked files count, and so
-            does an index entry flagged assume-unchanged or skip-worktree)
-        uncommitted_count: How many porcelain entries made it dirty
-        changes: The first porcelain lines, so a refusal can say WHAT is uncommitted
-        diff_hash: SHA256 over the CONTENT of every changed path — path, executable bit and bytes,
-            or a deletion marker — in path order. Taken over content and never over git's
-            rendering of a diff, whose bytes move with configuration, git version and object
-            count; equal delta, equal digest. None on a clean tree
-        patch_ref: Where the patch restoring that delta was kept, None when nothing was: under
-            `run_patches/` for this repository, INSIDE the repository itself for any other
-            (`.finiex_run_patches/<sha256>.patch`), so private strategy code never leaves its own
-            repository. A relative reference resolves against `root`; an absolute one stands for
-            itself
-        patch_excluded: Changed paths deliberately left out of the patch — credential homes. Their
-            content is not copied into the patch store, and the diff hash records only that they
-            changed
-        restorable: Whether this repository's code can be put back exactly: a clean commit, or a
-            dirty tree whose complete patch was stored. False for anything else, including a
-            patch that could not cover a nested repository
-        commit_subject: The commit's subject line (#559). None when it was not read, because only
-            a session with a deployment reads it, or could not be
-        recent_commits: The last commits on the first-parent line, newest first, each a 12-character
-            prefix of its full hash; None on the same terms as the subject. A shallow clone lists
-            only the commits it holds, so a commit missing here may still be an older one
+    The composite whose holdings the start was allowed to continue under a changed configuration.
+    The key as it was typed; the session's own record says whether it let anything through.
     """
+
+    book_closed_externally: List[str] = []
+    """
+    The position notes the start was told were closed outside the bot. The ids as they were typed,
+    empty when none was given; the session's trades say which of them it booked.
+    """
+
+
+class RepositoryState(ServedModel):
+    """One repository's contribution to a run's code (#551)."""
+
+    # Captured as the absolute top-level directory; the header's route turns it into the name below
     root: str
+    """
+    The folder of the repository. `.` is the application's own; one inside it is named by its path
+    there, one outside by its folder's name. Where a component lies in no repository, the folder it was
+    loaded from stands here.
+    """
+
     in_repository: Optional[bool] = True
+    """
+    Whether the code's folder is under version control. False also where the repository around it ignores the
+    folder, because no commit can hold it then. Null where version control gave no answer.
+    """
+
     commit: Optional[str] = None
+    """The commit the repository was at. Null where it is unknown."""
+
     branch: Optional[str] = None
+    """
+    The branch that was checked out. Read together with the commit when the run started, so the two
+    belong together. Null where it is unknown.
+    """
+
     dirty: bool = False
+    """
+    Whether the repository's files differed from its commit. New files count too, and so does a file that version
+    control was told not to look at.
+    """
+
     uncommitted_count: int = 0
+    """How many uncommitted changes there were."""
+
     changes: List[str] = Field(default_factory=list)
+    """
+    The first of the uncommitted changes, one line each. A line is a two-character status and the
+    path; `uncommitted_count` says how many there were in all.
+    """
+
     diff_hash: Optional[str] = None
+    """
+    A hash over the content of every changed file. The same changes give the same hash on any machine.
+    Null where nothing was changed, and where the state is unknown.
+    """
+
     patch_ref: Optional[str] = None
+    """
+    Where the patch that restores the uncommitted changes was kept. Relative to the repository's
+    folder. Null where none was kept.
+    """
+
     patch_excluded: List[str] = Field(default_factory=list)
+    """
+    The changed files left out of the patch on purpose. They are credential files: their content is
+    never copied, and `diff_hash` says only that they changed.
+    """
+
     restorable: bool = False
+    """
+    Whether the repository's code can be put back exactly. True for a clean commit, and for uncommitted
+    changes whose complete patch was kept.
+    """
+
     commit_subject: Optional[str] = None
+    """
+    The first line of the commit's message. Only a session of a deployment reads it; null on every
+    other run, and where it could not be read.
+    """
+
     recent_commits: Optional[List[str]] = None
+    """
+    The last commits up to this one, newest first. Each is the first 12 characters of its hash. A
+    shallow clone lists only the commits it holds, so one missing here may still be an older one. Null
+    where they were not read.
+    """
 
     def is_committed(self) -> bool:
         """
@@ -137,46 +202,80 @@ class ComponentRole(StrEnum):
     DECISION = 'decision'
     WORKER = 'worker'
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
 
-class ComponentIdentity(BaseModel):
-    """
-    One component the run resolved — a decision logic or a worker instance (#551).
+        Returns:
+            The label
+        """
+        return COMPONENT_ROLE_LABELS[self]
 
-    Args:
-        role: A decision logic or a worker instance
-        name: The worker instance name; the decision logic's type for the decision
-        type: The type string the configuration named (`CORE/rsi` or a file path)
-        version: The version the component declares (§39) — the author's INTENT, which the
-            digest below does not depend on
-        source_path: The file the class was loaded from
-        repository: The root of the repository it belongs to, None when it lies in none
-        package_digest: SHA256 over the package directory's files (USER components only). Taken
-            over content and not over git's tree id on purpose: the same code yields the same
-            digest whether or not it is committed, so two runs can be compared by it directly.
-            A component whose file sits directly in a repository's root is digested alone, since
-            that repository as a whole is not its package
-    """
+
+COMPONENT_ROLE_LABELS: Dict[ComponentRole, str] = {
+    ComponentRole.DECISION: 'Decision logic',
+    ComponentRole.WORKER: 'Worker',
+}
+
+
+class ComponentIdentity(ServedModel):
+    """One component the run resolved — a decision logic or a worker instance (#551)."""
+
     role: ComponentRole
+    """What the component is in the strategy."""
+
     name: str
+    """
+    The name of what the row describes. For a worker it is the name of its instance in the strategy,
+    for a decision logic its type.
+    """
+
     type: str
+    """
+    The type the configuration named. `CORE/` and a name for a component that comes with the
+    application, otherwise the path of its file.
+    """
+
     version: str = ''
+    """
+    Which version it says it is. For a component it is what its author declares, so it can stay the
+    same while the code changes; empty where none is declared.
+    """
+
     source_path: Optional[str] = None
+    """
+    The file the component was loaded from. Relative to its repository. Null where the component could
+    not be found.
+    """
+
     repository: Optional[str] = None
+    """
+    The repository the code belongs to, by its folder. Null where the component lies in none, and
+    where it could not be found or read.
+    """
+
     package_digest: Optional[str] = None
-
-
-class CodeIdentity(BaseModel):
     """
-    Which code a run ran, captured at its START (#551).
-
-    Args:
-        framework: This repository
-        repositories: Every OTHER repository a component was loaded from, once each
-        components: One entry per resolved decision logic and worker instance
+    A hash over the files of the component's package. Two runs with the same hash ran the same files,
+    committed or not. Null for a component that comes with the application, and where the files could
+    not be read.
     """
+
+
+class CodeIdentity(ServedModel):
+    """Which code a run ran, captured at its START (#551)."""
+
     framework: Optional[RepositoryState] = None
+    """The application's own repository. Null where it was not recorded."""
+
     repositories: List[RepositoryState] = Field(default_factory=list)
+    """
+    The repositories the code came from. In a run header the application's own is not among them: it
+    stands under `framework`.
+    """
+
     components: List[ComponentIdentity] = Field(default_factory=list)
+    """The decision logics and workers of the strategy, one entry each."""
 
     def is_dirty(self) -> bool:
         """
@@ -232,7 +331,7 @@ def repository_labels(repositories: Iterable[str]) -> Dict[str, str]:
     return labels
 
 
-class RepositoryStand(BaseModel):
+class RepositoryStand(ServedModel):
     """
     One repository's code as a session started on it, the way a ledger row keeps it (#559).
 
@@ -256,7 +355,7 @@ class RepositoryStand(BaseModel):
     recent_commits: Optional[List[str]] = None
 
 
-class CodeStand(BaseModel):
+class CodeStand(ServedModel):
     """
     Which code a session started on, per repository: the ledger's `code_stand` (#559).
 

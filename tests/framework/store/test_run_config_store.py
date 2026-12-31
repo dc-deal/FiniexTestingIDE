@@ -25,9 +25,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.data_home import DATA_HOME_ENV
+from python.framework.constants.scenario_set_constants import VARIANT_BASE_CONTENT_KEY
 from python.framework.factory.broker_config_factory import BrokerConfigFactory
 from python.framework.store.broker_config_freeze import freeze_broker_config
-from python.framework.store.run_config_store import RunConfigStore
+from python.framework.store import run_config_store as run_config_store_module
+from python.framework.store.run_config_store import (
+    RunConfigStore,
+    registered_configuration_names,
+)
 from python.framework.types.run_config_types import RunConfigKind
 from python.framework.utils.config_fingerprint_utils import to_plain
 
@@ -99,7 +105,7 @@ class TestTheIdentityIsTheContent:
         _write(source, changed)
         store.register(source, RunConfigKind.SCENARIO_SET)
 
-        assert len(store.history('my_set.json').versions) == 2
+        assert [len(history.versions) for history in store.history('my_set.json')] == [2]
 
     def test_the_first_seen_date_of_a_known_version_does_not_move(self, store, source):
         """It is the date the HISTORY reads; re-registering an unchanged file must not touch it."""
@@ -167,34 +173,37 @@ class TestTheThreeHashesSeparateFourKindsOfChange:
         assert tuned[1] != base[1], 'the decisions did not move'
         assert tuned[2] == base[2], 'a parameter changed the scope'
 
+    def test_a_scenario_s_partial_strategy_is_hashed_as_the_strategy_it_runs(self, store, source):
+        """A scenario that overrides one parameter decides like a global block holding it (#615)."""
+        overridden = self._register(store, source, lambda p: p['scenarios'][0].__setitem__(
+            'strategy_config', {'workers': {'rsi': {'period': 21}}}))
+        global_21 = self._register(
+            store, source,
+            lambda p: p['global']['strategy_config']['workers']['rsi'].__setitem__('period', 21))
+
+        assert overridden[1] == global_21[1]
+
+    def test_the_order_of_the_scenarios_and_a_disabled_one_move_no_decision(self, store, source):
+        """The ledger folds the scenarios it ran in sorted order — the index folds the same way."""
+        def two(p, enabled=True):
+            p['scenarios'].append({'scenario_name': 'b', 'symbol': 'ETHUSD', 'enabled': enabled,
+                                   'start_date': '2026-02-01',
+                                   'strategy_config': {'workers': {'rsi': {'period': 9}}}})
+        base = self._register(store, source, lambda p: two(p))
+        reversed_order = self._register(store, source,
+                                        lambda p: (two(p), p['scenarios'].reverse()))
+        alone = self._register(store, source, lambda p: None)
+        disabled = self._register(store, source, lambda p: two(p, enabled=False))
+
+        assert reversed_order[1] == base[1]
+        assert disabled[1] == alone[1] != base[1]
+
     def test_a_profile_has_no_scope_hash(self, store, tmp_path):
         """It holds one symbol and no scenario list — a scope hash over nothing would be a lie."""
         profile = _write(tmp_path / 'p.json', {'profile_name': 'bot', 'symbol': 'BTCUSD'})
         entry = store.register(profile, RunConfigKind.AUTOTRADER_PROFILE)
 
         assert entry.scope_hash is None
-
-
-class TestResolutionIsALookupAndNeverTheOnlyWay:
-    """
-    The measured half. Resolution used to be a recursive glob — 11.6 s of a 19.5 s listing — and
-    is now an index read plus one stat. What must NOT happen is that the store becomes load-bearing:
-    an entry that points at a file which moved has to yield, not mislead.
-    """
-
-    def test_a_registered_name_resolves_without_a_walk(self, store, source):
-        store.register(source, RunConfigKind.SCENARIO_SET)
-
-        assert store.resolve('my_set.json') == source
-
-    def test_a_moved_file_resolves_to_nothing_rather_than_to_a_stale_path(self, store, source):
-        store.register(source, RunConfigKind.SCENARIO_SET)
-        source.unlink()
-
-        assert store.resolve('my_set.json') is None
-
-    def test_an_unknown_name_resolves_to_nothing(self, store):
-        assert store.resolve('never_seen.json') is None
 
 
 class TestTheIndexDescribesItsStore:
@@ -237,6 +246,48 @@ class TestTheIndexDescribesItsStore:
         assert all(e.source_name == '' for e in rebuilt)
 
 
+class TestAVariantIsRegisteredWithItsBase:
+    """
+    A variant run's source is the variant file and its base together (#674): one id names both and
+    moves when either changes, and the hashes say what the base decides and which data it runs.
+    """
+
+    _VARIANT = {'base_scenario_set': 'my_set.json', 'variant_kind': 'stress_variant',
+                'stress_test_config': {'reject_open_order': {'enabled': True, 'probability': 1.0}}}
+
+    @pytest.fixture
+    def variant(self, source) -> Path:
+        """A stress variant of the source set, beside it."""
+        return _write(source.parent / 'my_set_rejecting.json', self._VARIANT)
+
+    def test_its_frozen_source_holds_the_variant_and_its_base(self, store, source, variant):
+        entry = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+
+        assert store.read_frozen(entry.config_id, RunConfigKind.SCENARIO_SET) == {
+            **self._VARIANT, VARIANT_BASE_CONTENT_KEY: _BASE}
+        assert entry.source_name == 'my_set_rejecting.json'
+
+    def test_its_id_moves_when_only_the_base_changes(self, store, source, variant):
+        before = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+        changed = json.loads(json.dumps(_BASE))
+        changed['global']['strategy_config']['workers']['rsi']['period'] = 21
+        _write(source, changed)
+        after = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+
+        assert after.config_id != before.config_id
+        assert after.param_hash != before.param_hash
+        assert [v.config_id for v in store.history('my_set_rejecting.json')[0].versions] == [
+            before.config_id, after.config_id]
+
+    def test_its_hashes_are_its_bases(self, store, source, variant):
+        as_variant = store.register(variant, RunConfigKind.SCENARIO_SET, base=source)
+        as_base = store.register(source, RunConfigKind.SCENARIO_SET)
+
+        assert as_variant.config_id != as_base.config_id
+        assert (as_variant.param_hash, as_variant.scope_hash) == (
+            as_base.param_hash, as_base.scope_hash)
+
+
 class TestARunIsCountedAgainstItsConfiguration:
 
     def test_note_run_increments_and_registration_preserves_the_count(self, store, source):
@@ -249,6 +300,71 @@ class TestARunIsCountedAgainstItsConfiguration:
 
     def test_an_unknown_id_is_ignored_rather_than_raising(self, store):
         store.note_run('not_a_registered_id')
+
+
+class TestAVersionKnowsWhichFileItCameFrom:
+    """
+    #674: file names repeat, so a version records its file by its path in the project. Two files of
+    one name then have two histories, and a run recorded by file name alone can still be named.
+    """
+
+    @pytest.fixture
+    def twins(self, store, tmp_path, monkeypatch):
+        """Two files of one name and different content, both registered."""
+        monkeypatch.setenv(DATA_HOME_ENV, str(tmp_path))
+        entries = {}
+        for folder, symbol in (('production', 'BTCUSD'), ('mock', 'ETHUSD')):
+            path = tmp_path / 'configs' / folder / 'my_bot.json'
+            path.parent.mkdir(parents=True)
+            _write(path, {'strategy_config': {}, 'symbol': symbol})
+            entries[folder] = store.register(path, RunConfigKind.AUTOTRADER_PROFILE)
+        return entries
+
+    def test_the_path_asks_for_one_file_and_the_file_name_for_both(self, store, twins):
+        def ids(name):
+            return [version.config_id for version in store.get_index().versions_of(name)]
+
+        assert twins['mock'].configuration_name == 'configs/mock/my_bot.json'
+        assert ids('configs/mock/my_bot.json') == [twins['mock'].config_id]
+        assert ids('my_bot.json') == [twins['production'].config_id, twins['mock'].config_id]
+        assert [(h.source_name, len(h.versions)) for h in store.history('my_bot.json')] == [
+            ('configs/production/my_bot.json', 1), ('configs/mock/my_bot.json', 1)], \
+            'a version was compared with one of another file'
+
+    def test_a_kind_this_code_does_not_know_stops_no_other_name(self, store, twins):
+        """An index a newer version wrote into is still asked by name."""
+        index = store.get_index()
+        frame = index.read()
+        frame.loc[frame['config_id'] == twins['mock'].config_id, ['kind', 'source_name']] = [
+            'a_later_kind', 'later.json']
+        frame.to_parquet(index.get_path())
+
+        assert len(index.versions_of('configs/production/my_bot.json')) == 1
+
+    def test_a_row_written_before_the_field_is_read_from_its_path(self, store, twins, monkeypatch):
+        index = store.get_index()
+        index.read().drop(columns='configuration_name').to_parquet(index.get_path())
+        monkeypatch.setattr(run_config_store_module, 'AppConfigManager', lambda: MagicMock(
+            get_run_configs_path=lambda: str(index.get_path().parent)))
+
+        assert [v.config_id for v in index.versions_of('configs/mock/my_bot.json')] == [
+            twins['mock'].config_id]
+        assert registered_configuration_names() == {
+            (twins[folder].config_id, 'my_bot.json'): f'configs/{folder}/my_bot.json'
+            for folder in twins}
+
+    def test_a_file_outside_the_project_and_a_document_name_no_file(
+            self, store, tmp_path_factory, monkeypatch):
+        outside = _write(tmp_path_factory.mktemp('outside') / 'my_set.json', _BASE)
+        store.register(outside, RunConfigKind.SCENARIO_SET)
+        store.register_document({'kind': 'x'}, RunConfigKind.BROKER_CONFIG)
+        index = store.get_index()
+        monkeypatch.setattr(run_config_store_module, 'AppConfigManager', lambda: MagicMock(
+            get_run_configs_path=lambda: str(index.get_path().parent)))
+
+        assert registered_configuration_names() == {}
+        index.read().drop(columns='configuration_name').to_parquet(index.get_path())
+        assert registered_configuration_names() == {}, 'a row older than the field answers the same'
 
 
 class TestADocumentWithoutAFileIsFrozenByContent:
@@ -285,12 +401,19 @@ class TestADocumentWithoutAFileIsFrozenByContent:
         rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)
 
         assert (rendered.source_name, rendered.source_path) == ('', '')
-        assert [v.config_id for v in store.history('bot.json').versions] == [source.config_id]
-        assert store.resolve('bot.json') == profile
+        assert [v.config_id for v in store.history('bot.json')[0].versions] == [source.config_id]
 
     def test_a_source_kind_is_refused_from_content(self, store):
         with pytest.raises(ValueError, match='registered from its file'):
             store.register_document(self._DOC, RunConfigKind.AUTOTRADER_PROFILE)
+
+    def test_a_document_reads_back_by_its_id_and_kind(self, store):
+        rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)
+        assert store.read_frozen(rendered.config_id, RunConfigKind.AUTOTRADER_RENDERED) == self._DOC
+        with pytest.raises(ValueError, match='not a broker_config one'):
+            store.read_frozen(rendered.config_id, RunConfigKind.BROKER_CONFIG)
+        with pytest.raises(FileNotFoundError, match='holds no document'):
+            store.read_frozen('0' * 16, RunConfigKind.AUTOTRADER_RENDERED)
 
     def test_a_rebuild_finds_the_documents_by_their_directory(self, store):
         rendered = store.register_document(self._DOC, RunConfigKind.AUTOTRADER_RENDERED)

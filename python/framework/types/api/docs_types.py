@@ -3,15 +3,16 @@ Documentation API types (#524, #568) — what the served documents say about the
 
 A consumer of this API cannot read this repository, so every explanation of what a field means had
 to be delivered by hand. Two answers replace that: an index of the documents the server carries,
-and a ranked search over their passages.
+and a ranked search over their passages. A third explains a single word: the glossary terms a reader of
+these answers meets, one sentence each and the place to read on.
 
 The documents themselves are markdown and are served as markdown — only what a caller needs in
 order to CHOOSE one is modelled here.
 """
 
-from typing import List
+from typing import List, Optional
 
-from pydantic import BaseModel
+from python.framework.types.served_model import ServedModel
 
 # What makes one document row unique (§49): its served NAME, which is what `/docs/{name}` takes.
 # The title is not a key — two documents may legitimately carry the same heading, and a title is
@@ -23,8 +24,12 @@ DOCUMENT_ROW_KEY = ['name']
 # heading, so the pair repeats where the line never does.
 SEARCH_HIT_KEY = ['document', 'heading', 'line']
 
+# What makes one glossary term unique: its id. A name is not a key, because one word can have
+# several meanings, each an entry of its own told apart by its qualifier.
+GLOSSARY_TERM_KEY = ['term_id']
 
-class DocRow(BaseModel):
+
+class DocRow(ServedModel):
     """
     One served document, as far as choosing between them needs.
 
@@ -44,7 +49,7 @@ class DocRow(BaseModel):
     routes: List[str] = []
 
 
-class DocListResponse(BaseModel):
+class DocListResponse(ServedModel):
     """
     Every document this server carries.
 
@@ -56,7 +61,7 @@ class DocListResponse(BaseModel):
     documents: List[DocRow]
 
 
-class DocSearchHit(BaseModel):
+class DocSearchHit(ServedModel):
     """
     One passage that answers a query.
 
@@ -80,7 +85,7 @@ class DocSearchHit(BaseModel):
     snippet: str
 
 
-class DocSearchResponse(BaseModel):
+class DocSearchResponse(ServedModel):
     """
     The passages that best answer a query, best first.
 
@@ -100,3 +105,38 @@ class DocSearchResponse(BaseModel):
     passages_searched: int
     hits: List[DocSearchHit]
     terms_not_matched: List[str] = []
+
+
+class GlossaryTermRow(ServedModel):
+    """
+    One word of these documents and screens, with what it means here.
+
+    Args:
+        term_id: Its id, which `GET /api/v1/docs/terms/{term_id}` takes and `glossary_term` in the
+            field catalog names
+        term_names: The word itself; several where one entry explains words that belong together
+        qualifier: Where the word stands or which of its meanings this is, as inline Markdown; null
+            where the word needs no telling apart
+        definition: One sentence saying what it means, as inline Markdown. A word in italics in it
+            is a term of this list
+        document: The served document that explains it, fetched from `/api/v1/docs/{document}`
+        heading: The heading in that document to read from
+    """
+    term_id: str
+    term_names: List[str]
+    qualifier: Optional[str]
+    definition: str
+    document: str
+    heading: str
+
+
+class GlossaryTermListResponse(ServedModel):
+    """
+    The glossary terms that fit a query, or all that are served.
+
+    Args:
+        key: What makes one row unique
+        terms: The terms in alphabetical order; with a query, those whose own name holds it first
+    """
+    key: List[str] = GLOSSARY_TERM_KEY
+    terms: List[GlossaryTermRow]

@@ -34,6 +34,9 @@ has two entries there, and folding them into one loses data. See
 
 ## What the run was
 
+The words to show a field under, with a sentence for a tooltip and what its null means, are served as
+data for every field of a row: [fields](/api/v1/docs/fields).
+
 | Field | Meaning |
 |---|---|
 | `run_id` | its identity, and its address on every other report route |
@@ -44,7 +47,7 @@ has two entries there, and folding them into one loses data. See
 | `ticks_from` · `orders_to` | which KIND of run this is |
 | `data_windows` | the market window each unit was declared to cover, one per unit |
 | `app_version` · `git_commit` | the program version and the commit it ran from |
-| `config_snapshot` · `config_id` | the configuration it was commissioned with |
+| `configuration_name` · `config_snapshot` · `config_id` | the configuration it was commissioned with: which file, what that file is called, and its content |
 | `run_purpose` | what the run is FOR — `regular`, `fixture` or `certificate` |
 | `report_contract` | the contract its reports were written under |
 | `fixture_superseded` | for a run of the fixture catalog, whether it is no longer its entry's current one |
@@ -60,17 +63,21 @@ trap in one line: **`group` is the pipeline, never the nesting** — a sweep com
 window per unit and never one span over all of them. A date filter asks the second question, not
 the first.
 
-`config_snapshot` is the configuration's **file name** — the same name
-[the directory](/api/v1/docs/directory) addresses a file by. `config_id` is the registered identity
+`configuration_name` is which **file** the run was started from, by its path in the project — the
+same name [the directory](/api/v1/docs/directory) addresses a file by, so this is the key to join on.
+It is null on a run recorded before contract 77 whose file is not known any more. `config_snapshot`
+is that file's name alone, which several files may share. `config_id` is the registered identity
 of that file's **content** as it stood when the run started: two runs naming the same id were given
-the same file, and a changed file mints a new one. It is empty on a run that started before that
+the same file, and a changed file mints a new one. A stress variant run names the variant file, and
+its id covers the variant and its base together, so a changed base mints one too. It is empty on a run that started before that
 registry existed, and on one whose configuration could not be registered. The file itself is served
 by [config](/api/v1/docs/config).
 
 The same id does not mean the same settings. A parameter sweep's combinations all name the sweep's
 base file, because each combination's parameters are applied after the file is read — they are
 `sweep_params` on its row in [sweeps](/api/v1/docs/sweeps). And the application's own defaults,
-merged in under the file, are in no `config_id`. What a run keeps of each thing it used, and where,
+merged in under the file, are in no `config_id`; what came of all of it is on
+[rendered config](/api/v1/docs/rendered-config). What a run keeps of each thing it used, and where,
 is on [run header](/api/v1/docs/run-header).
 
 `report_contract` is the [contract](/api/v1/docs/contract-log) number of the code that started the
@@ -111,11 +118,16 @@ stay null.
 ## `stream_files` — the run's streams
 
 `stream_files` names the run's streams: today the [order events](/api/v1/docs/order-events) and,
-for an AutoTrader session, its [state frames](/api/v1/docs/state-frames). A live session writes them
+for an AutoTrader session, its [state frames](/api/v1/docs/state-frames) and one
+[indicator series](/api/v1/docs/indicator-series) file per drawing worker. A live session writes them
 as it runs, a backtest its order events with its report. They are kept out of `artifacts` on
 purpose. A live session writes its order events from its first order and its state frames from its
 first pass, so a session that ended without its report still has them — counted as artifacts, it
 would read as reported. Ask for a stream whenever it is listed, whatever `artifacts` says.
+
+A backtest's state frames and indicator series are not listed here: this list names the files of the run,
+and those are one per scenario, recorded only where switched on. Ask the scenario's
+[recorded streams](/api/v1/docs/recorded-streams).
 
 ## `recording` — whether a session still records
 
@@ -160,6 +172,14 @@ Three counts stand beside it: `error_count`, `warning_count` — findings a vali
 and `log_warning_count`, warnings the run itself logged. The two warning channels are
 deliberately separate; [warnings and errors](/api/v1/docs/warnings-errors) explains them. All
 four are null where they were not recorded, and **not recorded is not the same as clean**.
+
+`total_units`, `failed_count` and `succeeded_count` say how many units the run had — its
+scenarios in a backtest, the session in live — and how many of them failed or did not, so a row
+can read "2 of 3" without opening the run. They are the run's
+[warnings-errors](/api/v1/docs/warnings-errors) outcome counts, the same three names with the same
+meaning. A scenario refused before it ran counts as a failed unit. All three are null where they
+are not known: on a run recorded before contract 56, while a session still runs — its sealed days
+carry no count until its close — and on a run that died before its close.
 
 `tick_timespan_seconds` is the **market** time the run's units processed, covered together so a
 stretch two scenarios share counts once. It is neither wall-clock time nor a sum over the units,

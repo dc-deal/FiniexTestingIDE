@@ -180,6 +180,10 @@ this example invents `safety.pause_on_gap`, default `false` — mirrored in the 
      keeps the old behaviour, take way 3.
 ```
 
+The refusal compares configurations. Whether the release's code still makes the same decisions is
+another question, asked before the stop:
+[Comparing Two Code Stands Before a Deploy](behaviour_comparison_guide.md).
+
 The new default changes nothing the bot does, so the change is accepted — by a colleague, who puts
 `--accept-composite-change 91b0c3d4` into the unit's command and starts the unit. Composite **D**.
 The flag stays in the unit.
@@ -307,3 +311,6 @@ again".
   up only within one
 - [AutoTrader Configuration](../autotrader/autotrader_configuration.md) — `--new-deployment` and the
   declared continuation
+- [The whole chain](trend_channel_reference_guide.md#the-whole-chain--from-backtest-to-real-money) —
+  the way before this week, shipped for one CORE strategy: backtest, sweep, confirmation, stress
+  variant, dry run and a real-money template whose profiles name the backtest that tested them

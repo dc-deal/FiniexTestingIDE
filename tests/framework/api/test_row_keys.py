@@ -45,6 +45,7 @@ from python.framework.types.api.report_types import (
     DeploymentSummary,
     PendingOrdersReport,
     PendingOrdersUnitRow,
+    SessionBookingState,
     TradeHistoryReport,
     TradeHistoryRow,
 )
@@ -203,10 +204,12 @@ class TestTheKeyActuallySeparatesTheRows:
         # One deployment, two account currencies. Keyed on `deployment_id` alone these are ONE
         # row, and the P&L a consumer then shows is two currencies added together.
         rows = [
-            DeploymentSummary(deployment_id='deploy_1', sessions=2, first_started=None,
+            DeploymentSummary(deployment_id='deploy_1', sessions=2, sessions_without_figures=0,
+                              sessions_failed=0, first_started=None,
                               last_started=None, net_pnl=10.0, max_drawdown=1.0,
                               max_drawdown_pct=0.1, currency='USD'),
-            DeploymentSummary(deployment_id='deploy_1', sessions=2, first_started=None,
+            DeploymentSummary(deployment_id='deploy_1', sessions=2, sessions_without_figures=0,
+                              sessions_failed=0, first_started=None,
                               last_started=None, net_pnl=0.5, max_drawdown=0.01,
                               max_drawdown_pct=0.1, currency='BTC'),
         ]
@@ -216,9 +219,11 @@ class TestTheKeyActuallySeparatesTheRows:
     def test_a_session_row_needs_its_currency_too(self):
         rows = [
             DeploymentSessionRow(index=1, run_id='r1', started=None, net_pnl=1.0,
-                                 max_drawdown=0.0, max_drawdown_pct=0.0, currency='USD'),
+                                 max_drawdown=0.0, max_drawdown_pct=0.0, currency='USD',
+                                 booking_state=SessionBookingState.BOOKED),
             DeploymentSessionRow(index=1, run_id='r1', started=None, net_pnl=0.1,
-                                 max_drawdown=0.0, max_drawdown_pct=0.0, currency='BTC'),
+                                 max_drawdown=0.0, max_drawdown_pct=0.0, currency='BTC',
+                                 booking_state=SessionBookingState.BOOKED),
         ]
         assert _distinct(rows, SESSION_KEY) == 2
         assert _distinct(rows, ('run_id',)) == 1
@@ -356,4 +361,4 @@ def _period(run_id: str, period_no: int) -> DeploymentBookingPeriodRow:
         opened_at='2026-01-24T14:19:46+00:00', closed_at='2026-01-25T00:00:00+00:00',
         reason='anchor', currency='USD', trade_count=0, net_pnl=0.0, total_fees=0.0,
         win_rate=0.0, profit_factor=None, final_equity=10_000.0, min_equity=10_000.0,
-        max_equity=10_000.0, max_drawdown=0.0)
+        max_equity=10_000.0, period_max_drawdown=0.0)

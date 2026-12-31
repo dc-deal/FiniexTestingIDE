@@ -13,11 +13,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from python.framework.types.config_types.backtesting_config_types import TradeSimulatorDefaults
+from python.framework.types.config_types.config_layer_types import ReplacedValues, ValueLayers
+from python.framework.types.config_types.config_variant_types import VariantBase
 from python.framework.types.config_types.robustness_config_types import (
     RobustnessConfig,
     RobustnessRole,
 )
 from python.framework.types.data_deficiency_types import DataDeficiency
+from python.framework.types.market_types.warmup_history_types import WarmupHistoryRecord
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.scenario_types.window_set_types import WindowSet
 from python.framework.types.spread_estimate_types import ModelledSpreadSummary
@@ -60,6 +63,21 @@ class SingleScenario:
     data_sentiment_type: str = ''
 
     # ============================================
+    # RECORDED INPUTS (OPTIONAL, #512)
+    # ============================================
+    # A backtest of a session's window reads what the session started with instead of what
+    # the archive and the configuration files hold today: the run whose recorded warmup
+    # history it starts from, and the frozen broker configuration document the session
+    # traded with (its `broker_config_id`). Empty = the archive's warmup selection and the
+    # broker's configuration file, as for every other backtest.
+    warmup_from_run: str = ''
+    broker_config_document: str = ''
+    # What the two name, read by the loader before any process starts — the scenario process and
+    # the batch's preparation never read a store for them
+    warmup_record: Optional[WarmupHistoryRecord] = None
+    broker_config_document_content: Optional[Dict[str, Any]] = None
+
+    # ============================================
     # STRATEGY PARAMETERS
     # ============================================
     strategy_config: Dict[str, Any] = field(default_factory=dict)
@@ -76,6 +94,19 @@ class SingleScenario:
     # OrderGuard configuration (per scenario, cascaded from global)
     # None = OrderGuardDefaults (60s cooldown, 2 rejections)
     order_guard_config: Optional[Dict[str, Any]] = None
+
+    # Which layer set each value of the five blocks above (#674), keyed by the block names of
+    # BACKTEST_BLOCK_LAYERS; filled by the scenario config loader.
+    value_layers: Dict[str, ValueLayers] = field(default_factory=dict)
+
+    # What each merge step of those blocks wrote over, keyed the same way: the value and layer
+    # directly below the one that won — what the display at a run's start shows (#674).
+    replaced_values: Dict[str, ReplacedValues] = field(default_factory=dict)
+
+    # Which layer set each of the scenario's own fields a rendered scenario names beside its blocks —
+    # its symbol, its window, its role (#674): the scenario's entry, or the generator for a generated
+    # window. A field nobody set is absent, and reads as the model's default.
+    field_layers: ValueLayers = field(default_factory=dict)
 
     # Order features the set declares its venue need not hold (#625) — set-wide, a recorded
     # exception. Empty for every set that declares none.
@@ -102,6 +133,10 @@ class SingleScenario:
     # run on purpose: one set spans symbols, brokers and windows, so a run-level answer would
     # be an aggregate over things that do not share one — and an aggregate is not a description.
     data_format_versions: List[str] = field(default_factory=list)
+    # The server clock rule each of those TICK files' times were converted with (#562), in the
+    # order of `data_format_versions` — a signal file has no such rule. None where the file's
+    # header states none (imported before the rule was written down).
+    server_clock_rules: List[Optional[str]] = field(default_factory=list)
     origin_classes: List[str] = field(default_factory=list)
     origin_evidence_grades: List[str] = field(default_factory=list)
     # What each of those files LACKS (#561), in the same order as `origin_classes` — the tick
@@ -132,23 +167,6 @@ class SingleScenario:
         if self.name is None:
             raise ValueError(
                 'Property name of scenario array Objects must be filled.')
-
-        # Smart defaults for execution config
-        if self.execution_config is None:
-            self.execution_config = {
-                # ============================================
-                # EXECUTION CONFIGURATION STANDARD
-                # ============================================
-                # Worker-Level Parallelization
-                # True = workers run in parallel (good with 4+ workers)
-                'parallel_workers': None,  # Auto-detect
-                'worker_parallel_threshold_ms': 1.0,  # Only parallelize when worker takes >1ms
-                # Performance Tuning
-                'adaptive_parallelization': True,  # Auto-detect optimal mode
-                # Parameter Validation
-                # True = abort on boundary violations, False = warn only
-                'strict_parameter_validation': True,
-            }
 
     def resolve_execution_config(self, app_defaults: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -209,6 +227,30 @@ class LoadedScenarioConfig:
     run_purpose: RunPurpose = RunPurpose.REGULAR
     # The order features the set declares its venue need not hold (#625).
     features_beyond_venue: List[OrderFeature] = field(default_factory=list)
+    # The base a variant file derives from (#674); None for a scenario set given as it is
+    variant: Optional[VariantBase] = None
+    # Where that base was found: the run registers it with the variant file, as one source (#674).
+    # Kept apart from `variant`, whose block the rendered document records and which names no path
+    variant_base_path: Optional[Path] = None
+    # Which of the set-wide declarations above — `run_purpose`, `features_beyond_venue`,
+    # `robustness` — the set's file sets (#674); one it leaves out is absent, and reads as the default
+    declaration_layers: ValueLayers = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class FrozenSetIds:
+    """A named scenario set's two ids, frozen without counting a run (#628, #674)."""
+    # The set file's content id — the `config_id` a backtest of it records. None where the file
+    # could not be read again
+    config_id: Optional[str]
+    # Its rendered document's id — the `rendered_config_id` a backtest of it records. None where
+    # the set could not be rendered
+    rendered_config_id: Optional[str]
+    # Whether the rendered document is in the run-config store — its id is computed before the store
+    # is touched, so a store that cannot be written leaves it named and unfrozen
+    rendered_frozen: bool = False
+    # What could not be frozen in the run-config store, and why; empty where everything was
+    freeze_failure: str = ''
 
 
 @dataclass

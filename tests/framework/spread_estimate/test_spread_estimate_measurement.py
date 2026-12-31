@@ -5,7 +5,8 @@ The measurement reads a symbol's tick files one at a time and files every figure
 origin class and quote regime it belongs to. These tests write small tick files with a known
 spread and hold it to what they contain: the pairs and their spread, a burst counted once, a
 pair across the boundary of two files, and — where a file recorded a quote — the quoted and the
-effective spread beside the estimate.
+effective spread beside the estimate — and a file holding a tick with no usable price refuses
+the estimate, as it refuses a bar.
 """
 
 from datetime import date, datetime, timezone
@@ -16,6 +17,7 @@ import pytest
 from python.framework.discoveries.spread_estimate.spread_estimate_measurement import (
     SpreadEstimateMeasurement,
 )
+from python.framework.exceptions.data_quality_errors import TickPriceUnusableError
 from python.framework.types.spread_estimate_types import QuoteRegime
 from tests.shared.spread_tick_files import Trade, write_tick_file
 
@@ -81,3 +83,10 @@ def test_a_file_across_new_year_splits_its_figures_by_year(tmp_path):
               (new_year + 100, 100.01, 'BUY'), (new_year + 200, 99.99, 'SELL')]
     rows = _measure(write_tick_file(tmp_path, 'y.parquet', trades)).rows
     assert [(row.year, row.trades, row.pairs) for row in rows] == [(2021, 2, 1), (2022, 2, 2)]
+
+
+def test_a_file_with_a_tick_of_no_usable_price_refuses_the_estimate(tmp_path):
+    good = write_tick_file(tmp_path, 'a.parquet', [(T0, 100.01, 'BUY'), (T0 + 100, 99.99, 'SELL')])
+    zero = write_tick_file(tmp_path, 'b.parquet', [(T0 + 200, 100.01, 'BUY'), (T0 + 300, 0.0, 'SELL')])
+    with pytest.raises(TickPriceUnusableError, match='b.parquet: 1 of 2 ticks carry no usable price'):
+        _measure(good, zero)

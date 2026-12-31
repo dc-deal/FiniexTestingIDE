@@ -12,21 +12,21 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
+import pandas as pd
 import pytest
 
-from python.configuration.autotrader import (
-    autotrader_config_loader as autotrader_config_loader_module,
-)
-from python.configuration.autotrader.autotrader_config_loader import load_autotrader_config
+from python.configuration.data_home import DATA_HOME_ENV
 from python.framework.config_directory import config_directory as config_directory_module
+from python.framework.config_directory import config_directory_validation
 from python.framework.config_directory.config_directory import (
     ConfigDirectory,
     clear_config_directory_memo,
 )
 from python.framework.config_directory.config_directory_index import ConfigDirectoryIndex
 from python.framework.constants.run_layout_constants import RUN_TYPE_AUTOTRADER, RUN_TYPE_SIMULATION
-from python.framework.exceptions.config_name_errors import ConfigNameConflictError
+from python.framework.exceptions.config_name_errors import AmbiguousConfigNameError
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.reporting.store.run_results_ledger import RunResultsLedger
 from python.framework.types.api.report_types import RunHeader, RunSummary, RunSummaryCurrency
@@ -38,44 +38,7 @@ from python.framework.types.config_directory_types import (
 from python.framework.types.run_outcome_types import RunOutcome
 from python.framework.types.run_purpose_types import RunPurpose
 from python.framework.types.run_results_types import RunProvenance
-from python.framework.validators import config_name_validator
-from python.framework.validators.config_name_validator import (
-    clear_config_name_memo,
-    refuse_config_name_conflict,
-)
-from python.scenario import scenario_config_loader as scenario_config_loader_module
-from python.scenario.scenario_config_loader import ScenarioConfigLoader
-
-
-class _Roots:
-    """The getters the directory reads, answered from one tmp tree."""
-
-    def __init__(self, root: Path):
-        self._root = root
-
-    def get_user_scenario_sets_path(self) -> str:
-        return str(self._root / 'user_configs' / 'scenario_sets')
-
-    def get_user_autotrader_profiles_path(self) -> str:
-        return str(self._root / 'user_configs' / 'autotrader_profiles')
-
-    def get_user_algo_dirs(self) -> list:
-        return [str(self._root / 'user_algos')]
-
-    def get_scenario_sets_path(self) -> str:
-        return str(self._root / 'configs' / 'scenario_sets')
-
-    def get_autotrader_profiles_path(self) -> str:
-        return str(self._root / 'configs' / 'autotrader_profiles')
-
-    def get_config_directory_path(self) -> str:
-        return str(self._root / 'cache')
-
-    def get_file_logging_config_object(self):
-        return SimpleNamespace(run_index=self._root / 'runs' / 'runs_index.parquet')
-
-    def get_run_ledger_path(self) -> str:
-        return str(self._root / 'runs' / 'ledger')
+from tests.shared.config_tree_roots import ConfigTreeRoots
 
 
 def _set(name: str, scenarios: list, strategy: dict = None) -> dict:
@@ -111,23 +74,30 @@ def _write(path: Path, content) -> Path:
 
 
 @pytest.fixture
-def tree(tmp_path):
-    """An empty configuration tree and a directory pointed at it; the memos cleared around it."""
+def tree(tmp_path, monkeypatch):
+    """An empty configuration tree standing for the project, the directory's memo cleared around it."""
+    monkeypatch.setenv(DATA_HOME_ENV, str(tmp_path))
     clear_config_directory_memo()
-    clear_config_name_memo()
     yield tmp_path
     clear_config_directory_memo()
-    clear_config_name_memo()
 
 
 def _directory(tree: Path) -> ConfigDirectory:
     """A directory over the tmp tree."""
-    return ConfigDirectory(_Roots(tree))
+    return ConfigDirectory(ConfigTreeRoots(tree))
 
 
 def _rows(tree: Path) -> dict:
-    """Every served row by file name, walked now."""
-    return {row.file: row for row in _directory(tree).list_configs(refresh=True).rows}
+    """Every served row by its file name alone, walked now — for a tree where none repeats."""
+    rows = {Path(name).name: row for name, row in _rows_by_name(tree).items()}
+    assert len(rows) == len(_rows_by_name(tree))
+    return rows
+
+
+def _rows_by_name(tree: Path) -> dict:
+    """Every served row by its configuration name, walked now."""
+    return {row.configuration_name: row
+            for row in _directory(tree).list_configs(refresh=True).rows}
 
 
 class TestWhatAFileDeclares:
@@ -139,7 +109,7 @@ class TestWhatAFileDeclares:
 
         row = _rows(tree)['my_set.json']
 
-        assert row.kind == ConfigKind.SCENARIO_SET and row.status == ConfigReadStatus.READABLE
+        assert row.kind == ConfigKind.SCENARIO_SET and row.read_status == ConfigReadStatus.READABLE
         assert (row.scenarios_declared, row.scenarios_enabled) == (3, 2)
         assert row.symbols == ['BTCUSD', 'ETHUSD'], 'a disabled scenario does not run'
         assert (row.data_broker_types, row.market_types) == (['kraken_spot'], ['crypto'])
@@ -164,7 +134,8 @@ class TestWhatAFileDeclares:
         rows = _rows(tree)
         live, mock = rows['btc_live.json'], rows['btc_mock.json']
 
-        assert live.kind == ConfigKind.AUTOTRADER_PROFILE and live.folder == 'production'
+        assert live.kind == ConfigKind.AUTOTRADER_PROFILE
+        assert live.configuration_name == 'configs/autotrader_profiles/production/btc_live.json'
         assert (live.bot_id, live.adapter_type, live.dry_run_declared) == ('mybot01', 'live', False)
         assert (mock.adapter_type, mock.dry_run_declared) == ('mock', None), (
             "the loader's default adapter, and no declaration means the broker decides")
@@ -216,7 +187,7 @@ class TestWhatAFileDeclares:
 
         rows = _rows(tree)
 
-        assert rows['declared.json'].status == ConfigReadStatus.UNREADABLE
+        assert rows['declared.json'].read_status == ConfigReadStatus.UNREADABLE
         assert rows['declared.json'].run_purpose is None
         assert 'does not belong in a user algo directory' in rows['declared.json'].reason
         assert rows['silent.json'].run_purpose is RunPurpose.REGULAR
@@ -228,17 +199,37 @@ class TestWhatAFileDeclares:
 
         row = _rows(tree)['typo.json']
 
-        assert row.status == ConfigReadStatus.UNREADABLE and row.run_purpose is None
+        assert row.read_status == ConfigReadStatus.UNREADABLE and row.run_purpose is None
         assert 'regular, fixture, certificate' in row.reason
 
-    def test_the_declared_purposes_name_only_readable_files(self, tree):
-        """What a run-index rebuild hands its older headers — an unreadable file declares none."""
+    def test_the_declared_purposes_hold_an_unreadable_file_without_one(self, tree):
+        """
+        What a run-index rebuild hands its older headers. A file that cannot be read is there, and
+        its purpose is unknown — left out, another file of its name would answer for it.
+        """
         _write(tree / 'configs/scenario_sets/declared.json',
                {**_set('declared', [_scenario('a')]), 'run_purpose': 'fixture'})
         _write(tree / 'configs/scenario_sets/typo.json',
                {**_set('typo', [_scenario('a')]), 'run_purpose': 'fixtures'})
 
-        assert _directory(tree).declared_purposes() == {'declared.json': RunPurpose.FIXTURE}
+        assert _directory(tree).declared_purposes() == {
+            'configs/scenario_sets/declared.json': RunPurpose.FIXTURE,
+            'configs/scenario_sets/typo.json': None}
+
+    def test_what_a_file_does_not_say_is_null_and_never_an_empty_text(self, tree):
+        """An empty text reads as a name; a bare set, a bare profile and a broken file have the most gaps."""
+        _write(tree / 'configs/scenario_sets/bare.json', {'scenario_set_name': '', 'scenarios': [
+            {'scenario_name': 'a', 'symbol': '', 'end_date': ''}]})
+        _write(tree / 'configs/autotrader_profiles/mock/bare_bot.json', _profile(profile_name='', bot_id=''))
+        _write(tree / 'configs/scenario_sets/broken.json', '{')
+
+        directory = _directory(tree)
+        rows = directory.list_configs(refresh=True).rows
+        details = [directory.detail(row.configuration_name) for row in rows]
+
+        assert len(rows) == 3
+        for served in [*rows, *(scenario for detail in details for scenario in detail.scenarios)]:
+            assert '' not in served.model_dump().values(), served
 
 
 class TestAFileBeingEditedIsARowNotAnError:
@@ -249,9 +240,9 @@ class TestAFileBeingEditedIsARowNotAnError:
 
         row = _rows(tree)['my_wip.json']
 
-        assert row.status == ConfigReadStatus.UNREADABLE and row.kind is None
+        assert row.read_status == ConfigReadStatus.UNREADABLE and row.kind is None
         assert row.reason.startswith('line 2')
-        assert row.origin == ConfigOrigin.USER_CONFIGS
+        assert row.config_origin == ConfigOrigin.USER_CONFIGS
 
     def test_a_marker_with_the_wrong_shape_is_unreadable(self, tree):
         _write(tree / 'configs/scenario_sets/bad.json',
@@ -259,7 +250,7 @@ class TestAFileBeingEditedIsARowNotAnError:
 
         row = _rows(tree)['bad.json']
 
-        assert row.status == ConfigReadStatus.UNREADABLE
+        assert row.read_status == ConfigReadStatus.UNREADABLE
         assert '`scenarios`' in row.reason
 
     def test_json_that_is_no_configuration_is_not_served(self, tree):
@@ -269,72 +260,121 @@ class TestAFileBeingEditedIsARowNotAnError:
         assert 'result.json' not in _rows(tree)
 
 
-class TestWhichCopyWins:
+class TestEveryFileIsItsOwnRow:
+    """
+    A configuration is named by its path in the project (#674), so files of one name are told apart:
+    none hides another, and none makes another unreadable.
+    """
 
-    def test_the_operators_copy_wins_and_names_what_it_shadows(self, tree):
-        """The resolver's order: user_configs over user_algos over configs."""
+    def test_three_files_of_one_name_are_three_rows(self, tree):
         _write(tree / 'configs/scenario_sets/my_set.json', _set('shipped', [_scenario('a')]))
         _write(tree / 'user_algos/my_algo/my_set.json', _set('algo', [_scenario('a')]))
         _write(tree / 'user_configs/scenario_sets/my_set.json', _set('mine', [_scenario('a')]))
 
-        row = _rows(tree)['my_set.json']
+        rows = _rows_by_name(tree)
 
-        assert (row.origin, row.name) == (ConfigOrigin.USER_CONFIGS, 'mine')
-        assert row.shadowed == [ConfigOrigin.USER_ALGOS, ConfigOrigin.CONFIGS]
+        assert {name: (row.config_origin, row.name) for name, row in rows.items()} == {
+            'configs/scenario_sets/my_set.json': (ConfigOrigin.CONFIGS, 'shipped'),
+            'user_algos/my_algo/my_set.json': (ConfigOrigin.USER_ALGOS, 'algo'),
+            'user_configs/scenario_sets/my_set.json': (ConfigOrigin.USER_CONFIGS, 'mine')}
 
-    def test_the_operators_own_layout_is_not_served(self, tree):
-        _write(tree / 'user_algos/my_algo/deep/my_set.json', _set('algo', [_scenario('a')]))
-
-        assert _rows(tree)['my_set.json'].folder == ''
-
-
-class TestOneNameBelongsToOneKind:
-    """
-    A run records its configuration by file name alone, so a scenario set and a profile of one
-    name would make every such record ambiguous. Refused — in the directory and at run start.
-    """
-
-    def test_a_set_and_a_profile_of_one_name_are_one_conflict(self, tree):
+    def test_a_set_and_a_profile_of_one_name_are_both_readable(self, tree):
+        """Refused at run start until #674, because a run recorded the file name alone."""
         _write(tree / 'configs/scenario_sets/same_name.json', _set('a set', [_scenario('a')]))
         _write(tree / 'user_configs/autotrader_profiles/same_name.json', _profile())
 
-        row = _rows(tree)['same_name.json']
+        rows = _rows_by_name(tree)
 
-        assert row.status == ConfigReadStatus.UNREADABLE
-        assert 'also the name of a scenario set (configs)' in row.reason
+        assert {row.kind for row in rows.values()} == set(ConfigKind)
+        assert all(row.read_status == ConfigReadStatus.READABLE for row in rows.values())
 
-    def test_a_copy_of_the_same_kind_is_precedence_not_a_conflict(self, tree):
+    def test_files_outside_the_project_sharing_a_name_are_one_unreadable_row(
+            self, tree, tmp_path_factory, monkeypatch):
+        """Their name holds no folder, so a run of one could not be told from a run of the other."""
+        outside = tmp_path_factory.mktemp('outside')
+        _write(outside / 'one/my_set.json', _set('one', [_scenario('a')]))
+        _write(outside / 'two/my_set.json', _set('two', [_scenario('a')]))
+        _write(outside / 'two/alone.json', _set('alone', [_scenario('a')]))
+        monkeypatch.setattr(ConfigTreeRoots, 'get_user_algo_dirs', lambda self: [str(outside)])
+
+        rows = _rows_by_name(tree)
+
+        assert set(rows) == {'my_set.json', 'alone.json'}
+        shared = rows['my_set.json']
+        assert (shared.read_status, shared.kind) == (ConfigReadStatus.UNREADABLE, None)
+        assert "2 files go by the name 'my_set.json'" in shared.reason
+        assert str(outside) not in shared.model_dump_json()
+        assert rows['alone.json'].read_status == ConfigReadStatus.READABLE
+
+    def test_no_row_carries_an_absolute_path(self, tree):
+        _write(tree / 'user_algos/my_algo/my_set.json', _set('algo', [_scenario('a')]))
+        _write(tree / 'user_algos/my_algo/broken.json', '{"scenario_set_name": ')
+
+        listing = _directory(tree).list_configs(refresh=True)
+
+        assert listing.count == 2 and str(tree) not in listing.model_dump_json()
+
+        with patch.object(Path, 'read_text',
+                          side_effect=PermissionError(13, 'Permission denied', str(tree / 'x'))):
+            clear_config_directory_memo()
+            _write(tree / 'user_algos/my_algo/locked.json', _set('locked', [_scenario('a')]))
+            listing = _directory(tree).list_configs(refresh=True)
+
+        locked = {row.configuration_name: row for row in listing.rows}[
+            'user_algos/my_algo/locked.json']
+        assert locked.reason == 'Permission denied'
+        assert str(tree) not in listing.model_dump_json()
+
+
+class TestWhatACommandLineMayWrite:
+
+    def test_a_whole_name_or_a_file_name_only_one_file_has(self, tree):
         _write(tree / 'configs/scenario_sets/my_set.json', _set('shipped', [_scenario('a')]))
-        _write(tree / 'user_configs/scenario_sets/my_set.json', _set('mine', [_scenario('a')]))
+        directory = _directory(tree)
+        name = 'configs/scenario_sets/my_set.json'
 
-        assert _rows(tree)['my_set.json'].status == ConfigReadStatus.READABLE
+        assert directory.name_of(name) == name
+        assert directory.name_of('my_set.json') == name
+        assert directory.name_of('nope.json') is None
 
-    def test_the_run_start_is_refused_for_either_kind(self, tree, monkeypatch):
-        _write(tree / 'configs/scenario_sets/same_name.json', _set('a set', [_scenario('a')]))
-        _write(tree / 'user_algos/my_algo/same_name.json', _profile())
-        monkeypatch.setattr(config_name_validator, 'AppConfigManager', lambda: _Roots(tree))
+    def test_a_file_name_two_files_have_is_refused_naming_both(self, tree):
+        _write(tree / 'configs/scenario_sets/twice.json', _set('shipped', [_scenario('a')]))
+        _write(tree / 'user_configs/scenario_sets/twice.json', _set('mine', [_scenario('a')]))
 
-        with pytest.raises(ConfigNameConflictError,
-                           match='an AutoTrader profile \\(user_algos\\)'):
-            refuse_config_name_conflict('same_name.json', ConfigKind.SCENARIO_SET)
-        with pytest.raises(ConfigNameConflictError, match='a scenario set \\(configs\\)'):
-            refuse_config_name_conflict('same_name.json', ConfigKind.AUTOTRADER_PROFILE)
-        refuse_config_name_conflict('another_name.json', ConfigKind.SCENARIO_SET)   # no conflict
+        with pytest.raises(AmbiguousConfigNameError, match='configs/scenario_sets/twice.json, '
+                                                           'user_configs/scenario_sets/twice.json'):
+            _directory(tree).name_of('twice.json')
 
-    def test_both_loaders_ask_before_a_run_starts(self, monkeypatch, tmp_path):
-        """The refusal is wired into where each pipeline loads its configuration."""
-        def refuse(file_name, kind):
-            raise ConfigNameConflictError(f'{kind.value}:{file_name}')
+    def test_a_file_outside_the_project_does_not_win_its_name(
+            self, tree, tmp_path_factory, monkeypatch):
+        """Its file name is its whole name, and a run by that name is refused as ambiguous too."""
+        outside = tmp_path_factory.mktemp('outside')
+        _write(outside / 'my_set.json', _set('outside', [_scenario('a')]))
+        _write(outside / 'alone.json', _set('alone', [_scenario('a')]))
+        _write(tree / 'configs/scenario_sets/my_set.json', _set('shipped', [_scenario('a')]))
+        monkeypatch.setattr(ConfigTreeRoots, 'get_user_algo_dirs', lambda self: [str(outside)])
+        directory = _directory(tree)
 
-        monkeypatch.setattr(scenario_config_loader_module, 'refuse_config_name_conflict', refuse)
-        monkeypatch.setattr(autotrader_config_loader_module, 'refuse_config_name_conflict', refuse)
-        scenario_set = _write(tmp_path / 'probe_set.json', _set('probe', [_scenario('a')]))
-        profile = _write(tmp_path / 'probe_profile.json', _profile())
+        with pytest.raises(AmbiguousConfigNameError):
+            directory.name_of('my_set.json')
+        assert directory.name_of('alone.json') == 'alone.json'
 
-        with pytest.raises(ConfigNameConflictError, match='scenario_set:probe_set.json'):
-            ScenarioConfigLoader().load_config(str(scenario_set))
-        with pytest.raises(ConfigNameConflictError, match='autotrader_profile:probe_profile.json'):
-            load_autotrader_config(str(profile))
+    def test_a_name_that_names_no_single_file_is_a_failed_result(self, tree, monkeypatch):
+        """One bad argument does not hide what the loader makes of the others."""
+        _write(tree / 'configs/scenario_sets/twice.json', _set('shipped', [_scenario('a')]))
+        _write(tree / 'user_configs/scenario_sets/twice.json', _set('mine', [_scenario('a')]))
+        _write(tree / 'configs/scenario_sets/good.json', _set('good', [_scenario('a')]))
+        monkeypatch.setattr(config_directory_validation, 'ConfigDirectory',
+                            lambda: _directory(tree))
+        monkeypatch.setattr(config_directory_validation, 'ScenarioConfigLoader', lambda: MagicMock(
+            load_config=lambda path, freeze_base: SimpleNamespace(scenarios=['a'])))
+
+        results = config_directory_validation.validate_scenario_sets(
+            ['twice.json', 'nope.json', 'good.json'])
+
+        assert [(result.configuration_name, result.ok) for result in results] == [
+            ('twice.json', False), ('nope.json', False), ('configs/scenario_sets/good.json', True)]
+        assert 'user_configs/scenario_sets/twice.json' in results[0].reason
 
 
 class TestTheCacheReadsOnlyWhatChanged:
@@ -414,53 +454,87 @@ class TestTheCacheReadsOnlyWhatChanged:
 class TestTheRunsAreJoinedFromTheRunIndex:
 
     @staticmethod
-    def _run(tree: Path, run_id: str, run_type: str, snapshot: str, hour: int) -> None:
-        """Register one run the way a real one registers itself."""
+    def _run(tree: Path, run_id: str, run_type: str, name: str, hour: int) -> None:
+        """Register one run of the configuration of that name, the way a real one registers itself."""
         run_dir = tree / 'runs' / run_type / 'x' / run_id
         run_dir.mkdir(parents=True)
         RunIndex(tree / 'runs' / 'runs_index.parquet').register_run(RunHeader(
             run_id=run_id, start_time=datetime(2026, 9, 25, hour, tzinfo=timezone.utc),
-            run_type=run_type, run_name='x', config_snapshot=snapshot), run_dir)
+            run_type=run_type, run_name='x', config_snapshot=Path(name).name,
+            configuration_name=name), run_dir)
 
     def test_each_file_counts_the_runs_of_its_own_pipeline(self, tree):
         _write(tree / 'configs/scenario_sets/my_set.json', _set('my_set', [_scenario('a')]))
         _write(tree / 'configs/autotrader_profiles/mock/my_bot.json', _profile())
         _write(tree / 'configs/scenario_sets/never_ran.json', _set('never', [_scenario('a')]))
-        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION, 'my_set.json', 8)
-        self._run(tree, '20260925_090000_bbbbbbbb', RUN_TYPE_SIMULATION, 'my_set.json', 9)
-        self._run(tree, '20260925_100000_cccccccc', RUN_TYPE_AUTOTRADER, 'my_bot.json', 10)
+        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/my_set.json', 8)
+        self._run(tree, '20260925_090000_bbbbbbbb', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/my_set.json', 9)
+        self._run(tree, '20260925_100000_cccccccc', RUN_TYPE_AUTOTRADER,
+                  'configs/autotrader_profiles/mock/my_bot.json', 10)
         # A live run naming a scenario set's file is not a run OF that set.
-        self._run(tree, '20260925_110000_dddddddd', RUN_TYPE_AUTOTRADER, 'my_set.json', 11)
+        self._run(tree, '20260925_110000_dddddddd', RUN_TYPE_AUTOTRADER,
+                  'configs/scenario_sets/my_set.json', 11)
 
         rows = _rows(tree)
 
         assert (rows['my_set.json'].run_count, rows['my_set.json'].last_run_id) == (
             2, '20260925_090000_bbbbbbbb')
         assert rows['my_bot.json'].run_count == 1
-        assert (rows['never_ran.json'].run_count, rows['never_ran.json'].last_run_at) == (0, '')
+        assert (rows['never_ran.json'].run_count, rows['never_ran.json'].last_run_at) == (0, None)
 
     def test_the_detail_lists_its_scenarios_and_its_runs_newest_first(self, tree):
         _write(tree / 'configs/scenario_sets/my_set.json', _set('my_set', [
             _scenario('a'), _scenario('b', max_ticks=5000, end_date=None, enabled=False)]))
-        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION, 'my_set.json', 8)
-        self._run(tree, '20260925_090000_bbbbbbbb', RUN_TYPE_SIMULATION, 'my_set.json', 9)
+        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/my_set.json', 8)
+        self._run(tree, '20260925_090000_bbbbbbbb', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/my_set.json', 9)
 
-        detail = _directory(tree).detail('my_set.json')
+        detail = _directory(tree).detail('configs/scenario_sets/my_set.json')
 
         assert [s.name for s in detail.scenarios] == ['a', 'b']
         assert (detail.scenarios[1].max_ticks, detail.scenarios[1].enabled) == (5000, False)
         assert detail.scenarios[0].decision_logic == 'CORE/aggressive_trend'
         assert detail.runs == ['20260925_090000_bbbbbbbb', '20260925_080000_aaaaaaaa']
 
-    def test_an_unknown_file_has_no_detail(self, tree):
-        assert _directory(tree).detail('nope.json') is None
+    def test_files_of_one_name_count_their_own_runs(self, tree):
+        for folder in ('production', 'mock'):
+            _write(tree / f'configs/autotrader_profiles/{folder}/my_bot.json', _profile())
+        for minute, folder in enumerate(('production', 'mock', 'mock')):
+            self._run(tree, f'20260925_08000{minute}_aaaaaaaa', RUN_TYPE_AUTOTRADER,
+                      f'configs/autotrader_profiles/{folder}/my_bot.json', 8 + minute)
+
+        assert {name: row.run_count for name, row in _rows_by_name(tree).items()} == {
+            'configs/autotrader_profiles/production/my_bot.json': 1,
+            'configs/autotrader_profiles/mock/my_bot.json': 2}
+
+    def test_a_run_index_not_rebuilt_yet_counts_no_run_instead_of_guessing(self, tree):
+        """Before #674 a row held the file name alone, which several files may have."""
+        _write(tree / 'configs/scenario_sets/my_set.json', _set('my_set', [_scenario('a')]))
+        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/my_set.json', 8)
+        index = tree / 'runs' / 'runs_index.parquet'
+        pd.read_parquet(index).drop(columns='configuration_name').to_parquet(index)
+
+        assert _rows(tree)['my_set.json'].run_count == 0
+
+    def test_the_detail_takes_the_exact_name_only(self, tree):
+        """The API serves one configuration, never the one a file name happens to fit."""
+        _write(tree / 'configs/scenario_sets/my_set.json', _set('my_set', [_scenario('a')]))
+
+        assert _directory(tree).detail('my_set.json') is None
+        assert _directory(tree).detail('configs/scenario_sets/nope.json') is None
 
     def test_the_newest_run_says_what_it_did(self, tree):
         """The run list's own ledger join, for the newest run of each file."""
         _write(tree / 'configs/scenario_sets/my_set.json', _set('my_set', [_scenario('a')]))
         _write(tree / 'configs/scenario_sets/unbooked.json', _set('unbooked', [_scenario('a')]))
-        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION, 'my_set.json', 8)
-        self._run(tree, '20260925_090000_bbbbbbbb', RUN_TYPE_SIMULATION, 'unbooked.json', 9)
+        self._run(tree, '20260925_080000_aaaaaaaa', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/my_set.json', 8)
+        self._run(tree, '20260925_090000_bbbbbbbb', RUN_TYPE_SIMULATION,
+                  'configs/scenario_sets/unbooked.json', 9)
         RunResultsLedger(tree / 'runs' / 'ledger').append(
             RunSummary(run_id='20260925_080000_aaaaaaaa', currencies=[RunSummaryCurrency(
                 currency='USD', net_pnl=12.5, profit_factor=0.0, win_rate=0.0,

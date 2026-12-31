@@ -10,25 +10,36 @@ read only when it changed.
 the run-config store (a RECORD), so a half-finished file being edited became a permanent
 "version". Here the run-config store is not touched at all.
 
-**The run figures are joined at serve time** from the run index (`config_snapshot` is the source
-file name in both pipelines), never cached with the row: a run that starts must show up at once,
+**A variant is joined with its base at every refresh** (`config_variant_rows`), after the cache: what it
+runs is its base's to say, and the base may change while the variant's file does not (#674).
+
+**The run figures are joined at serve time** from the run index (a run and a row name the file by the
+same `configuration_name`), never cached with the row: a run that starts must show up at once,
 and the file did not change because it ran.
 """
 
 import time
+from collections import Counter
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
 from python.configuration.app_config_manager import AppConfigManager
+from python.configuration.config_name_resolver import configuration_name, find_configuration
 from python.framework.config_directory.config_directory_builder import (
     market_type_lookup,
     read_config_file,
     read_scenarios,
 )
-from python.framework.config_directory.config_directory_discovery import discover_config_files
+from python.framework.config_directory.config_directory_discovery import (
+    config_roots,
+    discover_config_files,
+)
 from python.framework.config_directory.config_directory_index import ConfigDirectoryIndex
+from python.framework.config_directory.config_variant_rows import ConfigVariantRows
 from python.framework.constants.run_layout_constants import RUN_TYPE_AUTOTRADER, RUN_TYPE_SIMULATION
 from python.framework.reporting.store.run_index import RunIndex
 from python.framework.reporting.store.run_list_figures import get_run_list_figures
@@ -44,7 +55,6 @@ from python.framework.types.config_directory_types import (
     DiscoveredConfigFile,
 )
 from python.framework.types.run_purpose_types import RunPurpose
-from python.framework.validators.config_name_validator import config_name_conflict
 
 # How long a refreshed directory is served before the next request walks the roots again. The
 # walk is the cost — a `stat` per entry across the bridged mount (§42), ~0.2 s on this tree — so
@@ -55,8 +65,25 @@ FRESHNESS_S = 30.0
 _RUN_TYPE_OF = {ConfigKind.SCENARIO_SET: RUN_TYPE_SIMULATION,
                 ConfigKind.AUTOTRADER_PROFILE: RUN_TYPE_AUTOTRADER}
 
-# The last refresh per cache file, stamped on the MONOTONIC clock (§9): (when, rows, paths).
-_MEMO: Dict[str, Tuple[float, List[DirectoryRow], Dict[str, Path]]] = {}
+
+@dataclass(frozen=True)
+class _ServedDirectory:
+    """
+    One refresh of the directory.
+
+    Args:
+        rows: The served rows, with their run figures
+        paths: Where each file lives, by configuration name
+        scenario_files: The file each one's scenarios stand in — its own, a variant's base's; no
+            entry for a variant whose base was not found
+    """
+    rows: List[DirectoryRow]
+    paths: Dict[str, Path]
+    scenario_files: Dict[str, Path]
+
+
+# The last refresh per cache file, stamped on the MONOTONIC clock: when, and what it found.
+_MEMO: Dict[str, Tuple[float, _ServedDirectory]] = {}
 
 
 def clear_config_directory_memo() -> None:
@@ -64,41 +91,44 @@ def clear_config_directory_memo() -> None:
     _MEMO.clear()
 
 
-def declared_run_purposes() -> Dict[str, RunPurpose]:
+def declared_run_purposes() -> Dict[str, Optional[RunPurpose]]:
     """
-    What every configuration declares its runs are for, by file name (#576).
+    What every configuration declares its runs are for, by configuration name (#576).
 
     The source a rebuild of the real run index hands to `RunIndex` for headers written before
     `run_purpose` existed — one function, so the run-index command, the store catalog and the
     pruner all ask the same.
 
     Returns:
-        File name → declared purpose
+        Configuration name → declared purpose, None for a file that cannot be read
     """
     return ConfigDirectory().declared_purposes()
 
 
-def _with_name_conflict(candidate: DiscoveredConfigFile, row: DirectoryRow) -> DirectoryRow:
+def _with_shared_name(row: DirectoryRow, files: int) -> DirectoryRow:
     """
-    A row whose name is also taken by a configuration of the other kind, marked as unusable.
+    A row whose name stands for several files, marked as unusable.
 
-    Judged at serve time, never cached: the conflict is a fact about OTHER files, and a cached row
-    is a function of its own file only.
+    Two files outside the data home and the project root can: their name holds no folder. So can one
+    below each of the two, where both are searched.
+    Judged at serve time, never cached: it is a fact about OTHER files, and a cached row is a
+    function of its own file only.
 
     Args:
-        candidate: The file, with the same-named files it wins over
-        row: Its reading
+        row: The reading of one of them
+        files: How many files have its name
 
     Returns:
-        The row, `unreadable` with the conflict as its reason when the name is ambiguous
+        The row, `unreadable` with the reason when it is not the only one
     """
-    if row.status != ConfigReadStatus.READABLE or not candidate.shadowed_files:
+    if files == 1:
         return row
-    reason = config_name_conflict(candidate.path.name, row.kind,
-                                  candidates=candidate.shadowed_files)
-    if reason is None:
-        return row
-    return row.model_copy(update={'status': ConfigReadStatus.UNREADABLE, 'reason': reason})
+    return DirectoryRow(
+        configuration_name=row.configuration_name, config_origin=row.config_origin,
+        modified_at=row.modified_at, read_status=ConfigReadStatus.UNREADABLE,
+        reason=f"{files} files go by the name '{row.configuration_name}', and a run of one could not "
+               f'be told from a run of another — rename one, or move one that lies outside the '
+               f'project below it.')
 
 
 class ConfigDirectory:
@@ -124,99 +154,120 @@ class ConfigDirectory:
         Returns:
             The directory
         """
-        rows, _ = self._rows(refresh)
+        rows = self._served(refresh).rows
         return DirectoryListResponse(rows=rows, count=len(rows))
 
-    def detail(self, file: str) -> Optional[DirectoryDetailResponse]:
+    def name_of(self, reference: str) -> Optional[str]:
+        """
+        The configuration a command line means — for a person typing, never for the API.
+
+        Args:
+            reference: A configuration name, or a file name or the last folders of a path where one
+                file fits
+
+        Returns:
+            Its configuration name, or None when there is no such file; several files that fit are
+            refused with AmbiguousConfigNameError
+        """
+        # Without a folder it is a file name, also where a file outside the project is listed under
+        # it: another file of that name makes it ambiguous, as it does for a run
+        if '/' in reference and self.path_of(reference) is not None:
+            return reference
+        path = find_configuration(reference, config_roots(self._app_config))
+        return configuration_name(path) if path is not None else None
+
+    def detail(self, name: str) -> Optional[DirectoryDetailResponse]:
         """
         One configuration file: its row, its scenarios read fresh, and the runs started from it.
 
         Args:
-            file: The file name, as the directory lists it
+            name: Its configuration name, as the directory lists it
 
         Returns:
             The detail, or None when the directory lists no such file
         """
-        rows, paths = self._rows(refresh=False)
-        row = next((candidate for candidate in rows if candidate.file == file), None)
+        served = self._served(refresh=False)
+        row = next((candidate for candidate in served.rows if candidate.configuration_name == name),
+                   None)
         if row is None:
             return None
         scenarios = []
-        if row.kind == ConfigKind.SCENARIO_SET:
-            scenarios = read_scenarios(paths[file], market_type_lookup())
+        if row.kind == ConfigKind.SCENARIO_SET and name in served.scenario_files:
+            scenarios = read_scenarios(served.scenario_files[name], market_type_lookup())
         runs = self._runs_of(self._run_index.read(), row)
         return DirectoryDetailResponse(row=row, scenarios=scenarios,
                                        runs=list(runs['run_id']) if not runs.empty else [])
 
-    def declared_purposes(self) -> Dict[str, RunPurpose]:
+    def declared_purposes(self) -> Dict[str, Optional[RunPurpose]]:
         """
-        What every readable configuration declares its runs are for (#576), by file name.
+        What every configuration declares its runs are for (#576), by its name.
 
-        The name is the key a run's header records as `config_snapshot`, resolved once by
-        precedence; a name taken by both kinds is unreadable and therefore absent here. Read from
-        the files alone — no run and no ledger row is joined in, because a run-index rebuild asks
-        this, and a repair path must not depend on the stores it repairs or on the ledger.
+        The name is what a run's header records as `configuration_name`. Read from the files
+        alone — no run and no ledger row is joined in, because a run-index rebuild asks this, and
+        a repair path must not depend on the stores it repairs or on the ledger.
 
         Returns:
-            File name → declared purpose
+            Configuration name → declared purpose, a variant's being its base's; None for a file that
+            cannot be read and for a variant whose base cannot, which is a file whose purpose is
+            unknown and not a file that is missing
         """
-        return {row.file: row.run_purpose for _, row in self._read_rows()
-                if row.status == ConfigReadStatus.READABLE and row.run_purpose is not None}
+        return {row.configuration_name: row.run_purpose for _, row, _ in self._read_rows()}
 
-    def path_of(self, file: str) -> Optional[Path]:
+    def path_of(self, name: str) -> Optional[Path]:
         """
         Where a listed configuration file lives — for a caller on this machine, never served.
 
         Args:
-            file: The file name, as the directory lists it
+            name: Its configuration name, as the directory lists it
 
         Returns:
             Its path, or None when the directory lists no such file
         """
-        _, paths = self._rows(refresh=False)
-        return paths.get(file)
+        return self._served(refresh=False).paths.get(name)
 
-    def _rows(self, refresh: bool) -> Tuple[List[DirectoryRow], Dict[str, Path]]:
+    def _served(self, refresh: bool) -> _ServedDirectory:
         """
-        The served rows and where each file lives, from the memo when it is fresh enough.
+        The directory as it is served, from the memo when it is fresh enough.
 
         Args:
             refresh: Ignore the memo
 
         Returns:
-            (rows with run figures, file name → path)
+            The directory
         """
         key = str(self._index.get_path())
         cached = _MEMO.get(key)
         if cached and not refresh and time.monotonic() - cached[0] < FRESHNESS_S:
-            return cached[1], cached[2]
-        rows, paths = self._refreshed_rows()
-        _MEMO[key] = (time.monotonic(), rows, paths)
-        return rows, paths
+            return cached[1]
+        served = self._refreshed()
+        _MEMO[key] = (time.monotonic(), served)
+        return served
 
-    def _refreshed_rows(self) -> Tuple[List[DirectoryRow], Dict[str, Path]]:
+    def _refreshed(self) -> _ServedDirectory:
         """
         Walk the roots, read what changed, write the cache when anything did, join the runs.
 
         Returns:
-            (rows with run figures, newest-changed first; file name → path)
+            The directory, its rows newest-changed first
         """
-        served = self._read_rows()
+        read = self._read_rows()
         runs = self._run_index.read()
         figures = get_run_list_figures(Path(self._app_config.get_run_ledger_path()))
-        rows = [self._with_runs(row.model_copy(update={'shadowed': candidate.shadowed}), runs,
-                                figures)
-                for candidate, row in served]
+        rows = [self._with_runs(row, runs, figures) for _, row, _ in read]
         rows.sort(key=lambda row: row.modified_at, reverse=True)
-        return rows, {candidate.path.name: candidate.path for candidate, _ in served}
+        return _ServedDirectory(
+            rows=rows,
+            paths={row.configuration_name: candidate.path for candidate, row, _ in read},
+            scenario_files={row.configuration_name: path for _, row, path in read if path is not None})
 
-    def _read_rows(self) -> List[Tuple[DiscoveredConfigFile, DirectoryRow]]:
+    def _read_rows(self) -> List[Tuple[DiscoveredConfigFile, DirectoryRow, Optional[Path]]]:
         """
         Walk the roots, read what changed and write the cache when anything did — the rows as
         the files declare them, before any run is joined in.
 
         Returns:
-            (file, row) for every configuration the directory serves, name conflicts marked
+            (file, row, the file its scenarios stand in) for every configuration the directory serves,
+            one row per name
         """
         candidates = discover_config_files(self._app_config)
         cached = self._cached_rows()
@@ -236,12 +287,20 @@ class ConfigDirectory:
         if changed:
             self._index.write(pd.DataFrame(
                 [{'path': candidate.path.as_posix(), 'source_mtime': candidate.mtime,
-                  'source_size': candidate.size, 'status': row.status.value,
+                  'source_size': candidate.size, 'status': row.read_status.value,
                   'row_json': row.model_dump_json()} for candidate, row in entries],
                 columns=ConfigDirectoryIndex.COLUMNS))
 
-        return [(candidate, _with_name_conflict(candidate, row)) for candidate, row in entries
-                if row.status != ConfigReadStatus.NOT_A_CONFIG]
+        # After the cache is written: what a variant takes from its base is never in it
+        variants = ConfigVariantRows(self._app_config, entries, market_type_of)
+        configurations = [(candidate, *variants.with_base(candidate, row)) for candidate, row in entries
+                          if row.read_status != ConfigReadStatus.NOT_A_CONFIG]
+        files = Counter(row.configuration_name for _, row, _ in configurations)
+        served = {}
+        for candidate, row, scenario_file in configurations:
+            name = row.configuration_name
+            served.setdefault(name, (candidate, _with_shared_name(row, files[name]), scenario_file))
+        return list(served.values())
 
     def _cached_rows(self) -> Dict[str, Tuple[float, int, DirectoryRow]]:
         """
@@ -269,9 +328,10 @@ class ConfigDirectory:
         Returns:
             The matching run-index rows
         """
-        if runs.empty or row.kind is None:
+        # A run index written before the column names no run's file until it is rebuilt
+        if runs.empty or row.kind is None or 'configuration_name' not in runs.columns:
             return runs.iloc[0:0]
-        matching = runs[(runs['config_snapshot'] == row.file)
+        matching = runs[(runs['configuration_name'] == row.configuration_name)
                         & (runs['run_type'] == _RUN_TYPE_OF[row.kind])]
         return matching.sort_values('start_time', ascending=False)
 
@@ -293,6 +353,6 @@ class ConfigDirectory:
             return row
         newest = matching.iloc[0]
         return row.model_copy(update={'run_count': len(matching),
-                                      'last_run_at': str(newest['start_time']),
+                                      'last_run_at': datetime.fromisoformat(newest['start_time']),
                                       'last_run_id': str(newest['run_id']),
                                       'last_run_figures': figures.get(str(newest['run_id']))})

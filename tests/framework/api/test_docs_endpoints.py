@@ -8,9 +8,9 @@ habit:
       needs none. Walked from the generated schema, so a route added tomorrow is covered the
       moment it exists, and the file it names must be on disk.
 
-  B · ROUTE ORDER — `/docs/{name}` matches `/docs/search`. Declared in the wrong order it
-      answers a search with "no document called search", which is a 404 nobody reads as a
-      routing fault. One request pins it.
+  B · ROUTE ORDER — `/docs/{name}` matches `/docs/search` and `/docs/terms`. Declared in the
+      wrong order it answers a search with "no document called search", which is a 404 nobody
+      reads as a routing fault. One request pins each.
 
   C · THE SERVED SET — the search must index nothing the document route would refuse, or a hit
       names a document that cannot be fetched.
@@ -29,7 +29,12 @@ from python.framework.docs_search.docs_search_index import (
     clear_docs_search_index,
     docs_search_index,
 )
-from python.framework.types.api.docs_types import DocListResponse, DocSearchResponse
+from python.framework.types.api.docs_types import (
+    DocListResponse,
+    DocSearchResponse,
+    GlossaryTermListResponse,
+)
+from tests.shared.documentation_checks import NOT_A_DOCUMENT
 
 # A query whose words are the project's own, so a mismatch means the index is wrong rather than
 # the query being unlucky.
@@ -79,6 +84,15 @@ class TestTheLiteralRouteWinsOverTheParameterisedOne:
         answer = client.get('/api/v1/docs/search', params={'q': 'x'})
         assert answer.status_code == 200, 'declare /docs/search BEFORE /docs/{name}'
         assert 'hits' in answer.json()
+
+    def test_terms_is_not_read_as_a_document_name(self, client):
+        answer = client.get('/api/v1/docs/terms')
+        assert answer.status_code == 200, 'declare /docs/terms BEFORE /docs/{name}'
+        assert 'terms' in answer.json()
+
+    def test_no_document_has_the_name_of_a_route(self):
+        """It would be listed and could never be fetched."""
+        assert not set(NOT_A_DOCUMENT) & set(docs_search_index(DOCS_ROOT).get_names())
 
     def test_a_document_is_still_reachable_by_name(self, client):
         answer = client.get('/api/v1/docs/docs')
@@ -145,6 +159,62 @@ class TestTheDeclaredKeysDescribeTheRows:
         assert hits
         triples = {(h['document'], h['heading'], h['line']) for h in hits}
         assert len(triples) == len(hits)
+
+
+class TestTheGlossaryTerms:
+
+    def _ids(self, client, **params) -> list:
+        """The ids of the terms one request answers with, in its order."""
+        answer = client.get('/api/v1/docs/terms', params=params)
+        assert answer.status_code == 200, answer.json()
+        return [row['term_id'] for row in answer.json()['terms']]
+
+    def test_the_list_holds_the_consumers_terms_by_their_key(self, client):
+        body = GlossaryTermListResponse(**client.get('/api/v1/docs/terms').json())
+        assert body.key == ['term_id']
+        ids = [row.term_id for row in body.terms]
+        assert len(ids) == len(set(ids))
+        assert 'pane' in ids and 'event-loop' not in ids
+
+    def test_one_term_is_its_row_of_the_list(self, client):
+        rows = {row['term_id']: row for row in client.get('/api/v1/docs/terms').json()['terms']}
+        one = client.get('/api/v1/docs/terms/pane').json()
+        assert one == rows['pane']
+        assert one['term_names'] == ['pane'] and one['document'] == 'indicator-series'
+        assert one['definition'].startswith("One stacked area of a run's chart")
+
+    def test_a_term_of_a_field_carries_the_fields_sentence_and_place(self, client):
+        """It has none of its own: the field catalog's entry holds both."""
+        term = client.get('/api/v1/docs/terms/error-count').json()
+        row = next(row for row in client.get('/api/v1/fields').json()['fields']
+                   if row['field_key'] == 'error_count')
+        assert term['definition'] == row['hint']
+        assert (term['document'], term['heading']) == (row['document'], row['heading'])
+
+    def test_every_word_of_the_query_has_to_fit(self, client):
+        assert 'pane' in self._ids(client, q='stacked CHART')
+        assert self._ids(client, q='stacked zzzqqxnotaword') == []
+        assert self._ids(client, q='-') == []
+
+    def test_a_term_named_by_the_query_comes_first(self, client):
+        ids = self._ids(client, q='scenario')
+        assert ids[0] == 'scenario' and len(ids) > 1
+
+    @pytest.mark.parametrize('q', ['dry run', 'dry_run', 'Dry-Run'])
+    def test_every_spelling_of_two_words_finds_the_term(self, client, q):
+        assert self._ids(client, q=q)[0] == 'dry-run'
+
+    @pytest.mark.parametrize(('q', 'error'), [
+        ('', 'empty_query'), ('  ', 'empty_query'), ('word ' * 60, 'query_too_long')])
+    def test_a_query_is_refused_like_the_searchs(self, client, q, error):
+        answer = client.get('/api/v1/docs/terms', params={'q': q})
+        assert (answer.status_code, answer.json()['error']) == (400, error)
+
+    @pytest.mark.parametrize('term_id', ['no-such-term', 'event-loop'])
+    def test_a_term_that_is_not_served_is_not_found(self, client, term_id):
+        """One written for this project's developers answers like an id nobody uses."""
+        answer = client.get(f'/api/v1/docs/terms/{term_id}')
+        assert (answer.status_code, answer.json()['error']) == (404, 'term_not_found')
 
 
 class TestTheRefusals:

@@ -1,0 +1,59 @@
+{
+  "description": "Step 7 of the strategy lifecycle for CORE/trend_channel_reference on Kraken ETHUSD: a template for the real-money step. It declares no dry_run, so it follows the broker's market configuration — a dry run as the repository ships it — and trades real money only where your own market configuration switches kraken_spot to live and your Kraken credentials are in place. Didactic teaching example, NOT a profitable strategy: copy it and change it for a strategy of your own before money is at stake.",
+  "profile_name": "trend_channel_reference_ethusd_production",
+  "bot_id": "tcrprod01",
+  "symbol": "ETHUSD",
+  "broker_type": "kraken_spot",
+  "adapter_type": "live",
+  "deployment": {
+    "_comment": "Do this profile's sessions form ONE deployment whose ledger rows join into one history? MANDATORY — there is no safe default. Declare true only on a profile you are actually deploying; the CLI can narrow it (--one-off) but never widen it. Set it to true on the day this profile becomes a real deployment.",
+    "continuous": false,
+    "tested_by": "trend_channel_reference_ethusd_confirmation.json"
+  },
+  "strategy_config": {
+    "decision_logic_type": "CORE/trend_channel_reference",
+    "worker_instances": {
+      "h1_trend": "CORE/ma_trend",
+      "m15_channel": "CORE/bollinger"
+    },
+    "workers": {
+      "h1_trend": {
+        "periods": {
+          "H1": 50
+        },
+        "ma_type": "ema",
+        "neutral_band": 0.05,
+        "compute_basis": "bar_close"
+      },
+      "m15_channel": {
+        "periods": {
+          "M15": 20
+        },
+        "deviation": 2.0
+      }
+    },
+    "decision_logic_config": {
+      "entry_mode": "limit_pullback",
+      "entry_band_pos": 0.15,
+      "sl_mult": 1.5,
+      "tp_mult": 3.0,
+      "trail_mult": 1.0,
+      "partial_rr": 1.0,
+      "partial_fraction": 0.5,
+      "max_positions": 1,
+      "lot_size": 0.004,
+      "min_entry_capital": 20,
+      "close_at_session_end": true
+    }
+  },
+  "tick_source": {
+    "type": "kraken"
+  },
+  "safety": {
+    "_comment": "Tight on purpose: this template teaches the chain and is not built to earn, so the session stops after a handful of losing trades. Widen the limits only for a strategy you mean to keep running.",
+    "enabled": true,
+    "min_balance": 5.0,
+    "min_equity": 5.0,
+    "max_drawdown_pct": 5.0
+  }
+}

@@ -2,7 +2,7 @@
 FiniexTestingIDE - AutoTrader Display Exporter
 Builds AutoTraderDisplayStats snapshots from live pipeline state (#400).
 
-Extracted from AutotraderTickLoop so the loop stays orchestration-only.
+Extracted from AutotraderEventLoop so the loop stays orchestration-only.
 Holds the stable collaborators; the volatile per-frame state (safety,
 rejections, spot-equity baseline) is passed per call.
 """
@@ -129,17 +129,16 @@ class AutotraderDisplayExporter:
             core=LiveCoreSnapshot(
                 symbol=self._config.symbol,
                 ticks_processed=0,
+                account_currency=self._executor.account_currency,
+                # No price yet, so neither value is known: the frame leaves both None
                 balance=portfolio.balance,
-                initial_balance=portfolio.initial_balance,
             ),
             session_start=self._session_start,
             dry_run=self._dry_run,
             deployment_id=self._deployment_id,
             broker_type=self._config.broker_type,
             config_hash=self._executor.broker.config_hash,
-            equity=portfolio.balance,
             spot_balances=portfolio.get_balances() if self._trading_model == TradingModel.SPOT else None,
-            account_currency=self._executor.account_currency,
             base_currency=self._base_currency,
             quote_currency=self._quote_currency,
             trading_model=self._trading_model.value,
@@ -158,7 +157,7 @@ class AutotraderDisplayExporter:
         safety: SafetyState,
         recent_rejections: List[RejectionEntry],
         total_rejections: int,
-        initial_spot_equity: float,
+        initial_equity: Optional[float],
     ) -> AutoTraderDisplayStats:
         """
         Build display stats snapshot from current pipeline state.
@@ -170,10 +169,10 @@ class AutotraderDisplayExporter:
             decision: Current tick's decision
             ticks_processed: Tick counter
             tick: Current tick (for last_price)
-            safety: Circuit-breaker state from the tick loop
+            safety: Circuit-breaker state from the event loop
             recent_rejections: Rolling rejection buffer (newest last)
             total_rejections: Running rejection count
-            initial_spot_equity: Spot equity baseline captured on first tick
+            initial_equity: The account's value at the session's first price, None before it
 
         Returns:
             AutoTraderDisplayStats snapshot for display queue
@@ -183,18 +182,10 @@ class AutotraderDisplayExporter:
         # Ensure P&L is current before snapshotting (display only, not every tick)
         portfolio.ensure_positions_updated()
 
-        # Mid price (needed early for spot equity)
         last_price = tick.mid
 
-        # Equity + spot balances — spot mode reads balances directly (O(1), no cache trigger)
-        if self._trading_model == TradingModel.SPOT:
-            equity = portfolio.get_spot_equity(last_price)
-            spot_balances = portfolio.get_balances()
-        else:
-            # Margin mode: balance + unrealized P&L (positions already updated above)
-            unrealized = sum(pos.unrealized_pnl for pos in portfolio.open_positions.values())
-            equity = portfolio.balance + unrealized
-            spot_balances = None
+        spot_balances = (portfolio.get_balances() if self._trading_model == TradingModel.SPOT
+                         else None)
 
         # Open positions → PositionSnapshot
         open_positions = []
@@ -282,19 +273,14 @@ class AutotraderDisplayExporter:
                          self._session_start).total_seconds() / 60.0)
         ticks_per_min = ticks_processed / uptime_min
 
-        # Spot mode: P&L baseline = full equity at session start (USD + crypto × first_price)
-        # Margin mode: P&L baseline = account balance at session start
-        if self._trading_model == TradingModel.SPOT and initial_spot_equity > 0:
-            initial_balance_for_display = initial_spot_equity
-        else:
-            initial_balance_for_display = portfolio.initial_balance
-
         return AutoTraderDisplayStats(
             core=LiveCoreSnapshot(
                 symbol=self._config.symbol,
                 ticks_processed=ticks_processed,
+                account_currency=self._executor.account_currency,
                 balance=portfolio.balance,
-                initial_balance=initial_balance_for_display,
+                equity=portfolio.read_account_value(),
+                initial_equity=initial_equity,
                 total_trades=portfolio.get_total_trades(),
                 winning_trades=portfolio.get_winning_trades(),
                 losing_trades=portfolio.get_losing_trades(),
@@ -305,7 +291,6 @@ class AutotraderDisplayExporter:
             deployment_id=self._deployment_id,
             broker_type=self._config.broker_type,
             config_hash=self._executor.broker.config_hash,
-            equity=equity,
             spot_balances=spot_balances,
             open_positions=open_positions,
             active_orders=active_orders,
@@ -335,7 +320,6 @@ class AutotraderDisplayExporter:
             decision_time_ms=self._decision_logic.performance_logger.get_stats().decision_avg_time_ms if self._decision_logic.performance_logger else 0.0,
             decision_max_time_ms=self._decision_logic.performance_logger.get_stats().decision_max_time_ms if self._decision_logic.performance_logger else 0.0,
             decision_rolling_avg_ms=self._decision_logic.performance_logger.get_rolling_avg_ms() if self._decision_logic.performance_logger else 0.0,
-            account_currency=self._executor.account_currency,
             base_currency=self._base_currency,
             quote_currency=self._quote_currency,
             trading_model=self._trading_model.value,

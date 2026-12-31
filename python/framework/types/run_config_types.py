@@ -33,16 +33,21 @@ class RunConfigKind(StrEnum):
     RAN with. A source file is the input to a cascade; the rendered profile and the rendered scenario
     set are its result, with the `app_config` layer merged in and every schema default filled, and
     the broker configuration is what the venue's cache, the seed's fees and the detected fee tier
-    added up to when the run started. None has a file of its own to point at, so each is frozen
-    from content. They are records of
+    added up to when the run started, and the composite definition is the validated rules its keys
+    are made under (#615), both layers merged, and the rendered configuration's layers name the
+    configuration layer that set each value of a rendered document (#674). None has a file of its own
+    to point at, so each is frozen from content. They are records of
     what ran, never schemas: a later version of an algo may rename or drop a parameter, and an old
-    rendered document stays exactly as true as it was — it is never fed back into a factory.
+    rendered document stays exactly as true as it was. It is fed back into a factory in one place
+    only: a backtest of the session's own window (#512), where it is the strategy the session ran.
     """
     SCENARIO_SET = 'scenario_set'
     AUTOTRADER_PROFILE = 'autotrader_profile'
     AUTOTRADER_RENDERED = 'autotrader_rendered'
     SCENARIO_SET_RENDERED = 'scenario_set_rendered'
     BROKER_CONFIG = 'broker_config'
+    COMPOSITE_DEFINITION = 'composite_definition'
+    RENDERED_CONFIG_LAYERS = 'rendered_config_layers'
 
     def has_source_file(self) -> bool:
         """
@@ -66,7 +71,7 @@ class RunConfigEntry:
         kind: Which pipeline it starts
         frozen_file: The store's own copy, named after the id. The store owns these bytes: a
             source may live in `user_algos/`, which is a separate repository
-        source_name: The file name a caller asks for — the key the resolver looks up
+        source_name: The file's name without its folder
         source_path: Where that file was last seen. A hint, not the identity: the frozen copy is
             what a run is reproducible from
         source_mtime: Its modification time when it was registered, which is how a later call
@@ -79,6 +84,8 @@ class RunConfigEntry:
         scope_hash: Fingerprint of WHICH DATA runs — symbols, windows, tick caps, enabled flags.
             None for a profile, which has no scenario list to scope
         run_count: How many runs have named this id
+        configuration_name: Which file it was (#674): its path below the data home or the project
+            root. None for a document frozen from content, and on a row written before the field
     """
     config_id: str
     kind: RunConfigKind
@@ -92,15 +99,17 @@ class RunConfigEntry:
     param_hash: str = ''
     scope_hash: Optional[str] = None
     run_count: int = 0
+    configuration_name: Optional[str] = None
 
 
 @dataclass
 class RunConfigHistory:
     """
-    Every registered version of ONE source file, oldest first.
+    Every registered version of one configuration file, oldest first.
 
     Args:
-        source_name: The file these versions belong to
+        source_name: Which file — its configuration name, or its path where it lies outside the
+            project
         versions: Its entries, ordered by `first_seen`
     """
     source_name: str

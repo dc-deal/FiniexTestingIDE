@@ -51,6 +51,39 @@ class OrderEventType(Enum):
     UNACCOUNTED = 'unaccounted'            # We stopped asking; the venue may hold the order
     ADOPTED = 'adopted'                    # An order a previous session sent, taken over at boot
 
+    def label(self) -> str:
+        """
+        The words a screen shows for the value.
+
+        Returns:
+            The label
+        """
+        return ORDER_EVENT_TYPE_LABELS[self]
+
+
+ORDER_EVENT_TYPE_LABELS: Dict[OrderEventType, str] = {
+    OrderEventType.SUBMITTED: 'Submitted',
+    OrderEventType.ACCEPTED: 'Accepted',
+    OrderEventType.REJECTED: 'Rejected',
+    OrderEventType.DENIED: 'Denied',
+    OrderEventType.UNRESOLVED: 'Unresolved',
+    OrderEventType.RESOLVED: 'Resolved',
+    OrderEventType.TRIGGERED: 'Triggered',
+    OrderEventType.MODIFY_REQUESTED: 'Modification requested',
+    OrderEventType.MODIFIED: 'Modified',
+    OrderEventType.MODIFY_REJECTED: 'Modification rejected',
+    OrderEventType.CANCEL_REQUESTED: 'Cancel requested',
+    OrderEventType.CANCEL_DEFERRED: 'Cancel deferred',
+    OrderEventType.CANCELLED: 'Cancelled',
+    OrderEventType.CANCEL_REJECTED: 'Cancel rejected',
+    OrderEventType.PARTIALLY_FILLED: 'Partially filled',
+    OrderEventType.FILLED: 'Filled',
+    OrderEventType.EXPIRED: 'Expired',
+    OrderEventType.UNDELIVERED: 'Undelivered',
+    OrderEventType.UNACCOUNTED: 'Unaccounted for',
+    OrderEventType.ADOPTED: 'Adopted',
+}
+
 
 class OrderEventPlane(Enum):
     """Whose account of an order a record is."""
@@ -193,6 +226,9 @@ class OrderEvent:
             has been set — an adoption at boot
         ts_init: When this process saw it, on the wall clock — live only; None in a backtest,
             which has to stay reproducible
+        ts_event: When the venue says it happened, on the venue's own clock, where its answer
+            gives a stamp — today a live fill in full, at the time the venue closed the order
+            (#461); None in a backtest, a mock session and a dry run, and on every other event
         initiator: Who ended the order, on an ending nobody refused
         end_reason: Why it ended
         rejection_reason: Why it was refused
@@ -228,6 +264,7 @@ class OrderEvent:
     in_flight_ms: Optional[float] = None
     event_time: Optional[datetime] = None
     ts_init: Optional[datetime] = None
+    ts_event: Optional[datetime] = None
     initiator: Optional[OrderInitiator] = None
     end_reason: Optional[OrderEndReason] = None
     rejection_reason: Optional[RejectionReason] = None

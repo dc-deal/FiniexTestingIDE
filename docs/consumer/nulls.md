@@ -1,25 +1,23 @@
 # Why a field is null, and what to render instead
 
-A null in this API has three different causes, and they look identical in the response. Render
-them the same way and you will show "0" where the honest answer is "we never measured this", or
-show a gap where the figure genuinely does not exist. The three:
+A null in this API has different causes, and they look identical in the response. Render them
+the same way and you will show "0" where the honest answer is "we never measured this", or show
+a gap where the figure genuinely does not exist. The causes:
 
 | Cause | What it means | Can it change? |
 |---|---|---|
 | **Not applicable** | the figure has no meaning in this shape | no — it is correct here |
 | **Not measured** | something that counts it was switched off | yes — a setting |
 | **Not recorded** | the run predates the field | no — it is history |
+| **Not produced** | the run failed before it measured anything | no — it is what happened |
 
-The rule underneath all three: **a value that does not exist is null, never `0` and never the
+The rule underneath all of them: **a value that does not exist is null, never `0` and never the
 empty string.** A zero read as a value and an empty string read as a name are the two mistakes
 that cannot be undone further down, because by then they look like data.
 
 **A few fields do not hold to it yet, and they are worth knowing before you write a renderer.**
-The configuration directory (`/api/v1/directory` and its detail route) answers with the empty
-string where a value is absent — a scenario set has no bot id, a window that is open has no end, a
-file that never ran has no last run. Seven fields on a directory row behave this way. Other
-sections have such fields too, and each document names its own — such as a fill's `timestamp` on
-[trade history](/api/v1/docs/trade-history), `window_end` and the provenance fields on
+They answer with the empty string where a value is absent, and each document names its own — such as a
+fill's `timestamp` on [trade history](/api/v1/docs/trade-history), `window_end` and the provenance fields on
 [signal](/api/v1/docs/signal), `first_tick_time` · `last_tick_time` and the two error fields on
 [scenario details](/api/v1/docs/scenario-details), `drawdown_carried_from` on
 [portfolio](/api/v1/docs/portfolio), and `stale_to` on [feed stability](/api/v1/docs/feed-stability),
@@ -57,11 +55,11 @@ the field to branch on. The same is true of the per-scenario signal counters —
 `sell_signals`, `flat_signals`, `trades_requested` — which are null for the same reason.
 
 Two worker figures are null for a narrower reason worth knowing, because both have a plausible
-wrong reading: `compute_ratio_pct` is null when no tick was processed at all, and `ticks_idle`
+wrong reading: `compute_ratio_pct` is null when the algorithm never computed, and `ticks_idle`
 is null when the worker never computed. The second one previously read `0`, which says "it
 computed on every tick" — the exact opposite of what happened.
 
-This cause is the only one of the three a caller can do something about: it is a setting on the
+This cause is the only one a caller can do something about: it is a setting on the
 run, so a future run can carry the figure.
 
 ## Not recorded: the run is older than the field
@@ -75,12 +73,13 @@ before the field existed **may** have a parent whose kind is simply unknown. If 
 distinction, `parent_id` tells you which you have: an id with no kind is the second case.
 
 `run_purpose` is the one exception to "always will": for a run recorded before it, the value is
-filled in when the run index is rebuilt, from the current declaration of its configuration, looked
-up by the configuration's file name — and null before that rebuild and where the configuration can
-no longer be read. `report_contract` has no such source and is null on every
-run older than it. So are the four `origin_` fields of the run list on a run older than the
-header's `origin` block, and an order event's `fee_source` on an event recorded before it — or on
-a fill nothing could be booked for, whose venue reported no fee.
+filled in when the run index is rebuilt, from the current declaration of its configuration. That
+file is looked up by its path in the project; where none is there any more, by its file name, as
+long as every file of that name declares the same. It is null before that rebuild, where the files
+of that name differ, and where one of them cannot be read. `report_contract` has no such source
+and is null on every run older than it. So are the four `origin_` fields of the run list on a run
+older than the header's `origin` block, and an order event's `fee_source` on an event recorded
+before it — or on a fill nothing could be booked for, whose venue reported no fee.
 
 **A few fields answer an older record with a value rather than null.** For example:
 `fill_fees_by_source` on [portfolio](/api/v1/docs/portfolio) reads `{}` on a run recorded before
@@ -92,6 +91,14 @@ such a value as a measurement, find out when the run was recorded: from contract
 `report_contract` on the [run list](/api/v1/docs/runs) names its contract; on an older run it is
 null, and the test is its `start_time` against the dates in
 [the contract log](/api/v1/docs/contract-log). Each section's document names its own cases.
+
+## Not produced: the run failed before it measured anything
+
+A run that fails before it measures anything — a session refused at its start, a backtest whose
+data could not be read — is still recorded, so that a failure is never silently absent. Its
+figures are null, never `0`: a P&L of zero would read like a session that traded and broke even.
+On [deployments](/api/v1/docs/deployments) such a session says so in `booking_state: failed`; a
+sweep's ranking leaves the run out.
 
 ## Null versus the empty list
 
@@ -122,4 +129,5 @@ Some fields are deliberately three-valued and must not be collapsed:
 Show absence as absence. A dash, an em-dash, a greyed cell — anything that is visibly not a
 number. Where the cause matters to your reader, the field beside it usually says which cause it
 was: `worker_decision_tracked` for a counter, `reporting` plus `artifacts` for a run,
+`booking_state` for a deployment's session,
 `parent_id` for a parent kind, `unit_count` for a figure that folded several accounts.

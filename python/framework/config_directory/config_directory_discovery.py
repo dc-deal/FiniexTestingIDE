@@ -5,15 +5,14 @@ The walk that finds every file that could be a run configuration — and nothing
 `stat`, and the root it was found under. No file is opened here, nothing is created and nothing is
 logged; the reading happens in the builder, and only for files whose `stat` changed.
 
-The roots and their precedence are the scenario-set resolver's (`scenario_set_resolver.py`):
-`user_configs/` over the user algo directories over `configs/`. A file name is the identity a run
-records (`config_snapshot`), so a same-named file lower in that order is SHADOWED — listed on the
-winner, never served as a second row.
+Every file is a candidate of its own, whatever others are called: what tells them apart is their
+configuration name, which holds the folder (`config_name_resolver`, #674).
 """
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from python.configuration.app_config_manager import AppConfigManager
 from python.framework.types.config_directory_types import ConfigOrigin, DiscoveredConfigFile
@@ -22,46 +21,40 @@ from python.framework.types.config_directory_types import ConfigOrigin, Discover
 # run-patch home a strategy repository keeps inside itself (#551) among them.
 _SKIPPED_DIR_NAMES = frozenset({'__pycache__', 'node_modules'})
 
+# Folders read, and files stamped, at once. Every one is a request to the file system that mostly
+# waits: across the container's bridged drive 840 folders took 5.6 s one after another and 0.5 s
+# eight at a time, and 32 at a time gained nothing more (2026-12-28).
+_REQUESTS_AT_ONCE = 8
+
 
 def discover_config_files(app_config: AppConfigManager) -> List[DiscoveredConfigFile]:
     """
-    Every candidate configuration file, one per file name, the precedence winner.
+    Every JSON file under every configuration root.
 
     Args:
         app_config: Supplies the roots
 
     Returns:
-        The winners, each carrying the origins it shadows and those files; sorted by file name
+        One candidate per file, in root order — a file two configured roots both reach is one
     """
-    found: Dict[str, List[DiscoveredConfigFile]] = {}
-    for candidate in discover_all_config_files(app_config):
-        found.setdefault(candidate.path.name, []).append(candidate)
-
-    winners = []
-    rank = {origin: position for position, origin in enumerate(ConfigOrigin)}
-    for name in sorted(found):
-        ranked = sorted(found[name], key=lambda candidate: rank[candidate.origin])
-        winner = ranked[0]
-        winner.shadowed = [candidate.origin for candidate in ranked[1:]]
-        winner.shadowed_files = ranked[1:]
-        winners.append(winner)
-    return winners
+    candidates: Dict[Path, DiscoveredConfigFile] = {}
+    for root, origin in _roots(app_config):
+        for candidate in _walk(root, origin):
+            candidates.setdefault(candidate.path.absolute(), candidate)
+    return list(candidates.values())
 
 
-def discover_all_config_files(app_config: AppConfigManager) -> List[DiscoveredConfigFile]:
+def config_roots(app_config: AppConfigManager) -> List[Path]:
     """
-    Every candidate configuration file under every root — same-named ones included.
+    The folders the walk covers.
 
     Args:
-        app_config: Supplies the roots
+        app_config: Supplies the configured paths
 
     Returns:
-        One candidate per JSON file, in root order
+        The roots, the operator's own first
     """
-    candidates: List[DiscoveredConfigFile] = []
-    for root, origin, keeps_folder in _roots(app_config):
-        candidates.extend(_walk(root, origin, keeps_folder))
-    return candidates
+    return [root for root, _ in _roots(app_config)]
 
 
 def is_user_owned(path: Path) -> bool:
@@ -80,7 +73,7 @@ def is_user_owned(path: Path) -> bool:
     """
     resolved = Path(path).resolve()
     return any(resolved.is_relative_to(root.resolve())
-               for root, origin, _ in _roots(AppConfigManager())
+               for root, origin in _roots(AppConfigManager())
                if origin is not ConfigOrigin.CONFIGS)
 
 
@@ -100,21 +93,22 @@ def profile_homes(app_config: AppConfigManager) -> List[Path]:
             *(Path(directory) for directory in app_config.get_user_algo_dirs())]
 
 
-def location_label(origin: ConfigOrigin, folder: str) -> str:
+def scenario_set_roots(app_config: AppConfigManager) -> List[Path]:
     """
-    Where a configuration file lives, as the directory names it — never an operator's own path.
+    The folders a scenario set named by a run, or by a variant as its base, is searched in.
 
     Args:
-        origin: The root it lives under
-        folder: Its sub-folder inside `configs/`, '' otherwise
+        app_config: Supplies the configured paths
 
     Returns:
-        `configs/backtesting`, `user_algos`, …
+        The roots, the operator's own first
     """
-    return f'{origin.value}/{folder}' if folder else origin.value
+    return [Path(app_config.get_user_scenario_sets_path()),
+            *(Path(directory) for directory in app_config.get_user_algo_dirs()),
+            Path(app_config.get_scenario_sets_path())]
 
 
-def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin, bool]]:
+def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin]]:
     """
     The directories the walk covers, each with its origin.
 
@@ -122,17 +116,17 @@ def _roots(app_config: AppConfigManager) -> List[Tuple[Path, ConfigOrigin, bool]
         app_config: Supplies the configured paths
 
     Returns:
-        (root, origin, whether its sub-folder is served) per root
+        (root, origin) per root
     """
     roots = [
-        (Path(app_config.get_user_scenario_sets_path()), ConfigOrigin.USER_CONFIGS, False),
-        (Path(app_config.get_user_autotrader_profiles_path()), ConfigOrigin.USER_CONFIGS, False),
+        (Path(app_config.get_user_scenario_sets_path()), ConfigOrigin.USER_CONFIGS),
+        (Path(app_config.get_user_autotrader_profiles_path()), ConfigOrigin.USER_CONFIGS),
     ]
-    roots += [(Path(directory), ConfigOrigin.USER_ALGOS, False)
+    roots += [(Path(directory), ConfigOrigin.USER_ALGOS)
               for directory in app_config.get_user_algo_dirs()]
     roots += [
-        (Path(app_config.get_scenario_sets_path()), ConfigOrigin.CONFIGS, True),
-        (Path(app_config.get_autotrader_profiles_path()), ConfigOrigin.CONFIGS, True),
+        (Path(app_config.get_scenario_sets_path()), ConfigOrigin.CONFIGS),
+        (Path(app_config.get_autotrader_profiles_path()), ConfigOrigin.CONFIGS),
     ]
     return roots
 
@@ -150,39 +144,87 @@ def json_files_under(root: Path) -> List[Path]:
     """
     if not root.is_dir():
         return []
+    # Level by level, because a folder's own folders are known only once it has been read
+    scanned: Dict[Path, Tuple[List[Path], List[Path]]] = {}
+    level = [root]
+    with ThreadPoolExecutor(max_workers=_REQUESTS_AT_ONCE) as pool:
+        while level:
+            scanned.update(zip(level, pool.map(_scan_folder, level)))
+            level = [sub_folder for folder in level for sub_folder in scanned[folder][0]]
+
+    # Put back into the order of a walk that goes down each folder in turn, sorted, so a same-named
+    # file inside one root resolves the same way on every walk
     files: List[Path] = []
-    # Pruned BEFORE descending, not filtered after: measured 2026-09-27, 241 of the 275 entries
-    # under `user_algos/` sit in its `.git`, and every one is a request across the bridged mount
-    # (§42) — a filter after `rglob` paid ~640 ms to walk what it then threw away. Sorted, so a
-    # same-named file inside one root resolves the same way on every walk.
-    for directory, dir_names, file_names in os.walk(root):
-        dir_names[:] = sorted(name for name in dir_names
-                              if not name.startswith('.') and name not in _SKIPPED_DIR_NAMES)
-        files += [Path(directory) / file_name for file_name in sorted(file_names)
-                  if not file_name.startswith('.') and file_name.endswith('.json')]
+    pending = [root]
+    while pending:
+        sub_folders, json_files = scanned[pending.pop()]
+        files += json_files
+        pending += reversed(sub_folders)
     return files
 
 
-def _walk(root: Path, origin: ConfigOrigin, keeps_folder: bool) -> List[DiscoveredConfigFile]:
+def _scan_folder(folder: Path) -> Tuple[List[Path], List[Path]]:
+    """
+    One folder's sub-folders to walk and its JSON files, each sorted by name.
+
+    Args:
+        folder: The folder to read; one that cannot be read counts as empty
+
+    Returns:
+        The sub-folders — hidden, bytecode and linked ones left out — and the JSON files
+    """
+    sub_folders: List[Path] = []
+    json_files: List[Path] = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                # Left out BEFORE descending: a repository's `.git` holds most of its entries
+                if entry.name.startswith('.'):
+                    continue
+                if entry.is_dir():
+                    if entry.name not in _SKIPPED_DIR_NAMES and not entry.is_symlink():
+                        sub_folders.append(folder / entry.name)
+                elif entry.name.endswith('.json'):
+                    json_files.append(folder / entry.name)
+    except OSError:
+        return [], []
+    return sorted(sub_folders), sorted(json_files)
+
+
+def _stat_of(path: Path) -> Optional[os.stat_result]:
+    """
+    A file's stat.
+
+    Args:
+        path: The file
+
+    Returns:
+        Its stat, or None when it is gone or cannot be read
+    """
+    try:
+        return path.stat()
+    except OSError:
+        return None
+
+
+def _walk(root: Path, origin: ConfigOrigin) -> List[DiscoveredConfigFile]:
     """
     The JSON files under one root as candidates, each with its stat.
 
     Args:
         root: The directory to walk; a missing one yields nothing and is never created
         origin: Its origin
-        keeps_folder: Whether the sub-folder of each file is recorded
 
     Returns:
         One candidate per JSON file
     """
     candidates = []
-    for path in json_files_under(root):
-        try:
-            stat = path.stat()
-        except OSError:
+    paths = json_files_under(root)
+    with ThreadPoolExecutor(max_workers=_REQUESTS_AT_ONCE) as pool:
+        stats = list(pool.map(_stat_of, paths))
+    for path, stat in zip(paths, stats):
+        if stat is None:
             continue
-        relative = path.relative_to(root)
-        folder = relative.parent.as_posix() if keeps_folder and relative.parent.parts else ''
         candidates.append(DiscoveredConfigFile(
-            path=path, origin=origin, folder=folder, mtime=stat.st_mtime, size=stat.st_size))
+            path=path, origin=origin, mtime=stat.st_mtime, size=stat.st_size))
     return candidates

@@ -56,7 +56,7 @@ a description of a row rather than as a contract — see [row keys](/api/v1/docs
 | `stale_from` / `stale_to` | when the source was seen to go stale, and when it recovered |
 | `duration_seconds` | the measured length of the outage |
 | `unit` / `symbol` | the run unit that observed it, and that unit's symbol |
-| `origin` | `live-real` or `stress-injected` |
+| `disturbance_origin` | `live-real` or `stress-injected` |
 | `label` | the fault event's label — empty for a real outage |
 
 **An empty `stale_to` means the source never recovered.** The run ended inside the outage. Render
@@ -68,8 +68,8 @@ clock in a live session, on the run's own clock in a replay, and
 at once, so the subtraction can come out different there. The measured figure is the authoritative
 one.
 
-`origins` on the row lists the distinct origins across its episodes, so a source that saw both a
-real outage and an injected one says so in one field.
+`disturbance_origins` on the row lists the distinct ones across its episodes, so a source that saw both
+a real outage and an injected one says so in one field.
 
 ## One outage, many episodes
 
@@ -83,7 +83,8 @@ one unit and a run of twenty. `unit` is what separates the rows; group by it bef
 ## The counters beside the episodes
 
 `fresh_ticks`, `stale_ticks` and `blind_ticks` describe the **whole run** for that source, summed
-across its units, while the episodes describe only the disturbed stretches. Read together they
+across its units, while the episodes describe only the disturbed stretches. `fresh_tick_pct` is the
+fresh share of the three together — null where no tick was counted. Read together they
 answer the two questions a stability view has to answer at once: how much of the run was decided on
 degraded data, and when.
 

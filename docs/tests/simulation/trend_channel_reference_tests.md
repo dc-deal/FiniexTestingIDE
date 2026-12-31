@@ -18,6 +18,7 @@ The robustness *aggregation* (distribution / IS-OOS / WFE) is covered separately
 |---|---|---|---|
 | `trend_channel_reference_limit_fixture.json` | `limit_pullback` | EURUSD 2026-01-05 → 01-09 | resting LIMIT entries |
 | `trend_channel_reference_stop_fixture.json` | `stop_breakout` | EURUSD 2026-01-12 → 01-16 | resting STOP entries |
+| `trend_channel_reference_session_end_close_fixture.json` | `limit_pullback` with `close_at_session_end` | EURUSD 2026-01-05 → 01-09 14:00, while two positions are open | the session-end close (#642) |
 
 Both windows produce stop and target exits, partial closes, and concurrent positions
 (deterministic with the seeded sim latency). Their trailed positions ran on into their targets, so
@@ -30,6 +31,7 @@ the trail is driven tick by tick in its own file instead (`test_trend_channel_ow
 | Fixture | Scope | Description |
 |---|---|---|
 | `limit_batch` / `stop_batch` | session | One `run_scenario()` per entry-mode fixture |
+| `session_end_close_batch` | session | One `run_scenario()` of the session-end close fixture |
 | `limit_process_result` / `stop_process_result` | session | First scenario's `ProcessResult` |
 | `limit_trades` / `stop_trades` | session | `List[TradeRecord]` per mode |
 | `all_trades` | session | Combined trade history across both modes |
@@ -83,6 +85,16 @@ The STOP fixture runs with `write_strategy_files` on, the LIMIT fixture with it 
 | `test_the_stop_run_kept_its_last_setup` | the run holds `strategy_files/<scenario>/last_setup.json` with the mode, both bands, the gate and the entry geometry of the last submitted setup |
 | `test_the_limit_run_with_it_off_kept_none` | with the parameter off, no strategy file is written |
 
+### TestItEndsFlatWhenAsked
+
+With `close_at_session_end` the logic closes what it holds from the session-end event (#642), and the
+backtest settles those closes at its last quote — through the real event loop.
+
+| Test | Description |
+|---|---|
+| `test_the_backtest_ends_flat` | no position is open when the run ends |
+| `test_the_positions_open_at_the_data_end_close_there` | the two positions open at 14:00 close at the run's last instant, as manual closes |
+
 ---
 
 ## Tests (`test_trend_channel_own_exits.py`)
@@ -90,7 +102,7 @@ The STOP fixture runs with `write_strategy_files` on, the LIMIT fixture with it 
 The logic driven tick by tick through its public surface — levels and initial risk handed in
 through `restore_state`, three ticks through `execute_decision`, the stop read back through
 `get_state_snapshot` — against a stand-in trading API. No batch, no data. The same pass tracks the
-one entry the logic allows at a time, and two tests pin when it lets go of that slot; two more pin what a re-price does to the levels.
+one entry the logic allows at a time, and two tests pin when it lets go of that slot; two more pin what a re-price does to the levels, one the size of the partial close, and one what a hold below the capital floor writes to the log.
 
 | Test | Description |
 |---|---|
@@ -100,6 +112,8 @@ one entry the logic allows at a time, and two tests pin when it lets go of that 
 | `test_an_entry_still_on_its_way_keeps_the_slot` | while orders are in the submission pipeline an entry is neither resting nor a position yet, and no second entry goes out |
 | `test_a_refused_re_price_leaves_the_levels_and_is_not_sent_again` | a re-price the venue refuses leaves the own levels where they were and goes out once, not on every pass |
 | `test_an_accepted_re_price_moves_the_levels_with_the_order` | an accepted re-price moves the own levels with the order |
+| `test_the_partial_close_is_sized_on_the_symbol_s_lot_grid` | at 1.1 R the partial close sends half the original lots, rounded down onto the symbol's grid: 0.002 of a 0.004 ETH position and 0.015 of 0.03 on Kraken's grid, 0.01 of 0.03 on MT5's; in both account models |
+| `test_a_hold_below_the_capital_floor_is_logged_once_and_its_end_once` | below `min_entry_capital` no entry goes out and one line says why; a second armed tick adds none; back above the floor the entry goes out and one line says so |
 
 ## Running the Tests
 

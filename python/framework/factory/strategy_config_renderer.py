@@ -20,6 +20,7 @@ from typing import Any, Dict
 from python.framework.factory.decision_logic_factory import DecisionLogicFactory
 from python.framework.factory.worker_factory import WorkerFactory
 from python.framework.logging.bootstrap_logger import get_global_logger
+from python.framework.types.config_types.config_layer_types import ConfigPath, ValueLayers
 from python.framework.utils.config_fingerprint_utils import to_plain
 
 # The key each factory injects its resolved component type under.
@@ -86,3 +87,23 @@ def with_configured_type(
     projected = dict(parameters)
     projected[type_key] = configured_type
     return projected
+
+
+def name_injected_types(layers: ValueLayers, strategy: Dict[str, Any], prefix: ConfigPath) -> None:
+    """
+    Give each injected copy of a component's type the layer of the configured type it copies (#674).
+
+    The copy is set by the factory, never by a file, so a layer map traced from the files reads it as
+    a default; it is as configured as the type it copies.
+
+    Args:
+        layers: A rendered document's layers, changed in place
+        strategy: The rendered strategy section
+        prefix: Where the strategy section stands in the rendered document
+    """
+    copies = [(prefix + ('decision_logic_config', LOGIC_TYPE_KEY), prefix + (LOGIC_TYPE_KEY,))]
+    copies += [(prefix + ('workers', name, WORKER_TYPE_KEY), prefix + ('worker_instances', name))
+               for name in strategy.get('workers', {})]
+    for copy_path, source in copies:
+        if copy_path in layers and source in layers:
+            layers[copy_path] = layers[source]

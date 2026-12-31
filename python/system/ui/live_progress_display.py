@@ -77,7 +77,8 @@ class LiveProgressDisplay:
         self,
         scenarios: List[SingleScenario],
         live_queue: Queue,
-        update_interval: float = 0.3
+        update_interval: float = 0.3,
+        run_started_monotonic: Optional[float] = None
     ):
         """
         Initialize live progress display.
@@ -86,6 +87,7 @@ class LiveProgressDisplay:
             scenarios: List of scenarios to track
             live_queue: Queue for receiving live updates
             update_interval: Update interval in seconds (default: 0.3)
+            run_started_monotonic: The run's start on this machine's monotonic clock
         """
         self.scenarios = scenarios
         self.live_queue = live_queue
@@ -104,8 +106,8 @@ class LiveProgressDisplay:
         self.console = Console()
         self._live: Optional[Live] = None
 
-        # Runtime tracking
-        self._start_time: Optional[float] = None
+        # What the runtime is counted from; unknown shows a dash
+        self._run_started_monotonic = run_started_monotonic
 
         # The machine's processors and memory, through the one reader every display uses — with
         # its own window, so a refresh measures since the previous one instead of blocking for a
@@ -130,7 +132,6 @@ class LiveProgressDisplay:
             if self._running:
                 return
 
-            self._start_time = time.perf_counter()
             self._running = True
             self._thread = threading.Thread(
                 target=self._update_loop,
@@ -358,10 +359,10 @@ class LiveProgressDisplay:
         ram_used_gb = machine.memory.used_bytes / (1024**3)
         ram_total_gb = machine.memory.limit_bytes / (1024**3)
 
-        # Total runtime
+        # The run's own runtime, not the screen's
         runtime_str = '—'
-        if self._start_time is not None:
-            elapsed = int(time.perf_counter() - self._start_time)
+        if self._run_started_monotonic is not None:
+            elapsed = int(time.monotonic() - self._run_started_monotonic)
             h, rem = divmod(elapsed, 3600)
             m, s = divmod(rem, 60)
             runtime_str = f'{h:02d}:{m:02d}:{s:02d}'
@@ -468,10 +469,6 @@ class LiveProgressDisplay:
 
         # Add scenario rows
         for stats in display_stats:
-            # detect scenario class
-            scenario = self.scenarios[stats.scenario_index]
-            account_currency = scenario.account_currency
-
             # Truncate scenario name
             name = stats.scenario_name
             if len(name) > name_length - 2:
@@ -484,7 +481,6 @@ class LiveProgressDisplay:
             progress_text = self._build_progress_text(stats)
 
             # Stats
-            portfolio_value = stats.core.balance
             total_trades = stats.core.total_trades
             winning = stats.core.winning_trades
             losing = stats.core.losing_trades
@@ -503,16 +499,7 @@ class LiveProgressDisplay:
                 trades = f'Trades: {total_trades} ({winning}W / {losing}L)'
 
             # Format P/L
-            pnl = stats.core.balance - stats.core.initial_balance
-            if pnl >= 0:
-                pnl_color = 'green'
-                pnl_sign = '+'
-            else:
-                pnl_color = 'red'
-                pnl_sign = '-'
-
-            # Dirty flag indicator
-            dirty_flag = ' 🏴' if stats.portfolio_dirty_flag else ''
+            value_text = self._build_value_text(stats.core)
 
             # AwarenessChannel suffix (truncated to 30 chars)
             awareness_suffix = ''
@@ -535,8 +522,7 @@ class LiveProgressDisplay:
                                     f'[/{a_suffix_color}]')
 
             stats_text = (
-                f'[{pnl_color}]{format_currency_signed(portfolio_value, account_currency)}{dirty_flag}[/{pnl_color}] '
-                f'[dim]({pnl_sign}{format_currency_simple(pnl, account_currency)})[/dim] \n'
+                f'{value_text} \n'
                 f'[blue]{trades}[/blue]{awareness_suffix}'
             )
 
@@ -567,6 +553,26 @@ class LiveProgressDisplay:
             )
 
         return table
+
+    @staticmethod
+    def _build_value_text(core: LiveCoreSnapshot) -> str:
+        """
+        The account's value and its change since the first price, a dash for what is unknown.
+
+        Args:
+            core: The scenario's latest frame core
+
+        Returns:
+            Rich markup
+        """
+        if core.equity is None:
+            return '[dim]—[/dim]'
+        change = core.equity_change()
+        if change is None:
+            return f'{format_currency_signed(core.equity, core.account_currency)} [dim](—)[/dim]'
+        color, sign = ('green', '+') if change >= 0 else ('red', '-')
+        return (f'[{color}]{format_currency_signed(core.equity, core.account_currency)}[/{color}] '
+                f'[dim]({sign}{format_currency_simple(change, core.account_currency)})[/dim]')
 
     def _get_status_display(self, status: ScenarioStatus) -> tuple[str, str]:
         """

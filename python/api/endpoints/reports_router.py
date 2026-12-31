@@ -7,7 +7,7 @@ filtering pre-applied so the frontend renders, not derives.
 """
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Query, Request
 
@@ -16,6 +16,7 @@ from python.api.api_error_catalog import (
     CONFIG_SNAPSHOT_MISSING,
     INVALID_LIMIT,
     INVALID_RANGE,
+    RENDERED_CONFIG_MISSING,
     REPORTS_NOT_COMMISSIONED,
     RUN_HEADER_MISSING,
     RUN_NOT_COMPLETED,
@@ -37,8 +38,12 @@ from python.framework.constants.recorded_stream_constants import (
     UNIT_RECORDED_STREAMS_ROUTE,
     UNIT_RECORDED_STREAMS_WINDOW_ROUTE,
 )
+from python.framework.constants.run_layout_constants import RUN_TYPE_SIMULATION
 from python.framework.exceptions.api_errors import ApiException
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.exceptions.report_artifact_errors import (
+    RenderedConfigMissingError,
+    ReportArtifactUnreadableError,
+)
 from python.framework.reporting.io.artifact_specs import (
     AGGREGATED_PORTFOLIO_ARTIFACT,
     BOOKING_PERIODS_ARTIFACT,
@@ -78,6 +83,7 @@ from python.framework.types.api.report_types import (
     RunHeader,
     RunInfo,
     RunListResponse,
+    RunRenderedConfig,
     RunReporting,
     RunSummary,
     ScenarioDetailsReport,
@@ -89,6 +95,9 @@ from python.framework.types.api.report_types import (
     WorkerDecisionReport,
 )
 from python.framework.types.api.state_frame_types import LatestStateFramesResponse, StateFrameCause
+from python.framework.types.chart_types.indicator_series_entry_types import (
+    IndicatorSeriesStreamHeader,
+)
 from python.framework.types.run_stream_types import StreamTimeWindow
 from python.framework.types.store_member_types import RunEntryMemberId
 from python.framework.utils.time_utils import ensure_utc_aware
@@ -319,7 +328,7 @@ def get_unit_recorded_streams(run_id: str, unit_name: str,
     """
     A unit's timeline (#580): every stream it records, with its record count and the time of its
     first and latest record, and whether the session still records — made to be asked every second
-    or two while a session runs.
+    or two while a session runs. A unit is a session, or one scenario of a backtest (#579).
 
     Args:
         run_id: The run's id (<timestamp>_<hash>), resolved through the run index
@@ -333,12 +342,19 @@ def get_unit_recorded_streams(run_id: str, unit_name: str,
     run = next((info for info in store.list_runs() if info.run_id == run_id), None)
     if run is None:
         raise api_error(RUN_NOT_FOUND, run_id=run_id)
-    overview = store.get_state_frame_overview(run_id)
-    if overview is None:
+    scenario = _recorded_scenario(store, run, unit_name)
+    frames = store.get_state_frame_overview(run_id, scenario)
+    series = [(worker, store.get_indicator_series_overview(run_id, worker, scenario))
+              for worker in store.get_indicator_series_workers(run_id, scenario)]
+    series = [(worker, overview) for worker, overview in series if overview is not None]
+    if frames is None and not series:
         raise api_error(STREAMS_NOT_RECORDED, run_id=run_id)
-    _require_unit(run_id, unit_name, overview.ends.unit_name)
+    _require_unit(run_id, unit_name, _recorded_unit(
+        frames.ends.unit_name if frames is not None else None,
+        [overview.header for _, overview in series]))
     return describe_unit_recorded_streams(
-        overview, run, request.app.state.state_frames_thresholds, datetime.now(timezone.utc))
+        frames, series, unit_name, run, request.app.state.state_frames_thresholds,
+        datetime.now(timezone.utc))
 
 
 @router.get(f'/reports/runs/{{run_id}}/{UNIT_RECORDED_STREAMS_WINDOW_ROUTE}',
@@ -376,14 +392,67 @@ def get_unit_recorded_streams_window(
     if since is not None and until is not None and since >= until:
         raise api_error(INVALID_RANGE)
     store = ReportStore()
-    if not any(info.run_id == run_id for info in store.list_runs()):
+    run = next((info for info in store.list_runs() if info.run_id == run_id), None)
+    if run is None:
         raise api_error(RUN_NOT_FOUND, run_id=run_id)
-    page = store.get_state_frame_page(run_id, StreamTimeWindow(since=since, until=until), limit)
-    if page is None:
+    scenario = _recorded_scenario(store, run, unit_name)
+    window = StreamTimeWindow(since=since, until=until)
+    frames = store.get_state_frame_page(run_id, window, limit, scenario)
+    series = [(worker, store.get_indicator_series_page(run_id, worker, window, limit, scenario))
+              for worker in store.get_indicator_series_workers(run_id, scenario)]
+    series = [(worker, page) for worker, page in series if page is not None]
+    if frames is None and not series:
         raise api_error(STREAMS_NOT_RECORDED, run_id=run_id)
-    _require_unit(run_id, unit_name, page.unit_name)
+    _require_unit(run_id, unit_name, _recorded_unit(
+        frames.unit_name if frames is not None else None, [page.header for _, page in series]))
     return describe_recorded_streams_window(
-        page, run_id, since, until, limit, datetime.now(timezone.utc))
+        frames, series, run_id, unit_name, since, until, limit, datetime.now(timezone.utc))
+
+
+def _recorded_scenario(store: ReportStore, run: RunInfo, unit_name: str) -> Optional[str]:
+    """
+    The scenario a backtest's unit is, once it is known to have recorded a stream (#579). The name
+    is held against the names the run's own files carry before any path is built from it.
+
+    A scenario the run declared and that recorded nothing is a unit without a stream — for good
+    where it asked for none, for the moment where its turn has not come yet. A run from before the
+    windows were recorded declares no unit; where it recorded no stream either, nothing speaks
+    against the name.
+
+    Args:
+        store: The report store
+        run: The run's row in the run list
+        unit_name: The unit asked for
+
+    Returns:
+        The scenario, or None for a session, whose streams name their unit themselves
+    """
+    if run.group != RUN_TYPE_SIMULATION:
+        return None
+    recorded = store.get_recorded_scenarios(run.run_id)
+    if unit_name in recorded:
+        return unit_name
+    declared = [window.unit_name for window in run.data_windows or []]
+    if unit_name in declared or not (declared or recorded):
+        raise api_error(STREAMS_NOT_RECORDED, run_id=run.run_id)
+    raise api_error(UNIT_NOT_FOUND, run_id=run.run_id, unit_name=unit_name)
+
+
+def _recorded_unit(frames_unit: Optional[str],
+                   series_headers: List[Optional[IndicatorSeriesStreamHeader]]) -> Optional[str]:
+    """
+    The unit a run's streams name — its state frames' first, else an indicator series'.
+
+    Args:
+        frames_unit: The unit the state frames name, None when there are none or no header yet
+        series_headers: The indicator series streams' headers, None where not yet written
+
+    Returns:
+        The unit, or None when no stream has written its header yet
+    """
+    if frames_unit is not None:
+        return frames_unit
+    return next((header.unit_name for header in series_headers if header is not None), None)
 
 
 def _require_unit(run_id: str, unit_name: str, recorded_unit: Optional[str]) -> None:
@@ -710,7 +779,8 @@ def get_run_config(run_id: str) -> RunConfigSnapshot:
         run_id: The run's id (<timestamp>_<hash>), resolved through the run index
 
     Returns:
-        The snapshot, parsed, with the name and content id the index attributes to this run
+        The snapshot, parsed, with the name and content id the index attributes to this run (409 if
+        the frozen copy is damaged)
     """
     snapshot = ReportStore().get_config_snapshot(run_id)
     if snapshot is None:
@@ -719,6 +789,34 @@ def get_run_config(run_id: str) -> RunConfigSnapshot:
             raise api_error(RUN_NOT_FOUND, run_id=run_id)
         raise api_error(CONFIG_SNAPSHOT_MISSING, run_id=run_id)
     return snapshot
+
+
+@router.get('/reports/runs/{run_id}/rendered-config', response_model=RunRenderedConfig,
+            openapi_extra=describes('rendered-config'))
+def get_run_rendered_config(run_id: str) -> RunRenderedConfig:
+    """
+    The configuration a run ran with, and which configuration layer set each value (#674).
+
+    `/config` serves the file the run was given; this route serves what came of it once every layer
+    was merged and every default filled.
+
+    Args:
+        run_id: The run's id (<timestamp>_<hash>), resolved through the run index
+
+    Returns:
+        The RunRenderedConfig, its layers null where the run recorded none (404 if the run is
+        unknown, its header file is missing or it has no rendered configuration on record; 409 if
+        its header or a document cannot be read)
+    """
+    try:
+        rendered = ReportStore().get_rendered_config(run_id)
+    except FileNotFoundError as e:
+        raise api_error(RUN_HEADER_MISSING, run_id=run_id) from e
+    except RenderedConfigMissingError as e:
+        raise api_error(RENDERED_CONFIG_MISSING, run_id=run_id) from e
+    if rendered is None:
+        raise api_error(RUN_NOT_FOUND, run_id=run_id)
+    return rendered
 
 
 @router.get('/reports/runs/{run_id}/header', response_model=RunHeader,

@@ -2,18 +2,18 @@
 Coverage and bars endpoints.
 
 GET /api/v1/brokers/{broker}/symbols/{symbol}/coverage
-GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps?origin_class=<class>&since=<iso>
+GET /api/v1/brokers/{broker}/symbols/{symbol}/gaps?data_origin_class=<class>&since=<iso>
 GET /api/v1/brokers/{broker}/symbols/{symbol}/bars?timeframe=M30&from=<iso>&to=<iso>&limit=<n>
 GET /api/v1/brokers/{broker}/symbols/{symbol}/indicators/atr?timeframe=M5&from=&to=&period=14
 """
 
-from dataclasses import asdict
 from typing import Optional
 
 import pandas as pd
 from fastapi import APIRouter, Query, Response
 
 from python.api.api_error_catalog import (
+    BAR_FILE_MISSING,
     BROKER_NOT_FOUND,
     COVERAGE_REPORT_UNAVAILABLE,
     INVALID_LIMIT,
@@ -41,6 +41,7 @@ from python.framework.types.api.api_types import (
     IndicatorPointResponse,
 )
 from python.framework.types.config_types.data_origin_config_types import OriginClass
+from python.framework.types.data_origin_types import joined_distinct
 from python.framework.types.indicator_types import MaType
 from python.framework.utils.time_utils import ensure_utc_aware
 from python.framework.utils.timeframe_config_utils import TimeframeConfig
@@ -99,6 +100,29 @@ def _require_broker_symbol(index: BarsIndexManager, broker: str, symbol: str) ->
         raise api_error(SYMBOL_NOT_FOUND, symbol=symbol, broker=broker)
 
 
+def _read_rendered_bars(index: BarsIndexManager, broker: str, symbol: str,
+                        timeframe: str) -> pd.DataFrame:
+    """
+    Every bar the archive holds for one timeframe of a symbol.
+
+    Args:
+        index: The loaded bar index
+        broker: The broker
+        symbol: The symbol
+        timeframe: The timeframe
+
+    Returns:
+        The bar file's rows; a timeframe the index does not list, and a file it lists that is not
+        on the disk, are refused with a cause of their own
+    """
+    bar_file = index.get_bar_file(broker, symbol, timeframe)
+    if bar_file is None:
+        raise api_error(TIMEFRAME_NOT_RENDERED, broker=broker, symbol=symbol, timeframe=timeframe)
+    try:
+        return pd.read_parquet(bar_file)
+    except FileNotFoundError as e:
+        raise api_error(BAR_FILE_MISSING, broker=broker, symbol=symbol, timeframe=timeframe) from e
+
 
 @router.get('/brokers/{broker}/symbols/{symbol}/coverage', response_model=CoverageResponse,
             openapi_extra=describes('market-data'))
@@ -114,10 +138,16 @@ def get_coverage(broker: str, symbol: str) -> CoverageResponse:
     start_times = [pd.Timestamp(v['start_time']) for v in stats.values()]
     end_times = [pd.Timestamp(v['end_time']) for v in stats.values()]
 
+    # Whose data the bars were rendered from, over every timeframe (#647)
+    origin = index.get_symbol_origin(broker, symbol)
+
     return CoverageResponse(
         start=min(start_times).isoformat(),
         end=max(end_times).isoformat(),
         timeframes=sorted(stats.keys()),
+        data_origin_classes=joined_distinct(
+            [origin_class.value for origin_class in origin.origin_classes]),
+        collected_since=origin.collected_since.isoformat() if origin.collected_since else None,
     )
 
 
@@ -168,11 +198,7 @@ def get_bars(
     index = _load_index()
     _require_broker_symbol(index, broker, symbol)
 
-    bar_file = index.get_bar_file(broker, symbol, timeframe)
-    if bar_file is None:
-        raise api_error(TIMEFRAME_NOT_RENDERED, broker=broker, symbol=symbol, timeframe=timeframe)
-
-    df = pd.read_parquet(bar_file)
+    df = _read_rendered_bars(index, broker, symbol, timeframe)
     mask = (df['timestamp'] >= from_utc) & (df['timestamp'] <= to_utc)
     matched = df[mask]
 
@@ -208,7 +234,7 @@ def get_bars(
 def get_gaps(
     broker: str,
     symbol: str,
-    origin_class: Optional[OriginClass] = Query(None),
+    data_origin_class: Optional[OriginClass] = Query(None),
     since: Optional[str] = Query(None, description='ISO-8601; naive reads as UTC'),
 ) -> CoverageGapsResponse:
     """
@@ -221,7 +247,7 @@ def get_gaps(
     says whose silence a gap is: a venue's published history holds tens of thousands of gaps in
     which nobody traded, and our own collection a few in which the collector was down.
 
-    The filters narrow `gaps` only: `origin_class` to the gaps in data of that origin, `since`
+    The filters narrow `gaps` only: `data_origin_class` to the gaps in data of that origin, `since`
     to the gaps that start at or after it. `gap_counts` and `gaps_by_year` always describe the
     whole archive.
 
@@ -232,7 +258,7 @@ def get_gaps(
     Args:
         broker: Broker type identifier
         symbol: Trading symbol
-        origin_class: Only the gaps in data of this origin class
+        data_origin_class: Only the gaps in data of this origin class
         since: Only the gaps that start at or after this instant (ISO-8601; naive reads as UTC;
             anything else is refused with a 400)
 
@@ -252,7 +278,7 @@ def get_gaps(
     since_utc = ensure_utc_aware(since_at) if since_at is not None else None
     served = [
         gap for gap in report.gaps
-        if (origin_class is None or gap.origin_class == origin_class)
+        if (data_origin_class is None or gap.origin_class == data_origin_class)
         and (since_utc is None or (gap.gap_start is not None and ensure_utc_aware(gap.gap_start) >= since_utc))
     ]
 
@@ -263,7 +289,11 @@ def get_gaps(
         end=report.end_time.isoformat(),
         gap_counts={k: v for k, v in report.gap_counts.items() if v},
         gaps_by_year=[
-            GapYearResponse(**asdict(row)) for row in report.summary_by_year_and_origin()
+            GapYearResponse(
+                year=row.year, data_origin_class=row.origin_class, short=row.short,
+                moderate=row.moderate, large=row.large,
+                hours_without_data=row.hours_without_data)
+            for row in report.summary_by_year_and_origin()
         ],
         gaps=[
             GapResponse(
@@ -272,8 +302,8 @@ def get_gaps(
                 seconds=gap.gap_seconds,
                 category=gap.category,
                 reason=gap.reason,
-                origin_class=gap.origin_class,
-                origin_class_after=gap.origin_class_after,
+                data_origin_class=gap.origin_class,
+                data_origin_class_after=gap.origin_class_after,
             )
             for gap in served
         ],
@@ -341,11 +371,7 @@ def get_atr(
     index = _load_index()
     _require_broker_symbol(index, broker, symbol)
 
-    bar_file = index.get_bar_file(broker, symbol, timeframe)
-    if bar_file is None:
-        raise api_error(TIMEFRAME_NOT_RENDERED, broker=broker, symbol=symbol, timeframe=timeframe)
-
-    df = pd.read_parquet(bar_file)
+    df = _read_rendered_bars(index, broker, symbol, timeframe)
 
     # The lead-in: enough history before `from` for the smoothing to have shed its seed.
     # Taken by ROW COUNT, not by a calendar offset — a calendar window silently under-delivers

@@ -45,6 +45,7 @@ def _header(machine: Path) -> RunHeader:
     return RunHeader(
         run_id=_RUN, start_time=datetime(2026, 10, 9, 12, 0, tzinfo=timezone.utc),
         run_type=RUN_TYPE_SIMULATION, run_name='my_set', config_snapshot='my_set.json',
+        configuration_name='configs/scenario_sets/my_set.json',
         origin=RunOrigin(channel=RunChannel.CLI, client='console', principal='operator',
                          host='h_test01'),
         code_identity=CodeIdentity(
@@ -86,9 +87,11 @@ class TestTheHeaderIsServedWhole:
     def test_it_answers_with_the_run_and_who_started_it(self, client):
         body = client.get(_URL).json()
         assert (body['run_id'], body['config_snapshot']) == (_RUN, 'my_set.json')
+        assert body['configuration_name'] == 'configs/scenario_sets/my_set.json'
         assert body['origin'] == {'channel': 'cli', 'client': 'console', 'principal': 'operator',
                                   'host': 'h_test01', 'allow_dirty': False,
-                                  'first_start': False, 'accept_composite_change': None}
+                                  'first_start': False, 'accept_composite_change': None,
+                                  'book_closed_externally': []}
 
     def test_every_path_is_relative_to_its_repository(self, client):
         identity = client.get(_URL).json()['code_identity']
@@ -175,3 +178,48 @@ class TestAPathFromAnotherSystemIsServedTheSameWay:
         assert served.framework.root == '.'
         assert (served.components[0].source_path, served.components[0].repository) == (
             'python/rsi_worker.py', '.')
+
+
+class TestTwoOutsideRepositoriesWithOneName:
+
+    @staticmethod
+    def _served(roots, component_root):
+        """
+        The served code identity of a run at /app with these other repositories.
+
+        Args:
+            roots: The other repositories' roots
+            component_root: The repository of the run's one component
+
+        Returns:
+            The served identity
+        """
+        header = RunHeader(
+            run_id=_RUN, start_time=datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc),
+            run_type=RUN_TYPE_SIMULATION, run_name='my_set',
+            code_identity=CodeIdentity(
+                framework=RepositoryState(root='/app'),
+                repositories=[RepositoryState(root=root) for root in roots],
+                components=[ComponentIdentity(
+                    role=ComponentRole.DECISION, name='my_algo', type='my_algo',
+                    source_path=f'{component_root}/my_algo.py', repository=component_root)]))
+        return served_run_header(header).code_identity
+
+    @pytest.mark.parametrize(('roots', 'names'), [
+        (['/srv/a/algos'], ['algos']),
+        (['/srv/a/algos', '/srv/b/algos'], ['a/algos', 'b/algos']),
+        (['/srv/a/algos', '/mnt/a/algos', '/mnt/tools'], ['srv/a/algos', 'mnt/a/algos', 'tools']),
+        # One path is itself the end of the other
+        (['/a/algos', '/srv/a/algos'], ['a/algos', 'srv/a/algos']),
+        # A directory inside this repository already has the name
+        (['/app/user_algos', '/srv/user_algos'], ['user_algos', 'srv/user_algos']),
+        (['/app/user_algos', '/user_algos'], ['user_algos', 'user_algos (outside)']),
+        # Written on Windows: the drive tells them apart, and the name is still no absolute path
+        (['C:\\algos', 'D:\\algos'], ['C/algos', 'D/algos']),
+    ])
+    def test_each_has_a_name_of_its_own_and_its_components_carry_it(self, roots, names):
+        for root, name in zip(roots, names):
+            served = self._served(roots, root)
+            assert [repository.root for repository in served.repositories] == names
+            assert served.components[0].repository == name
+            assert served.components[0].source_path == 'my_algo.py'

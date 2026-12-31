@@ -9,6 +9,9 @@ tzdata>=2024.1  # IANA timezone DB for stdlib zoneinfo (DST-aware local<->UTC, e
 polars>=0.18.0
 fastparquet>=2023.4.0
 
+# The header of a documentation article (articles/) is YAML front matter
+PyYAML>=6.0
+
 # Raw archive zips — some are Deflate64-compressed, which the standard zipfile module cannot
 # read; `import zipfile_deflate64` registers the method with zipfile
 zipfile-deflate64>=0.2.0
@@ -29,7 +32,7 @@ seaborn>=0.11.0
 requests>=2.28.0
 fastapi>=0.115.0
 uvicorn[standard]>=0.34.0
-pydantic>=2.0.0
+pydantic>=2.7.0  # the first with use_attribute_docstrings
 
 # API authentication — one token model shared with the signal producer, so the security
 # vocabulary exists once rather than twice. Public repository, plain https: a private

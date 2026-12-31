@@ -77,6 +77,8 @@ class TestEveryExecutingRunCanNameItsConfig:
         # what the field's own docstring always claimed and what the copy made ambiguous.
         snapshot = ReportStore().get_config_snapshot(harness_run.run_id)
         assert snapshot.config_snapshot == Path(SCENARIO_SET).name
+        # The file name repeats across folders; the path is what the directory counts the run on
+        assert snapshot.configuration_name == f'configs/scenario_sets/{SCENARIO_SET}'
         assert not (Path(harness_run.logger.get_log_dir()) / 'scenario_config.json').exists(), (
             'the retired copy is back')
 

@@ -20,6 +20,7 @@ from python.framework.constants.run_layout_constants import (
     RUN_TYPE_AUTOTRADER,
     RUN_TYPE_SIMULATION,
 )
+from python.framework.docs_articles.markdown_reader import read_heading_anchors
 from python.framework.reporting.io import artifact_specs
 from python.framework.reporting.io.report_artifact_io import ArtifactSpec
 from python.framework.store.entry_members.run_entry_members import (
@@ -41,7 +42,6 @@ from python.framework.types.store_member_types import (
     RunIndexColumn,
     SweepEntryMemberId,
 )
-from tests.shared.markdown_anchor_helpers import heading_anchors
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _RUN_TYPES = (RUN_TYPE_SIMULATION, RUN_TYPE_AUTOTRADER)
@@ -65,7 +65,8 @@ _WRITE_MODES_BY_SHAPE = {
 # renamed constant would carry a derived pin along with it. The declaration may grow, the contract
 # moves only on purpose.
 _SERVED_BY_COLUMN = {
-    RunIndexColumn.STREAM_FILES: {'order_events.jsonl', 'state_frames.jsonl'},
+    RunIndexColumn.STREAM_FILES: {'order_events.jsonl', 'state_frames.jsonl',
+                                  'indicator_series_{worker}.jsonl'},
     RunIndexColumn.ARTIFACTS: {
         'aggregated_portfolio.json', 'block_splitting.json', 'booking_periods.json', 'broker.json',
         'cold_start.json', 'execution_stats.json', 'feed_stability.json', 'order_history.json',
@@ -210,7 +211,7 @@ class TestWhatTheDeclarationPromises:
             path, _, anchor = member.doc.partition('#')
             doc = _PROJECT_ROOT / path
             assert doc.is_file(), f'{member.member_id}: {path} does not exist'
-            assert anchor in heading_anchors(doc), (
+            assert anchor in read_heading_anchors(doc.read_text(encoding='utf-8')), (
                 f'{member.member_id}: no heading #{anchor} in {path}')
 
 
@@ -259,12 +260,21 @@ class TestARecordedStreamIsDeclaredOnce:
     a stream cannot be served without the time its pages are cut by.
     """
 
-    def test_every_kind_is_declared_by_exactly_one_stream(self):
+    @pytest.mark.parametrize('run_type', [RUN_TYPE_AUTOTRADER, RUN_TYPE_SIMULATION])
+    def test_every_kind_is_declared_by_exactly_one_stream_of_each_pipeline(self, run_type):
+        """A session's stream and a backtest scenario's (#579), and never two of one kind."""
         for kind in RecordedStreamKind:
             members = [member for member in RUN_ENTRY_MEMBERS
-                       if member.recorded_stream_kind is kind]
+                       if member.recorded_stream_kind is kind and member.is_written_by(run_type)]
             assert len(members) == 1, (kind, [member.member_id for member in members])
             assert members[0].shape is EntryMemberShape.STREAM, kind
+
+    def test_the_two_pipelines_streams_of_a_kind_are_read_alike(self):
+        """One reader serves both, so they share their time field, their order and their schema."""
+        for kind in RecordedStreamKind:
+            shapes = {(member.time_fields, member.time_ordered, member.schema_version)
+                      for member in RUN_ENTRY_MEMBERS if member.recorded_stream_kind is kind}
+            assert len(shapes) == 1, (kind, shapes)
 
     def test_a_recorded_stream_names_the_one_time_its_pages_are_cut_by(self):
         """
@@ -278,6 +288,15 @@ class TestARecordedStreamIsDeclaredOnce:
         for member in recorded:
             assert member.time_fields is not None and len(member.time_fields) == 1, (
                 member.member_id, member.time_fields)
+
+    def test_a_recorded_stream_says_whether_it_is_written_in_the_order_of_its_time(self):
+        """
+        A page of an ordered stream is bisected, one of any other is read whole and sorted (#579).
+        A stream wrongly read as ordered loses records between its pages, so nobody may leave it open.
+        """
+        undecided = [member.member_id for member in RUN_ENTRY_MEMBERS
+                     if member.recorded_stream_kind is not None and member.time_ordered is None]
+        assert undecided == []
 
 
 class TestTheDeclarationIsLight:

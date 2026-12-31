@@ -29,9 +29,13 @@ from python.framework.constants.run_layout_constants import (
     DAY_RECORD_FORMAT_VERSION,
     STREAM_TRADING_DAY_FIELD,
 )
-from python.framework.exceptions.report_artifact_errors import ReportArtifactUnreadableError
+from python.framework.exceptions.report_artifact_errors import (
+    WRITTEN_IN_ANOTHER_FORMAT,
+    ReportArtifactUnreadableError,
+)
 from python.framework.reporting.io.run_stream_reader import read_stream_lines
 from python.framework.types.run_stream_types import DayRecordSummary, StreamTimeWindow
+from python.framework.types.store_types import StoreId
 from python.framework.utils.atomic_file_utils import write_file_atomic
 from python.framework.utils.time_utils import parse_iso_datetime
 
@@ -95,7 +99,7 @@ def seal_stream_day(
     # Durable: the stream's file is replaced with a fresh one right after this, and from then on
     # the day record is the day's only copy
     write_file_atomic(day_path, lambda temporary: pq.write_table(
-        table, temporary, compression='zstd'), durable=True)
+        table, temporary, compression='zstd'), StoreId.RUNS)
     return summary
 
 
@@ -116,14 +120,16 @@ def read_day_record_summary(day_path: Path) -> DayRecordSummary:
     raw = metadata.get(_FOOTER_KEY)
     if raw is None:
         raise ReportArtifactUnreadableError(
-            day_path.name, str(day_path), 'its footer carries no day-record description')
+            day_path.name, str(day_path), 'its footer carries no day-record description',
+            served_cause='its description is missing')
     try:
         footer = json.loads(raw)
         if footer.get('format_version') != DAY_RECORD_FORMAT_VERSION:
             raise ReportArtifactUnreadableError(
                 day_path.name, str(day_path),
                 f"format_version {footer.get('format_version')!r}, this reader knows "
-                f'{DAY_RECORD_FORMAT_VERSION}')
+                f'{DAY_RECORD_FORMAT_VERSION}',
+                served_cause=WRITTEN_IN_ANOTHER_FORMAT)
         return DayRecordSummary(
             stream=footer.get('stream'),
             schema_version=footer.get('schema_version'),
@@ -187,10 +193,12 @@ def read_day_record_rows(
             record = json.loads(text)
         except json.JSONDecodeError as e:
             raise ReportArtifactUnreadableError(
-                day_path.name, str(day_path), f'row {index + 1}: {e}') from e
+                day_path.name, str(day_path), f'row {index + 1}: {e}',
+                served_cause=f'row {index + 1} is damaged') from e
         if not isinstance(record, dict):
             raise ReportArtifactUnreadableError(
-                day_path.name, str(day_path), f'row {index + 1}: not a JSON object')
+                day_path.name, str(day_path), f'row {index + 1}: not a JSON object',
+                served_cause=f'row {index + 1} is damaged')
         rows.append((index, moment, record))
     return rows
 

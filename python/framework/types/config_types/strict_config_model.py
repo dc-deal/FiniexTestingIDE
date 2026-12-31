@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from python.framework.utils.config_merge_utils import without_meta_keys
+from python.framework.utils.config_check_utils import without_meta_keys
 
 
 class StrictConfigModel(BaseModel):

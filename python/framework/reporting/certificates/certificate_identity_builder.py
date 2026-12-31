@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 from python.configuration.app_config_manager import AppConfigManager
 from python.configuration.data_home import workspace_path
 from python.framework.types.certificate_types import CertificateIdentity, WorkspaceOverrides
-from python.framework.utils.config_merge_utils import is_config_isolation_active
+from python.framework.utils.config_check_utils import is_config_isolation_active
 from python.framework.utils.run_origin_builder import capture_code_identity
 
 # The shared validity backstop. One window for every release certificate: they answer

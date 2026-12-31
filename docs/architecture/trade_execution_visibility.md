@@ -157,7 +157,7 @@ In V1.3 sim and in current Kraken live-adapter sessions, both lists are 1-elemen
 
 ### Sim trade-history log
 
-`docs/../python/framework/reporting/console/trade_history_summary.py` emits the aggregate row plus one sub-line per `BrokerTrade` in `entry_trades` / `exit_trades`:
+`python/framework/reporting/console/trade_history_summary.py` emits the aggregate row plus one sub-line per `BrokerTrade` in `entry_trades` / `exit_trades`:
 
 ```
    # |  Dir  | ET |  Lots |  Entry Price |   Exit Price | ... | Net P&L | Close Reason

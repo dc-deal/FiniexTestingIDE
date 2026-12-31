@@ -30,7 +30,7 @@ from python.framework.signal_data.producer.signal_feed_stream_observer import (
     SignalFeedStreamObserver,
 )
 from python.framework.types.signal_certificate_types import SignalFeedAssessment
-from python.framework.utils.config_merge_utils import is_config_isolation_active
+from python.framework.utils.config_check_utils import is_config_isolation_active
 
 # Where the session parks its one reading, so pytest_sessionfinish can write it out.
 _ASSESSMENT_ATTRIBUTE = '_signal_feed_assessment'

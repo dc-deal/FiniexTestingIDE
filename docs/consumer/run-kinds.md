@@ -12,7 +12,7 @@ The fields below say which kind you have, and none of them has to be inferred.
 | Which pipeline ran it? | `group` |
 | Which kind of run is it? | `ticks_from` · `orders_to` |
 | Does it stand alone? | `parent_kind` · `parent_id` |
-| Which configuration did it run? | `config_snapshot` · `config_id` — the configuration itself is [config](/api/v1/docs/config) |
+| Which configuration did it run? | `config_snapshot` · `config_id` — the configuration itself is [config](/api/v1/docs/config), and what the run made of it [rendered config](/api/v1/docs/rendered-config) |
 | What is it FOR? | `run_purpose` |
 | Why does its configuration exist? | `config_description` on that configuration's [directory](/api/v1/docs/directory) row |
 
@@ -34,6 +34,20 @@ rehearsal with real money; see [deployments](/api/v1/docs/deployments).
 
 Both are null on a run recorded before these fields existed. See
 [nulls](/api/v1/docs/nulls) for what to render then.
+
+## The kinds of run by name
+
+These are the words the documents and a screen use for the fields above.
+
+| The word | What it is |
+|---|---|
+| backtest | a run of the simulation pipeline: archived ticks, simulated fills, one or more scenarios |
+| AutoTrader session | one start of a bot's profile, with one unit; the next three are its kinds |
+| mock session | a session that replays archived ticks against a simulated broker. It goes through the same code as a session at a venue and places nothing |
+| dry run | a session on the venue's live feed that places nothing: the venue validates each order, and its fill is simulated |
+| real-money session | a session whose orders are placed at the venue and move the account |
+
+A backtest and a mock session have the same two values on the two axes; `group` tells them apart.
 
 ## `run_purpose` says what the run is FOR
 
@@ -108,7 +122,8 @@ A unit is named the same thing everywhere, under four different field names; see
 ## Data windows are declared, not measured
 
 `data_windows` carries one window per unit, recorded when the run **started** — before a tick was
-read. It is what the run was asked to cover. What a backtest unit actually processed is on
+read. It is what the run was asked to cover: from `start_date` to `end_date`, both in UTC, for the
+unit `unit_name` names. What a backtest unit actually processed is on
 [scenario details](/api/v1/docs/scenario-details).
 
 A session has no scenario details. It serves the length of what it processed,

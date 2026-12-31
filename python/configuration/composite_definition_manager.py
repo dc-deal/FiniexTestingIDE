@@ -6,21 +6,20 @@ Reads which configuration values define a composite (#615) — the platform's de
 each pipeline its section with the section's fingerprint, which every composite key carries.
 """
 
-import json
 from pathlib import Path
 from threading import Lock
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 from pydantic import ValidationError
 
 from python.configuration.data_home import workspace_path
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.types.composite_types import CompositeDocument
 from python.framework.types.config_types.composite_definition_config_types import (
     CompositeDefinitionConfig,
     CompositeTier,
 )
 from python.framework.utils.config_fingerprint_utils import generate_config_fingerprint
-from python.framework.utils.config_merge_utils import deep_merge, is_config_isolation_active
 
 _CONFIG_PATH = 'configs/composite_definition.json'
 _USER_CONFIG_NAME = 'composite_definition.json'
@@ -114,25 +113,10 @@ class CompositeDefinitionManager:
         Returns:
             The validated definition
         """
-        raw = self._read_json(Path(self._config_path))
-        user_path = Path(self._user_config_path)
-        if user_path.exists() and not is_config_isolation_active():
-            raw = deep_merge(raw, self._read_json(user_path))
+        read = read_with_workspace_twin(Path(self._config_path), twin_path=Path(self._user_config_path))
+        if read.shipped is None:
+            raise FileNotFoundError(f'Composite definition not found: {self._config_path}')
         try:
-            return CompositeDefinitionConfig(**raw)
+            return CompositeDefinitionConfig(**read.merged)
         except ValidationError as error:
             raise ValueError(f'Invalid composite definition ({self._config_path}): {error}') from error
-
-    @staticmethod
-    def _read_json(path: Path) -> Dict[str, Any]:
-        """
-        Read one definition file.
-
-        Args:
-            path: The file
-
-        Returns:
-            Its content
-        """
-        with open(path, 'r', encoding='utf-8') as handle:
-            return json.load(handle)

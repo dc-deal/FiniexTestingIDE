@@ -50,9 +50,6 @@ def render_run_config_history(history: RunConfigHistory, indent: str = '  ') -> 
     """
     print(f'\n{indent}📜 {history.source_name} — {len(history.versions)} version(s)')
     print(f'{indent}' + '─' * 104)
-    if not history.versions:
-        print(f'{indent}  no version registered under that name')
-        return
     print(f'{indent}{"#":>3}  {"config_id":<14} {"first seen":<17} {"runs":>5}  what changed')
     print(f'{indent}' + '─' * 104)
     previous: Optional[RunConfigEntry] = None

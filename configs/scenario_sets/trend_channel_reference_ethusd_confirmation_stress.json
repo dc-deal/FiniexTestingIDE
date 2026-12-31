@@ -1,0 +1,12 @@
+{
+  "base_scenario_set": "trend_channel_reference_ethusd_confirmation.json",
+  "variant_kind": "stress_variant",
+  "description": "Step 4 of the strategy lifecycle: the confirmation week with half of the opening orders rejected by the broker, to see how the strategy fares when its entries fail. No profile names this variant: a run under injected faults is no twin of a session.",
+  "stress_test_config": {
+    "reject_open_order": {
+      "enabled": true,
+      "seed": 628,
+      "probability": 0.5
+    }
+  }
+}

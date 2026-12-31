@@ -7,7 +7,6 @@ it lives on the consumer's side on purpose — the meaning is an opinion about t
 property of it.
 """
 
-import json
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Optional
@@ -15,16 +14,13 @@ from typing import Any, Dict, Optional
 from pydantic import ValidationError
 
 from python.configuration.data_home import workspace_path
+from python.configuration.workspace_twin_reader import read_with_workspace_twin
 from python.framework.types.config_types.data_origin_config_types import (
     DataOriginConfig,
     OriginClass,
     OriginEvidence,
 )
 from python.framework.types.data_origin_types import OriginResolution
-from python.framework.utils.config_merge_utils import (
-    deep_merge,
-    is_config_isolation_active,
-)
 from python.framework.utils.version_utils import parse_version
 
 _CONFIG_PATH = 'configs/data_origins.json'
@@ -253,37 +249,13 @@ class DataOriginRegistry:
         Returns:
             The validated registry
         """
-        raw = self._read_json(Path(self._config_path))
-
         user_path = Path(self._user_config_path)
-        if user_path.exists() and not is_config_isolation_active():
-            raw = deep_merge(raw, self._read_json(user_path))
-
+        read = read_with_workspace_twin(Path(self._config_path), twin_path=user_path,
+                                        missing_shipped_reads_empty=True)
         try:
-            return DataOriginConfig(**raw)
+            return DataOriginConfig(**read.merged)
         except ValidationError as error:
             raise ValueError(
                 f'Invalid data origin registry ({self._config_path}'
                 f'{" + " + self._user_config_path if user_path.exists() else ""}).\n{error}'
-            )
-
-    @staticmethod
-    def _read_json(path: Path) -> Dict[str, Any]:
-        """
-        Read one registry file.
-
-        Args:
-            path: The file to read
-
-        Returns:
-            Its contents, or an empty mapping when the file does not exist
-        """
-        if not path.exists():
-            return {}
-        try:
-            with open(path, 'r', encoding='utf-8') as handle:
-                return json.load(handle)
-        except json.JSONDecodeError as error:
-            raise ValueError(
-                f'Invalid JSON in {path}\n{error}\nFix the syntax or remove the file.'
             )

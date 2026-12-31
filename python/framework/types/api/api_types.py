@@ -6,9 +6,7 @@ because FastAPI requires Pydantic for automatic OpenAPI schema generation
 and response serialization.
 """
 
-from typing import Optional
-
-from pydantic import BaseModel
+from typing import Any, Dict, Optional
 
 from python.framework.types.activity_registry_types import ActivityKind, ActivityState
 from python.framework.types.config_types.api_auth_config_types import AccountKind
@@ -16,9 +14,11 @@ from python.framework.types.config_types.data_origin_config_types import OriginC
 from python.framework.types.coverage_report_types import GapCategory
 from python.framework.types.machine_resources_types import LimitSource, PressureLevel
 from python.framework.types.run_origin_types import RunChannel
+from python.framework.types.served_model import ServedModel
+from python.framework.types.store_types import StoreId
 
 
-class ApiContractResponse(BaseModel):
+class ApiContractResponse(ServedModel):
     """
     Which CONTRACT this server serves, beside which app version happens to be running.
 
@@ -35,7 +35,7 @@ class ApiContractResponse(BaseModel):
     changes: list[str] = []
 
 
-class HealthResponse(BaseModel):
+class HealthResponse(ServedModel):
     """
     Whether the server answers, since when, and which installation answers — open, so it carries
     nothing a stranger could use.
@@ -60,7 +60,7 @@ class HealthResponse(BaseModel):
     host_name: Optional[str] = None
 
 
-class CallerResponse(BaseModel):
+class CallerResponse(ServedModel):
     """
     Who the server takes the caller to be — which no other route tells them (#551).
 
@@ -81,6 +81,9 @@ class CallerResponse(BaseModel):
             record it as its `person`
         account_kind: `person` or `service`
         display_name: The account's human-readable name
+        profile_picture: The id of the account's picture, fetched from
+            `/api/v1/pictures/file?picture_id=<id>`; null while gating is off, and when the
+            account names none
         grants: What the token may reach, as `<surface>:<name>` entries; empty while gating is off
         note: The token's own note — who holds it
     """
@@ -89,11 +92,12 @@ class CallerResponse(BaseModel):
     account: str | None = None
     account_kind: AccountKind | None = None
     display_name: str | None = None
+    profile_picture: str | None = None
     grants: list[str] = []
     note: str | None = None
 
 
-class MachineCpuResponse(BaseModel):
+class MachineCpuResponse(ServedModel):
     """
     The processors the server's processes may use, and how busy the machine was (#595).
 
@@ -110,7 +114,7 @@ class MachineCpuResponse(BaseModel):
     window_s: float | None = None
 
 
-class MachineMemoryResponse(BaseModel):
+class MachineMemoryResponse(ServedModel):
     """
     The memory the server's processes may use, and how much is in use (#595).
 
@@ -130,7 +134,29 @@ class MachineMemoryResponse(BaseModel):
     critical_at_pct: float
 
 
-class MachineResourcesResponse(BaseModel):
+# What makes one disk row unique: the stores that live on the filesystem it describes — several
+# stores usually share one, and the row says which, never the machine's path to it
+MACHINE_DISK_ROW_KEY = ['stores']
+
+
+class MachineDiskResponse(ServedModel):
+    """
+    One filesystem a session's stores live on, and how much room it still has (#632).
+
+    Args:
+        stores: The stores whose root lies on it, sorted — the row's key
+        free_bytes: The room a process that is not root may still use: the last 5 to 10 % of a
+            filesystem is reserved for root, and a session running as root writes into it
+        total_bytes: The filesystem's size
+        free_pct: `free_bytes` as a share of `total_bytes`; null for a filesystem that reports no size
+    """
+    stores: list[StoreId]
+    free_bytes: int
+    total_bytes: int
+    free_pct: Optional[float]
+
+
+class MachineResourcesResponse(ServedModel):
     """
     What the machine this server runs on has and uses, read at one instant (#595).
 
@@ -140,12 +166,16 @@ class MachineResourcesResponse(BaseModel):
         memory: The memory, with the thresholds it is graded against
         pressure_level: `ok`, `warn` or `critical` — graded on memory alone
         pressure_reasons: One sentence for a person per reason; empty when the level is `ok`
+        disks: The filesystems a session's stores live on (#632) — one row per filesystem
+        keys: What makes one row of each list unique
     """
     measured_at: str
     cpu: MachineCpuResponse
     memory: MachineMemoryResponse
     pressure_level: PressureLevel
     pressure_reasons: list[str] = []
+    disks: list[MachineDiskResponse] = []
+    keys: dict[str, list[str]] = {'disks': MACHINE_DISK_ROW_KEY}
 
 
 # What makes one activity row unique, declared beside the list so a consumer cannot key on the wrong
@@ -154,7 +184,7 @@ class MachineResourcesResponse(BaseModel):
 ACTIVITY_ROW_KEY = ['activity_id']
 
 
-class ActivityRow(BaseModel):
+class ActivityRow(ServedModel):
     """
     One activity running on the machine this server runs on (#603).
 
@@ -203,7 +233,7 @@ class ActivityRow(BaseModel):
     process_count: int
 
 
-class ActivityListResponse(BaseModel):
+class ActivityListResponse(ServedModel):
     """
     What runs on the machine this server runs on, read at one instant (#603).
 
@@ -229,11 +259,11 @@ class ActivityListResponse(BaseModel):
     activities: list[ActivityRow]
 
 
-class BrokerListResponse(BaseModel):
+class BrokerListResponse(ServedModel):
     brokers: list[str]
 
 
-class SymbolInfo(BaseModel):
+class SymbolInfo(ServedModel):
     symbol: str
     market_type: str
     # The instrument's smallest price step, from the broker's configuration — what a computed
@@ -242,18 +272,25 @@ class SymbolInfo(BaseModel):
     tick_size: Optional[float] = None
 
 
-class SymbolListResponse(BaseModel):
+class SymbolListResponse(ServedModel):
     key: list[str] = ['symbol']
     symbols: list[SymbolInfo]
 
 
-class CoverageResponse(BaseModel):
+class CoverageResponse(ServedModel):
     start: str          # ISO-8601 UTC
     end: str            # ISO-8601 UTC
     timeframes: list[str]
+    # Whose data the symbol's bars were rendered from (#647), distinct, sorted, comma-joined — the
+    # shape every other served `data_origin_classes` has. `external` marks a venue's published history,
+    # the rest our own collection. Empty where the bar files predate the origin stamp
+    data_origin_classes: str = ''
+    # Where our own collection takes over from a venue's published history — the seam, ISO-8601 UTC.
+    # None where the bars hold no external history before collected data
+    collected_since: Optional[str] = None
 
 
-class BarResponse(BaseModel):
+class BarResponse(ServedModel):
     t: int              # unix seconds UTC, bar OPEN time
     o: float
     h: float
@@ -263,19 +300,19 @@ class BarResponse(BaseModel):
     tc: int             # ticks aggregated into this bar
 
 
-class TimeframeInfo(BaseModel):
+class TimeframeInfo(ServedModel):
     name: str
     minutes: int
 
 
-class TimeframeListResponse(BaseModel):
+class TimeframeListResponse(ServedModel):
     # What makes one row unique (§49) — every served list says so, and a consumer can
     # assert it rather than read it.
     key: list[str] = ['name']
     timeframes: list[TimeframeInfo]
 
 
-class ValidationCheckRow(BaseModel):
+class ValidationCheckRow(ServedModel):
     """
     One validation check, as a reader needs it.
 
@@ -290,23 +327,35 @@ class ValidationCheckRow(BaseModel):
     description: str
 
 
-class ValidationCheckListResponse(BaseModel):
+class ValidationCheckListResponse(ServedModel):
     """Every check a finding can name — the vocabulary behind every `check` id served."""
     key: list[str] = ['check']
     checks: list[ValidationCheckRow]
 
 
-class IndicatorPointResponse(BaseModel):
+class DrawingTypesResponse(ServedModel):
+    """
+    The drawing vocabulary as JSON Schema (#379) — what a served drawing's fields hold, so a client
+    generates its own types from it rather than copying a description.
+
+    Args:
+        indicator_series: The JSON Schema of one indicator series entry, as the recorded streams
+            serve it, the style vocabulary in its definitions
+    """
+    indicator_series: Dict[str, Any]
+
+
+class IndicatorPointResponse(ServedModel):
     t: int              # unix seconds UTC, bar OPEN time — same basis as BarResponse
     v: float            # the indicator's value at that bar
 
 
-class GapResponse(BaseModel):
+class GapResponse(ServedModel):
     """
     One interruption in a symbol's archive, with what it was and whose data it lies in.
 
     A venue outage and a quiet weekend are different facts, and `category` is what keeps
-    them apart — the reader never has to infer it from the duration. `origin_class` says whose
+    them apart — the reader never has to infer it from the duration. `data_origin_class` says whose
     silence it is: in a venue's published history (`external`) nobody of ours was collecting,
     so a gap there is a stretch without trades at the venue, with nothing to re-collect.
     """
@@ -318,25 +367,25 @@ class GapResponse(BaseModel):
     reason: str
     # The origin class of the tick file the gap lies in or follows; null when no tick file
     # could be found for it
-    origin_class: Optional[OriginClass] = None
-    # The origin class of the tick file after the gap — it differs from `origin_class` only at
+    data_origin_class: Optional[OriginClass] = None
+    # The origin class of the tick file after the gap — it differs from `data_origin_class` only at
     # a seam, where one origin's data ends and another's begins
-    origin_class_after: Optional[OriginClass] = None
+    data_origin_class_after: Optional[OriginClass] = None
 
 
-class GapYearResponse(BaseModel):
+class GapYearResponse(ServedModel):
     """The gaps that mean missing data, of one year and one data origin, counted per category."""
 
     year: int                   # the year a gap STARTED in
     # null for the gaps no tick file could be found for
-    origin_class: Optional[OriginClass] = None
+    data_origin_class: Optional[OriginClass] = None
     short: int
     moderate: int
     large: int
     hours_without_data: float
 
 
-class CoverageGapsResponse(BaseModel):
+class CoverageGapsResponse(ServedModel):
     """
     Coverage span, the gap count per category, the gaps counted per year and origin, and the
     gaps themselves — all of them, or those the filters asked for.
@@ -353,5 +402,5 @@ class CoverageGapsResponse(BaseModel):
     # What makes one row of each list unique. A gap is identified by when it STARTED: two gaps
     # of one symbol cannot open at the same instant, and the category is a classification of
     # the same interruption rather than a second one. A year holds one row per data origin.
-    keys: dict[str, list[str]] = {'gaps': ['start'], 'gaps_by_year': ['year', 'origin_class']}
+    keys: dict[str, list[str]] = {'gaps': ['start'], 'gaps_by_year': ['year', 'data_origin_class']}
     gaps: list[GapResponse]

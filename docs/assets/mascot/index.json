@@ -1,0 +1,146 @@
+{
+  "_comment": "The pictures of the Finiex mascot set this repository carries. 'pictures' are copied unchanged, each with its entry from the set's index; the set is served by FiniexRAGEngine at GET /v1/mascot. The API serves them at GET /api/v1/pictures, and an account names one as its profile_picture. 'traced' are vector copies of four marks, drawn from the set's PNG named in traced_from; they are not served, and are what the README shows. A test holds every file to its hash. Rights: LICENSE.md beside this file.",
+  "rights": {
+    "notice": "Pip™ and Pipette™ are the official mascots of the Finiex™ group. Copyright (c) 2026 Frank Krätzig. All rights reserved.",
+    "terms": "LICENSE.md"
+  },
+  "pictures": [
+    {
+      "id": "brand.signet-round",
+      "file": "brand/signet-round.png",
+      "size": [
+        538,
+        549
+      ],
+      "bytes": 150599,
+      "category": "brand",
+      "use": "the signet on a navy disc — a round avatar or profile picture",
+      "reads_on": [
+        "light",
+        "dark"
+      ],
+      "sha256": "fc2cf8c4e878f422b1b44750c68da2758bfc88e667dcdd9b97a0b3190e8a8767"
+    },
+    {
+      "id": "brand.signet-round-light",
+      "file": "brand/signet-round-light.png",
+      "size": [
+        536,
+        547
+      ],
+      "bytes": 160538,
+      "category": "brand",
+      "use": "the signet outlined in a navy ring, white inside",
+      "reads_on": [
+        "light",
+        "dark"
+      ],
+      "sha256": "96b1824e35c25bfc1de2fd86ee8b4bf0f0fb6eefba09e34a36f6ed4fdd7555d3"
+    },
+    {
+      "id": "brand.signet",
+      "file": "brand/signet.png",
+      "size": [
+        526,
+        527
+      ],
+      "bytes": 139592,
+      "category": "brand",
+      "use": "the signet: a white F with the red bar on a navy rounded square — app icon, favicon, avatar",
+      "reads_on": [
+        "light",
+        "dark"
+      ],
+      "sha256": "07928d87c74c2e1ac7e83f2eda2dc37c6a76d26a071268df1419839b04f0da79"
+    },
+    {
+      "id": "brand.signet-light",
+      "file": "brand/signet-light.png",
+      "size": [
+        521,
+        519
+      ],
+      "bytes": 116457,
+      "category": "brand",
+      "use": "the signet outlined: a navy F on white in a navy frame",
+      "reads_on": [
+        "light",
+        "dark"
+      ],
+      "sha256": "2b9e992144e09bfd129e2a1ddfac81da760e025edf2246ed3f6b2ecbcdf26369"
+    },
+    {
+      "id": "brand.wordmark",
+      "file": "brand/wordmark.png",
+      "size": [
+        536,
+        164
+      ],
+      "bytes": 75914,
+      "category": "brand",
+      "use": "the FINIEX wordmark (navy, red underline) — needs a light ground or a light card in dark mode",
+      "reads_on": [
+        "light"
+      ],
+      "sha256": "a95493c69e64ffb6160f6f224aff6a7a70bc857f17fc6acae8285d8b22550883"
+    },
+    {
+      "id": "brand.wordmark-on-dark",
+      "file": "brand/wordmark-on-dark.png",
+      "size": [
+        536,
+        164
+      ],
+      "bytes": 24267,
+      "category": "brand",
+      "use": "the wordmark on a dark ground (derived: navy letters made white)",
+      "reads_on": [
+        "dark"
+      ],
+      "sha256": "2607c287a14d77a4745320eb1695e4e27894d85310eeb395224786788e52b6ae"
+    },
+    {
+      "id": "avatar.wink",
+      "file": "avatar/wink.png",
+      "size": [
+        687,
+        689
+      ],
+      "bytes": 532886,
+      "category": "avatar",
+      "character": "pip",
+      "use": "the profile picture: the persona itself",
+      "reads_on": [
+        "light",
+        "dark"
+      ],
+      "sha256": "0c2c50c9b58617bbcf6498820b35c20f03fee4cbacaa82184ee53fc14cf21c9a"
+    }
+  ],
+  "traced": [
+    {
+      "file": "brand/wordmark.svg",
+      "traced_from": "brand.wordmark",
+      "bytes": 1438,
+      "sha256": "e2cfeb45504b797a04ff00982d84c8a5d464347886a90ad7b1ed840e4320ffcb"
+    },
+    {
+      "file": "brand/wordmark-on-dark.svg",
+      "traced_from": "brand.wordmark-on-dark",
+      "bytes": 1475,
+      "sha256": "7af7c7fcddb2fae6a60726992bd3e1aba95caf824b3a86dc423a3dd72eb15961"
+    },
+    {
+      "file": "brand/signet-round.svg",
+      "traced_from": "brand.signet-round",
+      "bytes": 6557,
+      "sha256": "bcdcff9648f0900bad5408d485ce6b3c45c9121fd7dfa74a4b5cb9c9c8738fac"
+    },
+    {
+      "file": "brand/signet.svg",
+      "traced_from": "brand.signet",
+      "bytes": 3096,
+      "sha256": "94fcec525e6912ba8b1b92dc9a13a487098630ba03e8908bd0831691f22873fa"
+    }
+  ]
+}

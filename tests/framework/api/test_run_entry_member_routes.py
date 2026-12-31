@@ -15,7 +15,7 @@ _RUN_ROUTES = '/api/v1/reports/runs/{run_id}/'
 
 # Routes below a run that serve something other than a file of its directory, and the store they
 # serve it from.
-_FROM_OTHER_STORES = {'config': StoreId.RUN_CONFIGS}
+_FROM_OTHER_STORES = {'config': StoreId.RUN_CONFIGS, 'rendered-config': StoreId.RUN_CONFIGS}
 
 
 def _served_below_a_run() -> set:

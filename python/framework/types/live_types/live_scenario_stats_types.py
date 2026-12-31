@@ -8,6 +8,7 @@ Contains:
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Dict, Optional
 
 from python.framework.types.live_types.live_core_snapshot_types import LiveCoreSnapshot
@@ -38,7 +39,7 @@ class LiveScenarioStats:
         first_tick_time: ISO timestamp of first tick
         current_tick_time: ISO timestamp of current tick
         tick_timespan_seconds: Elapsed simulation time
-        portfolio_dirty_flag: Dirty flag for lazy evaluation transparency
+        run_started_at: When the run started, as its header records it
         portfolio_stats: Full PortfolioStats (optional, detailed mode only)
         current_bars: Serialized current bars per timeframe (optional, detailed mode only)
     """
@@ -56,8 +57,8 @@ class LiveScenarioStats:
     current_tick_time: Optional[str] = None
     tick_timespan_seconds: float = 0.0
 
-    # Basic Portfolio Info (batch-specific)
-    portfolio_dirty_flag: bool = False
+    # The run's start. A runtime is counted from the monotonic start the screen is given instead
+    run_started_at: Optional[datetime] = None
 
     # Detailed exports (optional - two-tier!). Not rendered by the console today —
     # carried typed for a future visual-channel consumer (#379).
