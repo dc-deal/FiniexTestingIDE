@@ -73,12 +73,14 @@ zeros is a run's age rather than a contradiction.
 
 ## The decline, and why the share is carried rather than computed
 
-`account_max_drawdown` is the amount, `max_equity` the peak it fell from, `account_max_dd_pct` the
-share it was — **all three from the same account**, named by `account_max_drawdown_unit`.
+`account_max_drawdown` is the amount, `account_max_dd_pct` the share it was of the peak it fell from,
+`max_equity` the highest equity the account reached — **all three from the same account**, named by
+`account_max_drawdown_unit`.
 
 The share is carried rather than derived from the other two because it was measured against the
-peak standing at the time. Dividing the stored amount by the stored peak is a different
-calculation and answers a different question. Where no account declined, the trio names the first
+peak standing at the time, and `max_equity` may have come after it: an account that goes 120, 90, 150
+fell 30 from 120, a quarter, and its `max_equity` is 150. Dividing the one by the other gives a fifth,
+a share it never fell. Where no account declined, the trio names the first
 account and its peak.
 
 Over several accounts the trio is the deepest account's, never a sum.

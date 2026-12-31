@@ -228,8 +228,8 @@ That is why the row names its figures the way it does:
   starting holding of the base asset is not in it, so the two do not subtract to a result —
   `net_profit` is the realised result, and `unrealized_pnl` beside it what was still open.
 - **The drawdown trio is the deepest account's**, never a sum, and `account_max_drawdown_unit`
-  names which account that was. The amount, the peak it fell from (`max_equity`) and the share
-  (`account_max_dd_pct`) all come from that same account — one account's decline shown over
+  names which account that was. The amount, that account's highest equity (`max_equity`) and the
+  share (`account_max_dd_pct`) all come from that same account — one account's decline shown over
   another's peak was a real defect.
 - **Where no account declined**, the trio names the first account and its peak.
 

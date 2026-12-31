@@ -24,6 +24,7 @@ from python.api.field_catalog.order_field_entries import ORDER_FIELD_ENTRIES
 from python.api.field_catalog.run_block_field_entries import RUN_BLOCK_FIELD_ENTRIES
 from python.api.field_catalog.run_header_field_entries import RUN_HEADER_FIELD_ENTRIES
 from python.api.field_catalog.run_list_field_entries import RUN_LIST_FIELD_ENTRIES
+from python.api.field_catalog.run_summary_field_entries import RUN_SUMMARY_FIELD_ENTRIES
 from python.framework.types.api.directory_types import (
     ConfigConflict,
     DirectoryDetailResponse,
@@ -52,7 +53,9 @@ from python.framework.types.api.report_types import (
     RunListResponse,
     RunResultFigures,
     RunSummary,
+    RunSummaryCurrency,
     ScenarioDetailsRow,
+    TradeAnalytics,
     TradeHistoryRow,
     WarningsErrorsOutcome,
 )
@@ -81,12 +84,19 @@ COVERED_MODELS: Tuple[Type[ServedModel], ...] = (
     DirectoryRow,
     DirectoryScenario,
     RunListFigures,
+    RunSummaryCurrency,
 )
 
 # The served models of which only single fields have an entry, each with their keys. A model whose
 # last field gets one moves to `COVERED_MODELS`
 PARTLY_COVERED_MODELS: Dict[Type[ServedModel], Tuple[str, ...]] = {
-    RunSummary: ('tick_timespan_total_seconds',),
+    RunSummary: ('orders_submitted', 'orders_adopted', 'orders_executed', 'orders_denied',
+                 'orders_rejected', 'orders_cancelled', 'orders_expired', 'orders_undelivered',
+                 'orders_unaccounted', 'sl_tp_triggered', 'unit_count', 'tick_timespan_seconds',
+                 'tick_timespan_total_seconds', 'units_declared', 'units_disabled', 'units_absent',
+                 'signal_fresh_ratio', 'disturbance_episode_count', 'disturbance_stale_seconds',
+                 'disturbance_source_count', 'disturbance_stress_injected', 'execution_rate_pct'),
+    TradeAnalytics: ('trade_count',),
     WarningsErrorsOutcome: ('shutdown_mode',),
     ScenarioDetailsRow: ('execution_time_ms',),
     BrokerSymbolRow: ('swap_long', 'swap_short'),
@@ -114,7 +124,8 @@ UNCOVERED_MODELS: Dict[Type[ServedModel], str] = {
 
 FIELD_ENTRIES: Tuple[FieldEntry, ...] = (
     RUN_BLOCK_FIELD_ENTRIES + RUN_HEADER_FIELD_ENTRIES + RUN_LIST_FIELD_ENTRIES
-    + ORDER_FIELD_ENTRIES + DEPLOYMENT_FIELD_ENTRIES + BROKER_FIELD_ENTRIES + DIRECTORY_FIELD_ENTRIES)
+    + RUN_SUMMARY_FIELD_ENTRIES + ORDER_FIELD_ENTRIES + DEPLOYMENT_FIELD_ENTRIES
+    + BROKER_FIELD_ENTRIES + DIRECTORY_FIELD_ENTRIES)
 
 # Where a sentence ends: a full stop, a space and a new start — never after an abbreviation
 _SENTENCE_END = re.compile(r'(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[`A-Z])')

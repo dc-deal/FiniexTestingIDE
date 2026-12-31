@@ -219,6 +219,8 @@ class TradeAnalytics(ServedModel):
     """
     currency: str = ''      # account currency this aggregate is over
     trade_count: int = 0    # trades in this currency group
+    """How many trades closed. Here the ones in this account currency."""
+
     # None = not measured: no trade has a defined R, as with a logic that keeps its own exits
     expectancy: float | None    # mean R over trades with a defined R
     # None = not measured (no R-defined winner / loser) — never 0.0, which a reader cannot
@@ -238,7 +240,7 @@ class TradeAnalytics(ServedModel):
     total_fees: float = 0.0  # Σ fees over the group
     # The WORST single excursion, beside the means above (#537). A mean says how much heat the
     # average trade took; this says how much the worst one did, which is the figure a stop level
-    # is actually judged against. Stored as the P&L magnitude, like its means.
+    # is actually judged against. Stored as the P&L magnitude; the means keep the sign.
     largest_mae: float = 0.0
     largest_mfe: float = 0.0
     # Mean holding time in seconds. Cheap here, and it is the axis a booking period makes
@@ -2000,26 +2002,67 @@ class RunSummaryCurrency(ServedModel):
     P&L-denominated fields never mix currencies.
     """
     currency: str
+    """The account currency the amounts are in. Amounts in two currencies are never added."""
+
     net_pnl: float          # ← PortfolioAggregateRow.net_profit
+    """The realised profit or loss after fees. What is still open is not in it."""
+
     profit_factor: float | None  # ← PortfolioAggregateRow (None = no losing trade)
+    """
+    What the winning trades won, divided by what the losing trades lost. Null where no trade lost,
+    so a zero always means that nothing was won.
+    """
+
     win_rate: float         # ← PortfolioAggregateRow.win_rate
+    """
+    The share of the closed trades that won, between 0 and 1. A zero beside no closed trade means
+    that nothing was measured.
+    """
+
     # ← PortfolioAggregateRow.account_max_drawdown. None only on a booking period sealed before
     # the account's equity curve had its first valuation: nothing was measured, and a zero
     # would say a decline was measured as none (#476).
     account_max_drawdown: float | None
+    """
+    The account's deepest drawdown so far, as an amount in its currency. Over several accounts it
+    is the deepest of them, never a sum.
+    """
+
     # The peak it fell from and the share it was, from the SAME unit as the amount. The
     # percentage is not derivable from the other two — it was measured against the peak
     # standing at the time — and the ledger is the one record that has to carry it, because
     # a live row is cumulative over its deployment and a reader comparing rows needs both.
     # None on the same terms as the amount.
     max_equity: float | None = 0.0
+    """
+    The highest value the account's equity reached. Over several accounts it is the peak of the one
+    with the deepest drawdown, not the highest of all.
+    """
+
     account_max_dd_pct: float | None = 0.0
+    """
+    The account's deepest drawdown, in percent of the peak it fell from. It is measured against the
+    peak standing at the time, so it need not be the amount divided by the highest equity.
+    """
+
     # ← PortfolioAggregateRow.account_max_drawdown_unit; '' on a booking period, which is one
     # unit's own row.
     account_max_drawdown_unit: str = ''
+    """
+    The unit whose account had the deepest drawdown. Empty on a booking period, which belongs to
+    one unit.
+    """
+
     total_fees: float       # ← PortfolioAggregateRow.total_fees (closed trades)
+    """
+    What closed trades cost in commission and swap. The fees of a position still open are not in
+    it.
+    """
+
     # ← PortfolioAggregateRow.fees_charged; None on a booking period, whose costs are its trades'
     fees_charged: float | None = None
+    """Everything the run was charged in commission and swap, open positions included."""
+
     # The two halves `profit_factor` is the quotient OF. Carried because a rate cannot be
     # folded out of two rows while its COMPONENTS can be summed on any level: without these,
     # a session's profit factor is not recoverable from its booking periods and a
@@ -2027,39 +2070,124 @@ class RunSummaryCurrency(ServedModel):
     # already had this property through winning_trades / total_trades; this gives it to the
     # second rate. Appended, so older fragments read back as 0.0.
     gross_profit: float = 0.0   # ← PortfolioAggregateRow.total_profit (Σ of winning trades)
+    """
+    The net results of the winning trades, added up. Together with the losing side it lets a profit
+    factor be formed over several rows.
+    """
+
     gross_loss: float = 0.0     # ← PortfolioAggregateRow.total_loss  (Σ of losing trades, positive)
+    """The net results of the losing trades, added up and stated as a positive amount."""
+
     total_trades: int
+    """How many trades closed. A position that is still open is not counted."""
+
     winning_trades: int
+    """How many closed trades ended with a net result above zero."""
+
     losing_trades: int
+    """How many closed trades ended with a net result below zero."""
+
     # #492 — realised and valued, kept apart. A sweep that ranks on net_pnl alone puts a
     # combination still HOLDING a winner below one that closed it, which is the same distortion
     # the force-close used to cause in the other direction.
     unrealized_pnl: float = 0.0
+    """
+    The profit or loss of what is still open, valued at the last price. It is never part of the net
+    result.
+    """
+
     # The closing equity of ONE account — a booking period's always, the run's only when it has
     # one account in this currency, None otherwise. The sum over several accounts is
     # `total_final_equity`; how many there were is `unit_count` (None on a booking period).
     final_equity: float | None = 0.0
+    """
+    What the account was worth at the end, open positions included. It belongs to one account, so
+    it is null where the row covers several.
+    """
+
     total_final_equity: float | None = None
+    """What all accounts were worth at the end, added up. No single account ever held the sum."""
+
     total_initial_balance: float | None = None
+    """
+    The cash the accounts started with, added up. An asset an account held at the start is not in
+    it.
+    """
+
     unit_count: int | None = None
+    """How many units the figures come from. Here those with an account in this currency."""
+
     open_position_count: int = 0
+    """How many positions were still open at the end."""
+
     expectancy: float | None    # ← TradeAnalytics.expectancy (None = no R-defined trade)
+    """
+    The average result of a trade, measured in what it risked (R). Only trades with a stop loss
+    count, because without one nothing says what was risked.
+    """
+
     avg_win_r: float | None     # ← TradeAnalytics (None = no R-defined winner)
+    """The average result of the winning trades, measured in what they risked (R)."""
+
     avg_loss_r: float | None    # ← TradeAnalytics (None = no R-defined loser)
+    """The average result of the losing trades, measured in what they risked (R)."""
+
     r_trade_count: int      # ← TradeAnalytics.r_trade_count
+    """
+    How many closed trades carried a stop loss, so that their result can be stated in R. The R
+    figures rest on these trades alone.
+    """
+
     r_win_count: int = 0
+    """How many of the trades with an R won."""
+
     r_loss_count: int = 0
+    """How many of the trades with an R lost."""
+
     # The excursion, duration and streak figures (#537) — the same shape TradeAnalytics computes,
     # carried here so a booking period and a whole run describe themselves with one vocabulary.
     # They are cheap: one pass over the records the analytics already walked.
     avg_mae_winners: float = 0.0
+    """
+    How far the winning trades stood in loss at their worst moment, on average. An amount before
+    fees and negative, as a loss is; large beside the wins, it says the stop is tight.
+    """
+
     avg_mae_losers: float = 0.0
+    """
+    How far the losing trades stood in loss at their worst moment, on average. An amount before
+    fees and negative, as a loss is.
+    """
+
     avg_mfe_losers: float = 0.0
+    """
+    How far the losing trades stood in profit at their best moment, on average. An amount before
+    fees: what was within reach and not taken.
+    """
+
     largest_mae: float = 0.0
+    """
+    The furthest any one trade stood in loss while it was open. An amount before fees, stated as a
+    positive number.
+    """
+
     largest_mfe: float = 0.0
+    """The furthest any one trade stood in profit while it was open. An amount before fees."""
+
     avg_trade_duration_s: float = 0.0
+    """How long a trade was open on average, in seconds."""
+
     max_consecutive_wins: int = 0
+    """
+    The most winning trades one account closed in a row. The streaks of several accounts are never
+    joined.
+    """
+
     max_consecutive_losses: int = 0
+    """
+    The most losing trades one account closed in a row. The streaks of several accounts are never
+    joined.
+    """
 
 
 class BookingPeriodRow(ServedModel):
@@ -2293,19 +2421,55 @@ class RunSummary(RunScopedReport):
     """
     currencies: list[RunSummaryCurrency]
     orders_submitted: int = 0
+    """How many orders were sent to the venue, to open and to close."""
+
     orders_adopted: int = 0
+    """How many orders the session took over from the one before it. A backtest starts with none."""
+
     orders_executed: int = 0
+    """How many orders were executed, to open and to close."""
+
     orders_denied: int = 0
+    """
+    How many orders were refused before anything was sent. Reasons are the lot size, the funds or a
+    check of the run itself.
+    """
+
     orders_rejected: int = 0
+    """How many orders the venue refused."""
+
     orders_cancelled: int = 0
+    """How many orders were cancelled, on request or by the venue."""
+
     orders_expired: int = 0
+    """How many orders ran out of time. In a backtest that includes the end of its data."""
+
     orders_undelivered: int = 0
+    """How many orders the venue confirmed it never received."""
+
     orders_unaccounted: int = 0
+    """
+    How many orders the session stopped asking about without an answer. The venue may still hold
+    them.
+    """
+
     sl_tp_triggered: int = 0
+    """How many positions were closed because a stop loss or take profit level was reached."""
+
     unit_count: int = 0     # sim: N scenarios | live: 1
+    """
+    How many units the figures come from. Here all of the run: the scenarios of a backtest, 1 in a
+    session.
+    """
+
     # The market time the run processed, as its units' TICK TIMESPANS covered together: a stretch
     # two scenarios share counts once. None where no unit recorded one.
     tick_timespan_seconds: float | None = None
+    """
+    The market time the processed ticks cover, in seconds. A stretch two scenarios share counts
+    once. Null where no unit recorded it.
+    """
+
     tick_timespan_total_seconds: float | None = None
     """
     The market time of the run's units added up, in seconds. It measures the work, each scenario
@@ -2318,19 +2482,45 @@ class RunSummary(RunScopedReport):
     # they are stated. None = NOT STATED: a run recorded before contract 6 never counted them,
     # and a 0 there would be a figure the equation then disproves (contract 9).
     units_declared: int | None = None
+    """How many units the configuration names, switched-off ones included."""
+
     units_disabled: int | None = None
+    """How many units were switched off and never attempted."""
+
     units_absent: list[AbsentUnitRow] | None = None
+    """The units that were attempted and produced nothing, each with its reason."""
+
     # Weakest SIGNAL channel of the run (#433): min fresh ratio over all usages. None = no
     # SIGNAL worker was involved — deliberately NOT 1.0, which would claim a perfect feed.
     # Rides into the run-results ledger so a sweep/robustness ranking carries the data
     # quality its rows were produced under.
     signal_fresh_ratio: float | None = None
+    """
+    The share of ticks the weakest signal source was fresh for, between 0 and 1. It is the lowest
+    over the run's signal sources, never their average.
+    """
+
     # Feed disturbance totals (#451) — the executive line reads these, it does not re-scan
     # the episodes. Zero everywhere = the run saw no outage in either staleness domain.
     disturbance_episode_count: int = 0
+    """
+    How many times a feed went stale during the run. An outage two units saw counts for each of them.
+    """
+
     disturbance_stale_seconds: float = 0.0
+    """
+    How long feeds were stale, all episodes added up, in seconds. Two feeds stale at the same time
+    count twice, and so does one outage that two units saw.
+    """
+
     disturbance_source_count: int = 0
+    """
+    How many data sources went stale at least once. The market data and a signal source count apart.
+    """
+
     disturbance_stress_injected: int = 0
+    """How many of the stale episodes a stress test caused on purpose."""
+
     # What makes one row of each list unique (§49). An absent unit is keyed like every other
     # per-unit row, so it can be matched against the roster in `scenario-details`.
     keys: dict[str, list[str]] = {'currencies': ['currency'], 'units_absent': ['name']}
@@ -2339,7 +2529,7 @@ class RunSummary(RunScopedReport):
     @property
     def execution_rate_pct(self) -> float:
         """
-        The share of the run's handled orders that executed — the aggregated portfolio's formula
+        The share of the handled orders that executed, in percent. The aggregated portfolio's formula
         over the run's counts, read from them wherever the summary is read.
 
         Returns:

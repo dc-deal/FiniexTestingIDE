@@ -613,6 +613,12 @@ it is generated on another commit than theirs, and its `valid_until` counts from
 start. Not the *evidence grade* of a run's data. See
 [Field Study](tests/live_field_study/field_study_guide.md#certificate).
 
+**excursion · MAE · MFE** (`mae_pnl`, `mfe_pnl`, `largest_mae`) — How far a trade stood in loss at
+its worst moment (MAE) and in profit at its best (MFE) while it was open. *Maximum adverse
+excursion* and *maximum favourable excursion*. As an amount, both are the result before fees at that
+moment. They say what the result alone cannot: a trade that closed flat may have been deep in loss
+first. A drawdown is the account's decline, never one trade's.
+
 **execution time** — How long a run or one of its units took in real time: `execution_time_ms` for a
 scenario, `execution_time_s` for a whole backtest run. Measured on the machine, like the *wall
 clock*, never in market time. It says nothing about how much market time was processed — that is the
@@ -1095,6 +1101,12 @@ one of OUR executions on an order event or an execution row. A live session reco
 ids around each outage of its tick stream, never on a tick. See
 [AutoTrader Data Intake](autotrader/autotrader_data_intake.md).
 
+**R · R-multiple** (`r_multiple`, `expectancy`, `avg_win_r`) — A trade's result measured in what it
+risked: 1 R is the loss its stop loss would have taken. A trade that risked 50 and earned 75 made
++1.5 R; one stopped out at its level lost about 1 R. It makes trades of different sizes comparable.
+A trade whose position carried no stop loss has no R — undefined, not zero — so every average in R
+rests on fewer trades than closed, and the count beside it says on how many.
+
 **reading** (`reading` of a divergence report) — The rules a comparison is read by: `run`, the
 thirty-day run, every binding measure judged over at least 25 compared days; `rehearsal`, the run
 before it, with no floor of days and measure 2 described rather than judged. Not the reading of a
@@ -1413,10 +1425,10 @@ recorded on every run header. See [Introduction](introduction_to_the_ide.md#the-
 
 **time basis** — What a bar's time stamp marks: the open of its period.
 
-**total final equity** (`total_final_equity`) — The closing equities of several accounts added up,
-beside `total_initial_balance`: a total no single *account* held. On a run with one account it
-equals that account's `final_equity`. The results ledger carries it per run and currency, so a sweep
-can rank by its combinations' end equity.
+**total final equity** (`total_final_equity`) — What all accounts were worth at the end, added up.
+Beside it stands `total_initial_balance`. No single *account* held the sum. On a run with one
+account it equals that account's `final_equity`. The results ledger carries it per run and currency,
+so a sweep can rank by its combinations' end equity.
 
 **trade** — One close of a position, as the trade history records it: a full close books one, each
 partial close one more, so a trade is not its position. Its key is the unit, the position and the

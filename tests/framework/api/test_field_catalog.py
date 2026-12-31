@@ -68,6 +68,9 @@ _OTHER_MEANING: Dict[Tuple[str, str], str] = {
     ('PriceFormat', 'type'): 'how a price is written on an axis',
     ('DrawingStyle', 'role'): 'what a drawn series is for',
     ('VenueOrderRow', 'direction'): "the order's side at the venue: one that closes a long is short",
+    ('BookingPeriodRow', 'max_equity'): "the highest inside the period, not the account's so far",
+    ('BookingUnitTotalRow', 'max_equity'): 'the highest over the periods of the total',
+    ('DeploymentBookingPeriodRow', 'max_equity'): 'the highest inside the period',
 }
 
 

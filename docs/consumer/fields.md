@@ -60,6 +60,7 @@ In these responses the key is another figure or another thing, so do not use the
 | `kind` | which kind of configuration a file holds | the drawing of an indicator series: how the series is drawn |
 | `changes` | the uncommitted changes of a repository | [the contract](/api/v1/docs/server): what a contract moved |
 | `direction` | the direction of the position, `long` or `short` | an order in [`venue_orders`](/api/v1/docs/order-events): the order's own side at the venue, so an order that closes a long reads `short` |
+| `max_equity` | the highest equity the account reached so far | [booking periods](/api/v1/docs/booking-periods), a unit's total and a deployment's periods included: the highest inside the period or periods of the row |
 
 In these the row fits, and the form differs:
 
@@ -80,11 +81,11 @@ In these the row fits, and the form differs:
 ## A field without a row
 
 Not every field is described yet: the catalog grows block by block. It holds every field of a row of
-the [run list](/api/v1/docs/runs), of a [run header](/api/v1/docs/run-header), its blocks included, and of the
-[configuration directory](/api/v1/docs/directory),
+the [run list](/api/v1/docs/runs), of a [run header](/api/v1/docs/run-header), its blocks included, of the
+[run summary](/api/v1/docs/run-summary) and of the [configuration directory](/api/v1/docs/directory),
 and single fields of other responses, whose key says least about them: of orders, trades, booking
-periods, deployments, scenarios, broker symbols, the run summary and the warnings and errors, such
-as `in_flight_ms` or `gap_between_starts`.
+periods, deployments, scenarios, broker symbols and the warnings and errors, such as `in_flight_ms`
+or `gap_between_starts`.
 The keys around a list — `key`, `runs`, `count` — get no row: they are the answer's frame, and the
 document of the list explains them. The same holds for the three keys around one file of the
 [directory](/api/v1/docs/directory). New rows do not raise the contract, so fetch the list again when

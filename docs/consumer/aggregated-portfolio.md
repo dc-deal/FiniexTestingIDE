@@ -78,8 +78,7 @@ Everything outside `headline` is the detail that row deliberately does not carry
 
 This is the field pair most easily read wrong, because a single name once served both:
 
-- `headline.max_equity` — the peak the **drawdown** fell from, on the account the drawdown
-  belongs to
+- `headline.max_equity` — the highest equity of the account the **drawdown** belongs to
 - `highest_equity` — the highest peak **any** account of this currency reached, with
   `highest_equity_scenario` naming it
 
